@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/TextGame.Core/TextGame.Core.csproj" />
+  <Project Path="src/TextGame.Console/TextGame.Console.csproj" />
+</Solution>
