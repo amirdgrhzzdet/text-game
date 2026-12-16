@@ -8,8 +8,23 @@ using TextGame.Core;
 //   dotnet run --project src/TextGame.Console              -> play the game
 //   dotnet run --project src/TextGame.Console -- --simulate -> 100-day experiment
 
+// Persian text needs UTF-8 on both sides of the console. On Windows the
+// legacy console also has its own code page, so set that to 65001 (UTF-8)
+// before printing anything; otherwise Persian letters become "????".
+if (OperatingSystem.IsWindows())
+{
+    SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
+}
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.InputEncoding = System.Text.Encoding.UTF8;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+static extern bool SetConsoleOutputCP(uint codePage);
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll")]
+static extern bool SetConsoleCP(uint codePage);
 
 try
 {
