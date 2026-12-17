@@ -147,4 +147,13 @@ public sealed class Person
     private readonly List<string> _memory = new();
     public IReadOnlyList<string> Memory => _memory;
     internal List<string> MemoryMutable => _memory;
+
+    /// <summary>
+    /// What this person actually knows, by stable fact id — separate from
+    /// memory. A secret nobody witnessed is not in here, so nobody can
+    /// react to it; rumour, spying and betrayal all grow out of this.
+    /// </summary>
+    private readonly Dictionary<string, KnowledgeEntry> _knowledge = new();
+    public IReadOnlyDictionary<string, KnowledgeEntry> Knowledge => _knowledge;
+    internal Dictionary<string, KnowledgeEntry> KnowledgeMutable => _knowledge;
 }

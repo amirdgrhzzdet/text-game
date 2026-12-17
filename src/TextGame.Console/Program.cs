@@ -35,6 +35,16 @@ try
 {
     if (args.Contains("--simulate"))
         return RunExperiment();
+    if (args.Contains("--week"))
+    {
+        int seed = 42;
+        int at = Array.IndexOf(args, "--week");
+        if (at + 1 < args.Length) int.TryParse(args[at + 1], out seed);
+        foreach (string line in Simulation.RunWeekScenario(false, seed)) WriteLine(line);
+        WriteLine();
+        foreach (string line in Simulation.RunWeekScenario(true, seed)) WriteLine(line);
+        return 0;
+    }
     return PlayGame();
 }
 catch (InvariantException ex)

@@ -18,7 +18,7 @@ public sealed class InvariantException(string message) : Exception(message);
 ///  event+production, market, consumption/needs, satisfaction/memory/report.
 /// The run is deterministic: the same seed always gives the same result.
 /// </summary>
-public sealed class Simulation
+public sealed partial class Simulation
 {
     public const int DefaultSeed = 42;
     public const int DefaultDays = 100;
@@ -268,6 +268,7 @@ public sealed class Simulation
         Market(prices, drought, day, events);
         (double ration, double porridgeRation, int hungryCount) = Consume(prices, day, events);
         Satisfy(prices, ration + porridgeRation, drought, day, events);
+        EveningRumors(day, drought);
         _playerBreadBoughtToday = 0;
 
         CheckInvariants(day, prices);
@@ -287,7 +288,11 @@ public sealed class Simulation
             meanSatisfaction,
             _byId["michael"].Satisfaction,
             events,
-            SceneSystem.FromDay(day, drought, ration + porridgeRation, hungryCount, events));
+            SceneSystem.FromEvents(day, drought, ration + porridgeRation, hungryCount,
+                Events.Events.Where(e => e.Day == day).ToList(), events, NameOf))
+        {
+            EventData = Events.Events.Where(e => e.Day == day).ToList(),
+        };
     }
 
     /// <summary>Where everyone is in this part of the day: named villagers and groups.</summary>
@@ -444,6 +449,8 @@ public sealed class Simulation
         group.Satisfaction = Clamp(group.Satisfaction + Math.Min(8, perPerson * 14), 0, 100);
         group.SupportPlayer = Clamp(group.SupportPlayer + Math.Min(10, perPerson * 16), 0, 100);
         group.Remember(day, $"بازیکن {quantity:0.0} نان بین ما پخش کرد.");
+        RecordEvent("player-gave-food", day, group.LocationId, "player", group.Id,
+            $"بازیکن {quantity:0.0} نان بین {group.NameFa} پخش کرد.");
         return (true, $"{quantity:0.0} نان به {group.NameFa} دادی؛ رضایت و حمایت گروه از تو بیشتر شد و یادشان می‌ماند.");
     }
 
@@ -472,6 +479,10 @@ public sealed class Simulation
             else
                 group.LoyaltyFarhad = Clamp(group.LoyaltyFarhad - shift, 0, 100);
             group.Remember(day, $"بازیکن {amount:0.0} سکه به ما داد؛ وفاداری‌مان دیگر مثل قبل نیست.");
+            GameEvent paid = RecordEvent("player-bought-loyalty", day,
+                group.LocationId, "player", group.Id,
+                $"بازیکن {amount:0.0} سکه به {group.NameFa} داد.");
+            Events.Schedule(day + 1, "loyalty-news", paid.InstanceId, "player", group.Id);
             message = $"{amount:0.00} سکه به {group.NameFa} دادی؛ حمایت گروه از تو بیشتر و وفاداری‌شان به اربابشان کمتر شد.";
         }
         else
@@ -576,12 +587,15 @@ public sealed class Simulation
         }
 
         // Tool replacement for the most worn worker, bought from the smith.
-        if (worn.ToolHealth < 35 && smith.InventoryMutable[Good.Tools] >= 1)
+        // No money, no tool: that pressure is what can drive Kaveh to theft.
+        double toolPrice = PriceOf(Good.Tools, TotalStock(Good.Tools));
+        if (worn.ToolHealth < 35 && smith.InventoryMutable[Good.Tools] >= 1
+            && worn.Money >= toolPrice)
         {
             smith.InventoryMutable[Good.Tools] -= 1;
             _consumed[Good.Tools] += 1; // the worn-out tool is discarded
             worn.ToolHealth = 100;
-            Pay(worn, smith, PriceOf(Good.Tools, TotalStock(Good.Tools)));
+            Pay(worn, smith, toolPrice);
             events.Add($"{worn.Name} ابزار تازه خرید");
             worn.MemoryMutable.Add($"ابزار تازه از داوود خرید");
         }
@@ -858,6 +872,7 @@ public sealed class Simulation
 
     private void Decisions(Dictionary<Good, double> prices, bool drought, int day, List<string> events)
     {
+        ProcessPendingReactions(day, events);
         ArmanDecides(day, events);
         SaraDecides(day, events);
         BahramDecides(prices, drought, day, events);
@@ -866,6 +881,7 @@ public sealed class Simulation
         MichaelDecides(drought, day, events);
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);
+        SoldierBetrayalDecides(day, events);
     }
 
     private void ArmanDecides(int day, List<string> events)
@@ -960,12 +976,13 @@ public sealed class Simulation
                 Math.Max(0, bahram.InventoryMutable[Good.Wheat] - (drought ? _bahramDroughtReserve : 3)));
             bahram.InventoryMutable[Good.Wheat] -= move;
             bahram.HiddenWheat += move;
+            if (move > 0) MaybeCellarWitnessed(day, premiumSale: false);
         }
 
         // Selling from the cellar at a premium when the baker is short:
         // hoarding was never about eating it himself.
-        if (bahram.HiddenWheat > 0.5 && baker.InventoryMutable[Good.Wheat] < 8
-            && prices[Good.Wheat] > 1.05 && baker.Money > 4)
+        if (bahram.HiddenWheat > 0.5 && baker.InventoryMutable[Good.Wheat] < 25
+            && prices[Good.Wheat] > 0.95 && baker.Money > 4)
         {
             double qty = Math.Min(3.0, bahram.HiddenWheat);
             qty = Math.Min(qty, baker.Money / (prices[Good.Wheat] * 1.15));
@@ -974,38 +991,19 @@ public sealed class Simulation
                 bahram.HiddenWheat -= qty;
                 baker.InventoryMutable[Good.Wheat] += qty;
                 Pay(baker, bahram, qty * prices[Good.Wheat] * 1.15);
+                MaybeCellarWitnessed(day, premiumSale: true);
                 if (day % 7 == 0)
                     events.Add("بهرام در اوج گرانی، گندم را با قیمت بالا به نانوا فروخت؛ معلوم نیست از کجا آورده بود");
             }
         }
 
-        // Suspicion grows with the hidden pile and with hungry days.
-        // Discovery is a real risk, not a scripted day.
+        // Suspicion is now who actually knows: discovery comes through
+        // witnesses and rumour reaching Farhad (EventChains.CellarRumor),
+        // not a dice roll against the whole village at once.
         if (bahram.HiddenWheat > 1)
-        {
             bahram.Suspicion = Clamp(
-                bahram.Suspicion + bahram.HiddenWheat * 0.004
-                + (prices[Good.Bread] > 1.25 ? 0.02 : 0), 0, 1);
-            if (_rng.Uniform(0, 1) < bahram.Suspicion * 0.12)
-            {
-                double seized = bahram.HiddenWheat;
-                bahram.HiddenWheat = 0;
-                farhad.InventoryMutable[Good.Wheat] += seized;
-                double fine = Pay(bahram, farhad, Math.Min(16, bahram.Money * 0.22));
-                bahram.CellarDiscovered = true;
-                bahram.Suspicion = 0;
-                bahram.Satisfaction = Clamp(bahram.Satisfaction - 8, 0, 100);
-                farhad.Satisfaction = Clamp(farhad.Satisfaction + 3, 0, 100);
-                foreach (Person person in _people)
-                    if (person.Id != "bahram")
-                        RelationshipSystem.Adjust(person, bahram, -6);
-                events.Add($"زیرزمین مخفی بهرام لو رفت؛ فرهاد {seized:0.0} واحد گندم احتکارشده را مصادره و {fine:0.0} سکه جریمه‌اش کرد");
-                RelationshipSystem.Remember(bahram, day,
-                    "زیرزمینم لو رفت و فرهاد گندم و پولم را گرفت؛ این را جبران می‌کنم.");
-                RelationshipSystem.Remember(farhad, day,
-                    "احتکار بهرام را پیدا و مصادره کردم؛ فساد را تحمل نمی‌کنم.");
-            }
-        }
+                EventSystem.Knowers(_people, "bahram-cellar").Count / 10.0
+                + bahram.HiddenWheat * 0.01, 0, 1);
 
         // His money backs people or moves against them — in a crisis he
         // quietly funds Michael. Theft and killing are not his way;
@@ -1045,7 +1043,7 @@ public sealed class Simulation
             greed: 0.35, risk: 0.45, ambition: 0.25, loyalty: -0.55,
             pressure: pressure,
             relationship: -RelationshipSystem.Get(kaveh, "rostam") / 2);
-        if (toolPrice < BasePrice[Good.Tools] * 1.6
+        if (toolPrice < BasePrice[Good.Tools] * 1.25
             || kaveh.ToolHealth >= 40
             || kaveh.Money >= toolPrice
             || score < 1.75)
@@ -1055,28 +1053,21 @@ public sealed class Simulation
         rostam.ToolHealth = Math.Max(10, kaveh.ToolHealth - 15);
         kaveh.ToolHealth = stolenHealth;
         kaveh.GoalProgressMutable["tool-theft"] = 1;
-        bool discovered = _rng.Uniform(0, 1) < 0.7;
-        if (discovered)
-        {
-            RelationshipSystem.Adjust(kaveh, rostam, -45);
-            rostam.Satisfaction = Clamp(rostam.Satisfaction - 8, 0, 100);
-            kaveh.Satisfaction = Clamp(kaveh.Satisfaction - 4, 0, 100);
-            double fine = Pay(kaveh, _byId["farhad"], Math.Min(4, kaveh.Money * 0.3));
-            events.Add($"کاوه ابزار رستم را دزدید و لو رفت؛ فرهاد {fine:0.0} سکه جریمه‌اش کرد و رستم دیگر به او اعتماد ندارد");
-            RelationshipSystem.Remember(rostam, day,
-                "کاوه ابزارم را دزدید؛ رفاقت معدن با او تمام شد.");
-            RelationshipSystem.Remember(kaveh, day,
-                "ابزار رستم را دزدیدم و لو رفتم؛ شرم و جریمه‌اش ماند.");
-        }
-        else
-        {
-            RelationshipSystem.Adjust(kaveh, rostam, -15);
-            events.Add("ابزار خوب رستم گم شد و ابزار فرسوده‌ای جایش ماند؛ رستم به کاوه بدگمان است");
-            RelationshipSystem.Remember(rostam, day,
-                "ابزارم گم شد؛ دلم گواهی می‌دهد کار کاوه است، ولی مدرک ندارم.");
-            RelationshipSystem.Remember(kaveh, day,
-                "ابزار رستم را برداشتم و کسی نفهمید؛ هنوز دستم می‌لرزد.");
-        }
+        // The theft is an event with witnesses, not an instant verdict:
+        // Rostam may notice tomorrow or in two days, may accuse or stay
+        // silent, and the village only knows what it saw or heard.
+        // Somebody passing the mine may see it; often nobody does.
+        string[] passerby = _rng.Uniform(0, 1) < 0.4
+            ? [_rng.Uniform(0, 1) < 0.5 ? "esmail" : "mina"]
+            : [];
+        GameEvent theft = RecordEvent("tool-theft", day, "mine", "kaveh", "rostam",
+            "کاوه ابزار خوب رستم را برداشت و ابزار فرسوده خودش را جا گذاشت.",
+            extraWitnessIds: passerby);
+        EventSystem.Teach(kaveh, "tool-theft", KnowledgeSource.Witnessed, 1, day,
+            "ابزار رستم را برداشتم؛ هنوز دستم می‌لرزد.");
+        RelationshipSystem.Remember(kaveh, day,
+            "ابزار رستم را برداشتم؛ نمی‌دانم فهمیده است یا نه.");
+        Events.Schedule(day + 1, "theft-notice", theft.InstanceId, "rostam", "kaveh");
     }
 
     private void NaderDecides(bool drought, int day, List<string> events)
@@ -1537,6 +1528,7 @@ public sealed class Simulation
         public double ExternalOut;
         public double CrisisImported;
         public double PlayerBreadBoughtToday;
+        public EventSystem.Snapshot EventState = new();
     }
 
     internal Snapshot Capture() => new()
@@ -1558,6 +1550,7 @@ public sealed class Simulation
         ExternalOut = _externalMoneyOut,
         CrisisImported = _crisisImported,
         PlayerBreadBoughtToday = _playerBreadBoughtToday,
+        EventState = Events.Capture(),
     };
 
     internal void Restore(Snapshot snapshot)
@@ -1584,6 +1577,7 @@ public sealed class Simulation
         _externalMoneyOut = snapshot.ExternalOut;
         _crisisImported = snapshot.CrisisImported;
         _playerBreadBoughtToday = snapshot.PlayerBreadBoughtToday;
+        Events.Restore(snapshot.EventState);
     }
 
     // ---------------------------------------------------------------- helpers

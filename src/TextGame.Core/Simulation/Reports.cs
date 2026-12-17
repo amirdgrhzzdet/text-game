@@ -12,7 +12,12 @@ public sealed record DayReport(
     double MeanSatisfaction,
     double MichaelSatisfaction,
     IReadOnlyList<string> Events,
-    IReadOnlyList<string> Scenes);
+    IReadOnlyList<string> Scenes)
+{
+    /// <summary>Today's events as data (actor, target, place, witnesses,
+    /// cause), so scenes and tests read facts, not sentences.</summary>
+    public IReadOnlyList<GameEvent> EventData { get; init; } = [];
+}
 
 /// <summary>Final numbers of one 100-day run.</summary>
 public sealed record SimulationSummary(

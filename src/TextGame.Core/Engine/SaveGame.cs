@@ -66,6 +66,40 @@ public static class SaveGame
         public double Skill { get; set; }
         public bool LeftVillage { get; set; }
         public Dictionary<string, double> GoalProgress { get; set; } = new();
+        // Optional: saves from before knowledge existed load knowing nothing.
+        public List<KnowledgeDto> Knowledge { get; set; } = new();
+    }
+
+    private sealed class KnowledgeDto
+    {
+        public string FactId { get; set; } = "";
+        public KnowledgeSource Source { get; set; }
+        public double Confidence { get; set; }
+        public int LearnedDay { get; set; }
+        public string DetailFa { get; set; } = "";
+    }
+
+    private sealed class GameEventDto
+    {
+        public int InstanceId { get; set; }
+        public string KindId { get; set; } = "";
+        public int Day { get; set; }
+        public DayPart Part { get; set; }
+        public string LocationId { get; set; } = "square";
+        public string ActorId { get; set; } = "";
+        public string TargetId { get; set; } = "";
+        public List<string> WitnessIds { get; set; } = new();
+        public int CauseInstanceId { get; set; }
+        public string OutcomeFa { get; set; } = "";
+    }
+
+    private sealed class PendingDto
+    {
+        public int DueDay { get; set; }
+        public string KindId { get; set; } = "";
+        public int CauseInstanceId { get; set; }
+        public string ActorId { get; set; } = "";
+        public string TargetId { get; set; } = "";
     }
 
     private sealed class CommitmentDto
@@ -120,6 +154,10 @@ public static class SaveGame
         // Optional: saves from before the 100-person village and the
         // four parts of the day load with fresh groups in the morning.
         public List<PopulationGroupDto>? Population { get; set; }
+        // Optional: saves from before events/knowledge load with none.
+        public List<GameEventDto>? Events { get; set; }
+        public List<PendingDto>? PendingReactions { get; set; }
+        public int NextEventInstanceId { get; set; }
         public DayPart CurrentPart { get; set; } = DayPart.Morning;
     }
 
@@ -153,6 +191,7 @@ public static class SaveGame
         public double HiredBonusWheat { get; set; }
         public Dictionary<Good, double> Inventory { get; set; } = new();
         public List<string> Memory { get; set; } = new();
+        public List<string> KnownFacts { get; set; } = new();
     }
 
     private sealed class KnownMoneyDto
@@ -183,6 +222,11 @@ public static class SaveGame
         Skill = person.Skill,
         LeftVillage = person.LeftVillage,
         GoalProgress = new Dictionary<string, double>(person.GoalProgressMutable),
+        Knowledge = person.KnowledgeMutable.Values.Select(k => new KnowledgeDto
+        {
+            FactId = k.FactId, Source = k.Source, Confidence = k.Confidence,
+            LearnedDay = k.LearnedDay, DetailFa = k.DetailFa,
+        }).ToList(),
     };
 
     private static void ApplyDto(Person person, PersonDto dto)
@@ -213,6 +257,11 @@ public static class SaveGame
         if (dto.GoalProgress is not null)
             foreach ((string id, double value) in dto.GoalProgress)
                 person.GoalProgressMutable[id] = value;
+        person.KnowledgeMutable.Clear();
+        if (dto.Knowledge is not null)
+            foreach (KnowledgeDto k in dto.Knowledge)
+                person.KnowledgeMutable[k.FactId] = new KnowledgeEntry(
+                    k.FactId, k.Source, k.Confidence, k.LearnedDay, k.DetailFa);
     }
 
     /// <summary>
@@ -267,7 +316,22 @@ public static class SaveGame
                 HiredBonusWheat = g.HiredBonusWheat,
                 Inventory = new Dictionary<Good, double>(g.InventoryMutable),
                 Memory = new List<string>(g.MemoryMutable),
+                KnownFacts = g.KnownFactsMutable.ToList(),
             }).ToList(),
+            Events = snapshot.EventState.Events.Select(e => new GameEventDto
+            {
+                InstanceId = e.InstanceId, KindId = e.KindId, Day = e.Day,
+                Part = e.Part, LocationId = e.LocationId, ActorId = e.ActorId,
+                TargetId = e.TargetId, WitnessIds = e.WitnessIds.ToList(),
+                CauseInstanceId = e.CauseInstanceId, OutcomeFa = e.OutcomeFa,
+            }).ToList(),
+            PendingReactions = snapshot.EventState.Pending.Select(r => new PendingDto
+            {
+                DueDay = r.DueDay, KindId = r.KindId,
+                CauseInstanceId = r.CauseInstanceId, ActorId = r.ActorId,
+                TargetId = r.TargetId,
+            }).ToList(),
+            NextEventInstanceId = snapshot.EventState.NextInstanceId,
             PlayerDown = session.PlayerDown,
             WorkedOnDay = session.WorkedOnDay,
             Commitment = session.Commitment is { } c
@@ -424,6 +488,10 @@ public static class SaveGame
                         groupDto.Inventory.TryGetValue(good, out double value) ? value : 0;
                 group.MemoryMutable.Clear();
                 group.MemoryMutable.AddRange(groupDto.Memory);
+                group.KnownFactsMutable.Clear();
+                if (groupDto.KnownFacts is not null)
+                    foreach (string fact in groupDto.KnownFacts)
+                        group.KnownFactsMutable.Add(fact);
             }
         }
         simulation.Restore(new Simulation.Snapshot
@@ -445,6 +513,17 @@ public static class SaveGame
             ExternalOut = sim.ExternalOut,
             CrisisImported = sim.CrisisImported,
             PlayerBreadBoughtToday = sim.PlayerBreadBoughtToday,
+            EventState = new EventSystem.Snapshot
+            {
+                Events = (dto.Events ?? []).Select(e => new GameEvent(
+                    e.InstanceId, e.KindId, e.Day, e.Part, e.LocationId,
+                    e.ActorId, e.TargetId, e.WitnessIds, e.CauseInstanceId,
+                    e.OutcomeFa)).ToList(),
+                Pending = (dto.PendingReactions ?? []).Select(r =>
+                    new PendingReaction(r.DueDay, r.KindId, r.CauseInstanceId,
+                        r.ActorId, r.TargetId)).ToList(),
+                NextInstanceId = Math.Max(1, dto.NextEventInstanceId),
+            },
         });
 
         GameSession session = GameSession.Restore(simulation, player);
@@ -560,6 +639,13 @@ public static class SaveGame
                 $"رابطه‌های {who} درست نیستند");
             Require(person.Memory is not null && person.Memory.All(m => m is not null),
                 $"خاطره‌های {who} درست نیستند");
+            Require(person.Knowledge is null || person.Knowledge.All(k =>
+                        k is not null && !string.IsNullOrEmpty(k.FactId)
+                        && Enum.IsDefined(k.Source)
+                        && double.IsFinite(k.Confidence)
+                        && k.Confidence is >= 0 and <= 1
+                        && k.LearnedDay >= 0 && k.DetailFa is not null),
+                $"دانش {who} درست نیست");
             Require(double.IsFinite(person.HiddenWheat) && person.HiddenWheat >= -1e-9
                     && double.IsFinite(person.Suspicion)
                     && person.Suspicion is >= -1e-9 and <= 1 + 1e-9
@@ -602,6 +688,17 @@ public static class SaveGame
         }
 
         Require(Enum.IsDefined(dto.CurrentPart), "بخش روز (CurrentPart) شناخته نشد");
+        Require(dto.Events is null || dto.Events.All(e =>
+                    e is not null && e.InstanceId >= 1
+                    && !string.IsNullOrEmpty(e.KindId)
+                    && e.Day >= 1 && Enum.IsDefined(e.Part)
+                    && KnownLocation(e.LocationId)
+                    && e.WitnessIds is not null && e.OutcomeFa is not null),
+            "رویدادهای ذخیره درست نیستند");
+        Require(dto.PendingReactions is null || dto.PendingReactions.All(r =>
+                    r is not null && r.DueDay >= 1
+                    && !string.IsNullOrEmpty(r.KindId)),
+            "واکنش‌های معلق ذخیره درست نیستند");
         if (dto.Population is not null)
         {
             var groupIds = simulation.Population.Groups.Select(g => g.Id).ToHashSet();

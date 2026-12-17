@@ -52,6 +52,11 @@ public sealed class PopulationGroup
     public IReadOnlyList<string> Memory => _memory;
     internal List<string> MemoryMutable => _memory;
 
+    /// <summary>Facts this group has collectively heard, by stable fact id.</summary>
+    private readonly HashSet<string> _knownFacts = new();
+    public IReadOnlyCollection<string> KnownFacts => _knownFacts;
+    internal HashSet<string> KnownFactsMutable => _knownFacts;
+
     internal void Remember(int day, string text)
     {
         _memory.Add($"روز {day}: {text}");

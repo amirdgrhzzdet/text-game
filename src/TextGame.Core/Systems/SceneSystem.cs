@@ -33,6 +33,75 @@ public static class SceneSystem
         return scenes;
     }
 
+    /// <summary>
+    /// Builds scenes from event data — who did what, where, who saw it —
+    /// instead of matching fixed sentences. The writer's final text will
+    /// one day be chosen by the same event data; these system sentences
+    /// are temporary and separate from dialogue content.
+    /// </summary>
+    public static IReadOnlyList<string> FromEvents(
+        int day, bool drought, double foodRation, int hungryCount,
+        IReadOnlyList<GameEvent> dayEvents,
+        IReadOnlyList<string> dayEventTexts,
+        Func<string, string> nameOf)
+    {
+        var scenes = new List<string>();
+        foreach (GameEvent ev in dayEvents)
+        {
+            string? scene = SceneForEvent(ev, nameOf);
+            if (scene is not null && !scenes.Contains(scene))
+                scenes.Add(scene);
+            if (scenes.Count >= 3) break;
+        }
+        if (scenes.Count == 0)
+            return FromDay(day, drought, foodRation, hungryCount, dayEventTexts);
+        return scenes;
+    }
+
+    private static string? SceneForEvent(GameEvent ev, Func<string, string> nameOf)
+    {
+        string actor = nameOf(ev.ActorId);
+        string target = nameOf(ev.TargetId);
+        string place = Locations.All.FirstOrDefault(l => l.Id == ev.LocationId)?.Name
+                       ?? ev.LocationId;
+        string witnesses = ev.WitnessIds.Count == 0
+            ? "هیچ‌کس ندید"
+            : string.Join(" و ", ev.WitnessIds.Take(3).Select(nameOf))
+              + (ev.WitnessIds.Count == 1 ? " دید" : " دیدند");
+        return ev.KindId switch
+        {
+            "tool-theft" =>
+                $"در {place}، {actor} ابزار خوب {target} را برداشت و ابزار فرسوده خودش را جا گذاشت؛ {witnesses}.",
+            "tool-theft-noticed" =>
+                $"{actor} ابزار فرسوده را در دست چرخاند و فهمید ابزار خوبش نیست. نگاهش به {target} ماند؛ هنوز مدرکی نداشت.",
+            "tool-theft-unnoticed" =>
+                $"{actor} هنوز متوجه نشده ابزار خوبش عوض شده است؛ {target} در معدن ساکت‌تر از همیشه کار کرد.",
+            "tool-accusation" =>
+                $"در {place} صدا بالا رفت: {actor}، {target} را به دزدی ابزار متهم کرد. {ev.OutcomeFa}",
+            "tool-accusation-silence" =>
+                $"{actor} چیزی نگفت، ولی از آن روز در معدن کنار {target} نایستاد. سکوت هم یک جور اتهام است.",
+            "arman-backs-rostam" =>
+                $"{actor} جلو آمد و طرف {target} را گرفت؛ در آذرکوه، حرف او وزن دارد و همه شنیدند.",
+            "kaveh-seeks-michael" =>
+                $"{actor} غروب سراغ {target} رفت و از او پناه خواست. {target} لبخند زد؛ اختلاف مردم برای او سرمایه است.",
+            "michael-exploits-dispute" =>
+                $"{target} اختلاف معدن را در میدان تعریف کرد و گفت روستا مدیریت تازه می‌خواهد. چند نفر سر تکان دادند.",
+            "cellar-rumor" =>
+                $"در {place} پچ‌پچ شروع شد: می‌گویند {actor} گندم را جایی پنهان کرده است. هنوز هیچ‌کس مطمئن نیست، ولی خبر دارد راه می‌رود.",
+            "cellar-discovered" =>
+                $"درِ زیرزمین خانه {actor} باز شد و گندم احتکارشده جلوی چشم مردم بیرون آمد. {target} همان‌جا مصادره‌اش کرد و {actor}، بی‌حرف، به جمعیت نگاه کرد.",
+            "soldier-betrayal" =>
+                $"یکی از سربازهای {target} شبانه از او جدا شد و به طرف {actor} رفت؛ {witnesses}.",
+            "soldier-betrayal-news" =>
+                $"خبر خیانت سرباز در بازار پیچید. مردم درباره {actor} بدبین‌تر شدند و چند سرباز دیگر هم به فکر جدایی افتادند.",
+            "player-bought-loyalty" =>
+                $"پول بازیکن بین {target} دست‌به‌دست شد؛ {witnesses} و خبرش به گوش اربابشان هم می‌رسد.",
+            "player-gave-food" =>
+                $"بازیکن در {place} نان پخش کرد و {target} یادشان ماند چه کسی در تنگی کنارشان بود.",
+            _ => null,
+        };
+    }
+
     private static string? SceneFor(string ev)
     {
         if (ev.Contains("زیرزمین مخفی بهرام لو رفت"))
