@@ -48,6 +48,14 @@ public sealed class GameSession
     public int CurrentDay => _simulation.Day + 1;
 
     public IReadOnlyList<Person> People => _simulation.People;
+
+    /// <summary>Background population groups; village total is about 100.</summary>
+    public IReadOnlyList<PopulationGroup> PopulationGroups => _simulation.Population.Groups;
+    public int VillagePopulation => _simulation.VillagePopulation;
+
+    /// <summary>Which visible part of the day the player is acting in.</summary>
+    public DayPart CurrentPart { get; internal set; } = DayPart.Morning;
+    public string CurrentPartLabel => DailySchedule.LabelFa(CurrentPart);
     public IReadOnlyDictionary<Good, double> Prices => _simulation.CurrentPrices;
     public DayReport? LastReport { get; internal set; }
     public Commitment? Commitment { get; internal set; }
@@ -117,7 +125,7 @@ public sealed class GameSession
         };
         player.InventoryMutable[Good.Bread] = 2;
         var simulation = new Simulation(droughtScenario: true, player: player);
-        simulation.AssignLocations(day: 1, drought: false);
+        simulation.AssignLocations(day: 1, drought: false, DayPart.Morning);
         var session = new GameSession(simulation, player);
         // Fail early, with a clear Persian message, if a dialogue file
         // is missing or broken — not halfway through a conversation.
@@ -135,7 +143,10 @@ public sealed class GameSession
     };
 
     public double Stock(Good good) => _simulation.TotalStockOf(good);
-    public double MeanSatisfaction => People.Average(p => p.Satisfaction);
+    public double MeanSatisfaction =>
+        (People.Sum(p => p.Satisfaction)
+         + PopulationGroups.Sum(g => g.Satisfaction * g.Count))
+        / Math.Max(1, People.Count + PopulationGroups.Sum(g => g.Count));
     public Person PersonById(string id) => _simulation.PersonById(id);
 
     internal void Log(string entry) => ActionLogMutable.Add($"روز {CurrentDay}: {entry}");
@@ -148,6 +159,63 @@ public sealed class GameSession
 
     public IReadOnlyList<Person> PeopleAt(string locationId) =>
         People.Where(p => p.LocationId == locationId && !p.LeftVillage).ToList();
+
+    /// <summary>Background groups standing where the player is, this part of the day.</summary>
+    public IReadOnlyList<PopulationGroup> GroupsHere =>
+        _simulation.Population.GroupsAt(PlayerLocationId);
+
+    public IReadOnlyList<PopulationGroup> GroupsAt(string locationId) =>
+        _simulation.Population.GroupsAt(locationId);
+
+    /// <summary>Named villagers plus background headcount at a place, right now.</summary>
+    public int PresentCountAt(string locationId) =>
+        PeopleAt(locationId).Count + _simulation.Population.CountAt(locationId);
+
+    /// <summary>
+    /// Moves morning to midday to evening to night without advancing
+    /// the day: people and groups go to their next place, and dialogue
+    /// follows whoever is actually present then.
+    /// </summary>
+    public string AdvancePart()
+    {
+        if (PlayerDown) return "بیهوشی و گذر وقت را حس نمی‌کنی.";
+        DayPart? next = DailySchedule.Next(CurrentPart);
+        if (next is null)
+            return "شب شده است؛ برای رفتن به صبح فردا باید روز را جلو ببری و بخوابی.";
+        CurrentPart = next.Value;
+        _simulation.AssignLocations(CurrentDay,
+            drought: CurrentDay is >= 31 and <= 60, CurrentPart);
+        string present = PeopleHere.Count > 0
+            ? string.Join("، ", PeopleHere.Select(p => p.Name))
+            : "هیچ‌کدام از آدم‌های اسم‌دار";
+        string groups = GroupsHere.Count > 0
+            ? string.Join("، ", GroupsHere.Select(g => $"{g.NameFa} ({g.Count} نفر)"))
+            : "گروهی از مردم";
+        Log($"وقت به {CurrentPartLabel} رسید.");
+        return $"{CurrentPartLabel} شد. در {PlayerLocation.Name} حاضرند: {present}؛ و از مردم روستا: {groups}.";
+    }
+
+    /// <summary>Hands real bread to a present background group.</summary>
+    public string GiveFoodToGroup(string groupId, double quantity)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی غذا پخش کنی.";
+        if (GroupsHere.All(g => g.Id != groupId))
+            return "این گروه الان اینجا نیست؛ اول در نقشه ببین کجا جمع شده‌اند.";
+        (bool ok, string message) = _simulation.TryPlayerGiveFood(groupId, quantity, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+
+    /// <summary>Hires a present group or buys soldier loyalty with real money.</summary>
+    public string PayGroup(string groupId, double amount)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی کسی را استخدام کنی.";
+        if (GroupsHere.All(g => g.Id != groupId))
+            return "این گروه الان اینجا نیست؛ اول در نقشه ببین کجا جمع شده‌اند.";
+        (bool ok, string message) = _simulation.TryPlayerPayGroup(groupId, amount, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
 
     /// <summary>Walks a road to a neighbouring place.</summary>
     public string Travel(string locationId)
@@ -172,7 +240,7 @@ public sealed class GameSession
         string info = PlayerLocationId switch
         {
             "bakery" => $"نان موجود: {baker.InventoryMutable[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
-                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.InventoryMutable[Good.Bread] / People.Count):0.00} نان برای هر نفر. " +
+                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.InventoryMutable[Good.Bread] / VillagePopulation):0.00} نان برای هر نفر از {VillagePopulation} نفر. " +
                         "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
             "market" => $"آش گندم موجود: {trader.InventoryMutable[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
                         $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
@@ -185,8 +253,11 @@ public sealed class GameSession
         };
         string present = PeopleHere.Count > 0
             ? "حاضرین: " + string.Join("، ", PeopleHere.Select(p => $"{p.Name} ({Dialogue.JobLabel(p.Job)})"))
-            : "کسی اینجا نیست.";
-        return $"{PlayerLocation.Name} — {PlayerLocation.Description}\n{info}\n{present}";
+            : "از آدم‌های اسم‌دار کسی اینجا نیست.";
+        string groups = GroupsHere.Count > 0
+            ? "مردم حاضر: " + string.Join("، ", GroupsHere.Select(g => $"{g.NameFa} ({g.Count} نفر)"))
+            : "از گروه‌های مردم کسی اینجا نیست.";
+        return $"{PlayerLocation.Name} — {PlayerLocation.Description} ({CurrentPartLabel})\n{info}\n{present}\n{groups}";
     }
 
     /// <summary>A day of paid work where the player stands, once per day.</summary>
@@ -319,7 +390,9 @@ public sealed class GameSession
         // now wakes into the next morning, so place everyone for the
         // new day too — otherwise the daily rhythm lags one day behind
         // what the player sees (Mina would still be at yesterday's place).
-        _simulation.AssignLocations(CurrentDay, drought: CurrentDay is >= 31 and <= 60);
+        CurrentPart = DayPart.Morning;
+        _simulation.AssignLocations(CurrentDay,
+            drought: CurrentDay is >= 31 and <= 60, CurrentPart);
 
         if (Commitment is { Status: CommitmentStatus.Active } commitment &&
             report.Day >= commitment.DeadlineDay)

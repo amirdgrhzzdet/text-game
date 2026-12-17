@@ -117,6 +117,10 @@ public static class SaveGame
         public Dictionary<string, KnownMoneyDto> KnownMoney { get; set; } = new();
         // Optional so saves written before this field existed still load.
         public DayReportDto? LastReport { get; set; }
+        // Optional: saves from before the 100-person village and the
+        // four parts of the day load with fresh groups in the morning.
+        public List<PopulationGroupDto>? Population { get; set; }
+        public DayPart CurrentPart { get; set; } = DayPart.Morning;
     }
 
     private sealed class DayReportDto
@@ -131,6 +135,24 @@ public static class SaveGame
         public double MeanSatisfaction { get; set; }
         public double MichaelSatisfaction { get; set; }
         public List<string> Events { get; set; } = new();
+        public List<string> Scenes { get; set; } = new();
+    }
+
+    private sealed class PopulationGroupDto
+    {
+        public string Id { get; set; } = "";
+        public int Count { get; set; }
+        public double Money { get; set; }
+        public double Satisfaction { get; set; }
+        public double LoyaltyFarhad { get; set; }
+        public double LoyaltyMichael { get; set; }
+        public double SupportPlayer { get; set; }
+        public string LocationId { get; set; } = "square";
+        public int HungerStreak { get; set; }
+        public double HungerPersonDays { get; set; }
+        public double HiredBonusWheat { get; set; }
+        public Dictionary<Good, double> Inventory { get; set; } = new();
+        public List<string> Memory { get; set; } = new();
     }
 
     private sealed class KnownMoneyDto
@@ -229,6 +251,23 @@ public static class SaveGame
             Player = ToDto(session.Player),
             People = session.People.Select(ToDto).ToList(),
             PlayerLocationId = session.PlayerLocationId,
+            CurrentPart = session.CurrentPart,
+            Population = session.PopulationGroups.Select(g => new PopulationGroupDto
+            {
+                Id = g.Id,
+                Count = g.Count,
+                Money = g.Money,
+                Satisfaction = g.Satisfaction,
+                LoyaltyFarhad = g.LoyaltyFarhad,
+                LoyaltyMichael = g.LoyaltyMichael,
+                SupportPlayer = g.SupportPlayer,
+                LocationId = g.LocationId,
+                HungerStreak = g.HungerStreak,
+                HungerPersonDays = g.HungerPersonDays,
+                HiredBonusWheat = g.HiredBonusWheat,
+                Inventory = new Dictionary<Good, double>(g.InventoryMutable),
+                Memory = new List<string>(g.MemoryMutable),
+            }).ToList(),
             PlayerDown = session.PlayerDown,
             WorkedOnDay = session.WorkedOnDay,
             Commitment = session.Commitment is { } c
@@ -262,6 +301,7 @@ public static class SaveGame
                     MeanSatisfaction = report.MeanSatisfaction,
                     MichaelSatisfaction = report.MichaelSatisfaction,
                     Events = new List<string>(report.Events),
+                    Scenes = new List<string>(report.Scenes),
                 }
                 : null,
         };
@@ -351,6 +391,41 @@ public static class SaveGame
             ApplyDto(person, personDto);
         }
         SimulationDto sim = dto.Simulation;
+        if (dto.Population is null)
+        {
+            // Migration from a pre-population save: the fresh groups
+            // enter with their starting stock and money, so the ledger
+            // counters grow by exactly that much and stay balanced.
+            foreach (PopulationGroup group in simulation.Population.Groups)
+            {
+                foreach (Good good in Enum.GetValues<Good>())
+                    sim.InitialStock[good] += group.InventoryMutable[good];
+                sim.InitialMoney += group.Money;
+            }
+            if (sim.CrisisThreshold <= 40) sim.CrisisThreshold = 190;
+        }
+        else
+        {
+            foreach (PopulationGroupDto groupDto in dto.Population)
+            {
+                PopulationGroup group = simulation.Population.Group(groupDto.Id);
+                group.Count = groupDto.Count;
+                group.Money = groupDto.Money;
+                group.Satisfaction = groupDto.Satisfaction;
+                group.LoyaltyFarhad = groupDto.LoyaltyFarhad;
+                group.LoyaltyMichael = groupDto.LoyaltyMichael;
+                group.SupportPlayer = groupDto.SupportPlayer;
+                group.LocationId = groupDto.LocationId;
+                group.HungerStreak = groupDto.HungerStreak;
+                group.HungerPersonDays = groupDto.HungerPersonDays;
+                group.HiredBonusWheat = groupDto.HiredBonusWheat;
+                foreach (Good good in Enum.GetValues<Good>())
+                    group.InventoryMutable[good] =
+                        groupDto.Inventory.TryGetValue(good, out double value) ? value : 0;
+                group.MemoryMutable.Clear();
+                group.MemoryMutable.AddRange(groupDto.Memory);
+            }
+        }
         simulation.Restore(new Simulation.Snapshot
         {
             Day = sim.Day,
@@ -374,13 +449,19 @@ public static class SaveGame
 
         GameSession session = GameSession.Restore(simulation, player);
         session.PlayerLocationId = dto.PlayerLocationId;
+        session.CurrentPart = dto.CurrentPart;
+        simulation.AssignLocations(session.CurrentDay,
+            drought: session.CurrentDay is >= 31 and <= 60, session.CurrentPart);
         player.LocationId = dto.PlayerLocationId;
         session.PlayerDown = dto.PlayerDown;
         if (dto.LastReport is { } r)
             session.LastReport = new DayReport(
                 r.Day, r.Drought, r.Prices, r.TotalStocks, r.BreadRation,
                 r.PorridgeRation, r.HungryCount, r.MeanSatisfaction,
-                r.MichaelSatisfaction, r.Events);
+                r.MichaelSatisfaction, r.Events,
+                r.Scenes is { Count: > 0 } ? r.Scenes
+                    : SceneSystem.FromDay(r.Day, r.Drought,
+                        r.BreadRation + r.PorridgeRation, r.HungryCount, r.Events));
         session.WorkedOnDay = dto.WorkedOnDay;
         if (dto.Commitment is { } c)
         {
@@ -520,10 +601,35 @@ public static class SaveGame
                 throw Bad($"تحقیق پول برای «{id}» درست نیست");
         }
 
+        Require(Enum.IsDefined(dto.CurrentPart), "بخش روز (CurrentPart) شناخته نشد");
+        if (dto.Population is not null)
+        {
+            var groupIds = simulation.Population.Groups.Select(g => g.Id).ToHashSet();
+            Require(dto.Population.All(g => g is not null)
+                    && dto.Population.Count == groupIds.Count
+                    && dto.Population.Select(g => g.Id).ToHashSet().SetEquals(groupIds),
+                "فهرست گروه‌های جمعیت کامل نیست");
+            foreach (PopulationGroupDto group in dto.Population)
+                Require(group.Count > 0 && KnownLocation(group.LocationId)
+                        && double.IsFinite(group.Money) && group.Money >= -1e-9
+                        && double.IsFinite(group.Satisfaction)
+                        && double.IsFinite(group.LoyaltyFarhad)
+                        && double.IsFinite(group.LoyaltyMichael)
+                        && double.IsFinite(group.SupportPlayer)
+                        && group.HungerStreak >= 0
+                        && double.IsFinite(group.HungerPersonDays) && group.HungerPersonDays >= 0
+                        && double.IsFinite(group.HiredBonusWheat) && group.HiredBonusWheat >= 0
+                        && GoodsComplete(group.Inventory)
+                        && group.Inventory.Values.All(v => v >= -1e-9)
+                        && group.Memory is not null && group.Memory.All(m => m is not null),
+                    $"وضعیت گروه جمعیتی «{group.Id}» درست نیست");
+        }
+
         if (dto.LastReport is { } report)
             Require(report.Day >= 1 && report.Day <= sim.Day
                     && GoodsComplete(report.Prices) && GoodsComplete(report.TotalStocks)
                     && report.Events is not null && report.Events.All(e => e is not null)
+                    && (report.Scenes is null || report.Scenes.All(e => e is not null))
                     && report.HungryCount >= 0
                     && double.IsFinite(report.BreadRation) && double.IsFinite(report.PorridgeRation)
                     && double.IsFinite(report.MeanSatisfaction)

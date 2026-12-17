@@ -11,7 +11,8 @@ public sealed record DayReport(
     int HungryCount,
     double MeanSatisfaction,
     double MichaelSatisfaction,
-    IReadOnlyList<string> Events);
+    IReadOnlyList<string> Events,
+    IReadOnlyList<string> Scenes);
 
 /// <summary>Final numbers of one 100-day run.</summary>
 public sealed record SimulationSummary(

@@ -64,7 +64,7 @@ static int PlayGame()
     while (true)
     {
         WriteLine();
-        WriteLine($"--- روز {session.CurrentDay} ({session.PhaseLabel}) | {session.PlayerLocation.Name} | " +
+        WriteLine($"--- روز {session.CurrentDay} ({session.PhaseLabel}) | {session.CurrentPartLabel} | جمعیت {session.VillagePopulation} نفر | {session.PlayerLocation.Name} | " +
                           $"پول: {session.Player.Money:0.00} سکه | نان: {session.Player.Inventory[Good.Bread]:0.0} | " +
                           $"آش: {session.Player.Inventory[Good.Porridge]:0.0} | سلامت: {session.Player.Health:0} ---");
         if (session.PlayerDown)
@@ -86,7 +86,9 @@ static int PlayGame()
             WriteLine("۸) دفتر اقدامات، تعهد و خاطره‌ها");
             WriteLine("۹) ذخیره بازی");
             WriteLine("۱۰) ادامه بازی ذخیره‌شده");
-            WriteLine("۱۱) جلو بردن یک روز");
+            WriteLine("۱۱) جلو بردن وقت روز (صبح/ظهر/عصر/شب)");
+            WriteLine("۱۲) دستکاری جمعیت حاضر (پخش نان، استخدام، خرید وفاداری)");
+            WriteLine("۱۳) خوابیدن و جلو بردن یک روز");
             WriteLine("۰) خروج");
         }
         Write("انتخاب تو: ");
@@ -126,7 +128,12 @@ static int PlayGame()
             case "8": ShowDiary(session); break;
             case "9": SaveSession(session); break;
             case "10": session = LoadSession(session); break;
-            case "11": Advance(session); break;
+            case "11":
+                WriteLine(session.AdvancePart());
+                WriteLine(session.LocationInfo());
+                break;
+            case "12": PopulationActions(session); break;
+            case "13": Advance(session); break;
             case "0":
                 WriteLine(Dialogue.StoryText(session, "پایان"));
                 return 0;
@@ -173,7 +180,7 @@ static void Travel(GameSession session)
     for (int i = 0; i < roads.Count; i++)
     {
         Location target = Locations.ById(roads[i]);
-        int present = session.PeopleAt(target.Id).Count;
+        int present = session.PresentCountAt(target.Id);
         WriteLine($"{i + 1}) {target.Name} ({present} نفر آنجاست)");
     }
     WriteLine("۰) برگشت");
@@ -205,9 +212,8 @@ static void ShowWorld(GameSession session)
     {
         WriteLine($"دیروز (روز {last.Day}): سهمیه نان هر نفر {last.BreadRation:0.00}، آش {last.PorridgeRation:0.00}، " +
                           $"{last.HungryCount} نفر گرسنه ماندند و رضایت میانگین {last.MeanSatisfaction:0.0} بود.");
-        WriteLine(last.Events.Count > 0
-            ? "اتفاق‌های دیروز: " + string.Join("؛ ", last.Events)
-            : "دیروز اتفاق خاصی نیفتاد.");
+        foreach (string scene in last.Scenes)
+            WriteLine(scene);
     }
     else
     {
@@ -245,6 +251,52 @@ static void ShowPeople(GameSession session)
         WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | {Locations.ById(person.LocationId).Name} | " +
                           $"هدف: {goal} | حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
                           $"رابطه با تو: {RelationshipSystem.Label(relationship)} ({relationship:0})");
+    }
+    WriteLine();
+    WriteLine($"جمعیت پس‌زمینه روستا ({session.VillagePopulation} نفر با شخصیت‌های اسم‌دار):");
+    foreach (PopulationGroup group in session.PopulationGroups)
+        WriteLine($"- {group.NameFa} ({group.Count} نفر) | {Locations.ById(group.LocationId).Name} | " +
+                          $"رضایت {group.Satisfaction:0} | حمایت از تو {group.SupportPlayer:0} | " +
+                          $"وفاداری فرهاد/مایکل {group.LoyaltyFarhad:0}/{group.LoyaltyMichael:0}");
+}
+
+static void PopulationActions(GameSession session)
+{
+    WriteLine();
+    IReadOnlyList<PopulationGroup> groups = session.GroupsHere;
+    if (groups.Count == 0)
+    {
+        WriteLine($"در {session.PlayerLocation.Name} در وقت {session.CurrentPartLabel} گروهی از مردم حاضر نیست.");
+        return;
+    }
+    for (int i = 0; i < groups.Count; i++)
+    {
+        PopulationGroup g = groups[i];
+        WriteLine($"{i + 1}) {g.NameFa} ({g.Count} نفر) | رضایت {g.Satisfaction:0} | حمایت از تو {g.SupportPlayer:0} | وفاداری فرهاد/مایکل {g.LoyaltyFarhad:0}/{g.LoyaltyMichael:0}");
+    }
+    WriteLine("۰) برگشت");
+    Write("کدام گروه؟ ");
+    string? input = Console.ReadLine();
+    if (input is null) return;
+    if (!int.TryParse(NormalizeDigits(input.Trim()), out int index) ||
+        index < 1 || index > groups.Count)
+    {
+        if (NormalizeDigits(input.Trim()) != "0") WriteLine("این انتخاب را نفهمیدم.");
+        return;
+    }
+    PopulationGroup group = groups[index - 1];
+    WriteLine("۱) پخش ۵ نان بین گروه");
+    WriteLine(group.Id.Contains("soldiers")
+        ? "۲) خرید وفاداری با ۵ سکه"
+        : "۲) استخدام گروه با ۵ سکه");
+    Write("انتخاب تو: ");
+    input = Console.ReadLine();
+    if (input is null) return;
+    switch (NormalizeDigits(input.Trim()))
+    {
+        case "1": WriteLine(session.GiveFoodToGroup(group.Id, 5)); break;
+        case "2": WriteLine(session.PayGroup(group.Id, 5)); break;
+        default: WriteLine("این انتخاب را نفهمیدم."); break;
     }
 }
 
@@ -365,8 +417,8 @@ static void Advance(GameSession session)
     WriteLine($"=== روز {report.Day} گذشت{(report.Drought ? " (خشکسالی)" : "")} ===");
     foreach (string note in notes)
         WriteLine($"- {note}");
-    if (report.Events.Count > 0)
-        WriteLine("اتفاق‌های روستا: " + string.Join("؛ ", report.Events));
+    foreach (string scene in report.Scenes)
+        WriteLine(scene);
     WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه | سهمیه نان هر نفر {report.BreadRation:0.00} | " +
                       $"آش هر نفر {report.PorridgeRation:0.00} | {report.HungryCount} نفر گرسنه ماندند | " +
                       $"رضایت میانگین {report.MeanSatisfaction:0.0}");

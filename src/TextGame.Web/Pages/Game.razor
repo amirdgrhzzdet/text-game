@@ -10,6 +10,8 @@
         {
             <div class="stats">
                 روز <b>@Fa(_session.CurrentDay)</b> (@_session.PhaseLabel) |
+                وقت: <b>@_session.CurrentPartLabel</b> |
+                جمعیت روستا: <b>@Fa(_session.VillagePopulation)</b> نفر |
                 مکان: <b>@_session.PlayerLocation.Name</b> |
                 پول: <b>@Fa(_session.Player.Money, "0.00")</b> سکه |
                 نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
@@ -77,7 +79,7 @@
                                 @onclick="() => Travel(place.Id)">
                             @Icon(place.Id) @place.Name
                             <span class="who">
-                                @(here ? "اینجایی" : $"{Fa(_session.PeopleAt(place.Id).Count)} نفر آنجاست")
+                                @(here ? "اینجایی" : $"{Fa(_session.PresentCountAt(place.Id))} نفر آنجاست")
                             </span>
                         </button>
                     }
@@ -140,6 +142,38 @@
             </section>
 
             <section class="panel">
+                <h2>مردم حاضر و دستکاری جمعیت</h2>
+                @if (_session.GroupsHere.Count == 0)
+                {
+                    <p class="muted">از گروه‌های مردم کسی اینجا نیست؛ وقت روز را جلو ببر یا به مکان دیگری برو.</p>
+                }
+                else
+                {
+                    @foreach (PopulationGroup group in _session.GroupsHere)
+                    {
+                        <div class="row">
+                            <span>
+                                <b>@group.NameFa</b> (@Fa(group.Count) نفر) — @group.RoleFa |
+                                رضایت: @Fa(group.Satisfaction, "0") |
+                                حمایت از تو: @Fa(group.SupportPlayer, "0") |
+                                وفاداری به فرهاد: @Fa(group.LoyaltyFarhad, "0") |
+                                وفاداری به مایکل: @Fa(group.LoyaltyMichael, "0")
+                            </span>
+                        </div>
+                        <div class="row">
+                            <button disabled="@_session.PlayerDown" @onclick="() => GiveFood(group.Id)">
+                                پخش ۵ نان بین @group.NameFa
+                            </button>
+                            <button disabled="@_session.PlayerDown" @onclick="() => PayGroup(group.Id)">
+                                @(group.Id.Contains("soldiers") ? "خرید وفاداری با ۵ سکه" : "استخدام با ۵ سکه")
+                            </button>
+                        </div>
+                    }
+                }
+                <p class="muted">غذا از نان خودت کم می‌شود و پول از جیبت؛ پیامدش در رضایت و وفاداری و خاطره گروه می‌ماند.</p>
+            </section>
+
+            <section class="panel">
                 <h2>کارهای امروز</h2>
                 @if (_session.PlayerLocationId == "bakery")
                 {
@@ -161,8 +195,11 @@
                     <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work">
                         کار روزانه اینجا@(_session.WorkedToday ? " (امروز کار کرده‌ای)" : "")
                     </button>
+                    <button disabled="@_session.PlayerDown" @onclick="AdvancePart">
+                        جلو بردن وقت روز (@_session.CurrentPartLabel)
+                    </button>
                     <button class="primary" disabled="@_session.PlayerDown" @onclick="AdvanceDay">
-                        جلو بردن یک روز
+                        خوابیدن و جلو بردن یک روز
                     </button>
                 </div>
                 <p class="muted">
@@ -198,6 +235,25 @@
                         حال: @Mood(person) | سلامت: @HealthLabel(person) |
                         پول: @_session.MoneyEstimateFor(person) |
                         رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
+                    </p>
+                }
+            </section>
+
+            <section class="panel">
+                <h2>جمعیت روستا (@Fa(_session.VillagePopulation) نفر)</h2>
+                <p class="muted">۱۳ نفر اسم‌دار شخصیت کامل‌اند؛ بقیه گروه‌های زنده پس‌زمینه‌اند.</p>
+                @foreach (PopulationGroup group in _session.PopulationGroups)
+                {
+                    <p>
+                        @group.NameFa (@Fa(group.Count) نفر) |
+                        @Locations.ById(group.LocationId).Name |
+                        رضایت: @Fa(group.Satisfaction, "0") |
+                        حمایت از تو: @Fa(group.SupportPlayer, "0") |
+                        وفاداری فرهاد/مایکل: @Fa(group.LoyaltyFarhad, "0")/@Fa(group.LoyaltyMichael, "0")
+                        @if (group.Memory.Count > 0)
+                        {
+                            <span class="muted">| خاطره: @group.Memory[^1]</span>
+                        }
                     </p>
                 }
             </section>
@@ -447,6 +503,30 @@
         Guard(() => Say(_session.Work()));
     }
 
+    private void AdvancePart()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _scene = null;
+            _dialogueResult = null;
+            Say(_session.AdvancePart());
+            Say(_session.LocationInfo());
+        });
+    }
+
+    private void GiveFood(string groupId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.GiveFoodToGroup(groupId, 5)));
+    }
+
+    private void PayGroup(string groupId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.PayGroup(groupId, 5)));
+    }
+
     private void AdvanceDay()
     {
         if (_session is null) return;
@@ -454,12 +534,10 @@
         {
             (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
             foreach (string note in notes) Say(note);
-            string events = report.Events.Count > 0
-                ? "اتفاق‌های روز: " + string.Join("؛ ", report.Events)
-                : "اتفاق خاصی نیفتاد.";
+            foreach (string scene in report.Scenes) Say(scene);
             Say($"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
                 $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
-                $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد.\n{events}");
+                $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد.");
             Say(_session.LocationInfo());
         });
     }
