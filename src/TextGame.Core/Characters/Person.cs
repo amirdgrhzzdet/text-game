@@ -20,6 +20,29 @@ public enum Job
 public sealed record Traits(int Caution, int Greed, int Social, int Risk, int Ambition);
 
 /// <summary>
+/// Deeper temperament (0-100): the parts of a person that make the same
+/// event produce different decisions. Pride, faith and strictness drive
+/// Arman and Farhad; idealism and talkativeness drive Sara;
+/// corruptibility is how easily money can bend someone (Farhad: almost
+/// never; Nader assumes everyone has a price).
+/// </summary>
+public sealed record Temperament(
+    int Pride = 40,
+    int Faith = 40,
+    int Strictness = 40,
+    int Idealism = 40,
+    int Talkative = 40,
+    int Corruptibility = 40,
+    int Loyalty = 50);
+
+/// <summary>
+/// A family member who is not (yet) a full simulated person: they exist
+/// as a real obligation on the character — mouths to feed, a goal to
+/// provide for — without pretending to be a thirteenth-plus NPC.
+/// </summary>
+public sealed record Dependent(string Name, string RelationFa);
+
+/// <summary>
 /// One person in the world: a villager, or the player character.
 /// Every person owns their money and inventory personally;
 /// there is no shared village stock that goods silently move through.
@@ -42,6 +65,53 @@ public sealed class Person
     public int Age { get; }
     public Job Job { get; }
     public Traits Traits { get; }
+
+    /// <summary>Deeper temperament; set from the character profile.</summary>
+    public Temperament Temperament { get; internal set; } = new();
+
+    /// <summary>Stable goal ids this person pursues (see CharacterProfiles).</summary>
+    public IReadOnlyList<string> GoalIds { get; internal set; } = [];
+
+    /// <summary>Stable need ids that press on this person daily.</summary>
+    public IReadOnlyList<string> NeedIds { get; internal set; } = [];
+
+    /// <summary>Family who depend on this person but are not full NPCs yet.</summary>
+    public IReadOnlyList<Dependent> Dependents { get; internal set; } = [];
+
+    /// <summary>Mouths this person must feed, including themselves.</summary>
+    public int HouseholdMouths { get; internal set; } = 1;
+
+    /// <summary>Relative size/quality of their land or workplace (1 = average).</summary>
+    public double LandFactor { get; internal set; } = 1.0;
+
+    // --- living state that grows out of goals and decisions (saved) ---
+
+    /// <summary>Wheat hidden away from the market (Bahram's secret cellar).</summary>
+    public double HiddenWheat { get; internal set; }
+
+    /// <summary>How much the village suspects the hidden stock (0-1).</summary>
+    public double Suspicion { get; internal set; }
+
+    /// <summary>True once the hidden stock has been found and confiscated.</summary>
+    public bool CellarDiscovered { get; internal set; }
+
+    /// <summary>Learned skill (Amirhossein learning farming from Sara).</summary>
+    public double Skill { get; internal set; }
+
+    /// <summary>True when the person has given up and left the village.</summary>
+    public bool LeftVillage { get; internal set; }
+
+    /// <summary>
+    /// Progress toward personal goals, by stable goal id: Arman's church
+    /// cross savings, Michael's supporters, Mina's savings, pressure on
+    /// Farhad... Numbers, not flags: decisions read and grow them.
+    /// </summary>
+    private readonly Dictionary<string, double> _goalProgress = new();
+    public IReadOnlyDictionary<string, double> GoalProgress => _goalProgress;
+    internal Dictionary<string, double> GoalProgressMutable => _goalProgress;
+
+    public double ProgressOf(string goalId)
+        => _goalProgress.TryGetValue(goalId, out double value) ? value : 0;
 
     public double Money { get; internal set; } = 60;
     public double Satisfaction { get; internal set; } = 70;

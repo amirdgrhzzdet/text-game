@@ -144,10 +144,10 @@ public sealed class GameSession
 
     /// <summary>People standing where the player is; only they can be talked to.</summary>
     public IReadOnlyList<Person> PeopleHere =>
-        People.Where(p => p.LocationId == PlayerLocationId).ToList();
+        People.Where(p => p.LocationId == PlayerLocationId && !p.LeftVillage).ToList();
 
     public IReadOnlyList<Person> PeopleAt(string locationId) =>
-        People.Where(p => p.LocationId == locationId).ToList();
+        People.Where(p => p.LocationId == locationId && !p.LeftVillage).ToList();
 
     /// <summary>Walks a road to a neighbouring place.</summary>
     public string Travel(string locationId)

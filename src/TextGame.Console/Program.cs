@@ -237,8 +237,13 @@ static void ShowPeople(GameSession session)
             >= 30 => "ضعیف",
             _ => "خیلی ضعیف",
         };
+        string goal = person.LeftVillage
+            ? "روستا را ترک کرده"
+            : person.GoalIds.Count > 0
+                ? CharacterProfiles.GoalLabelFa(person.GoalIds[0])
+                : "-";
         WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | {Locations.ById(person.LocationId).Name} | " +
-                          $"حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
+                          $"هدف: {goal} | حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
                           $"رابطه با تو: {RelationshipSystem.Label(relationship)} ({relationship:0})");
     }
 }

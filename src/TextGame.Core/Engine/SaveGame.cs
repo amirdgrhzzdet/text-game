@@ -58,6 +58,14 @@ public static class SaveGame
         public Dictionary<Good, double> Inventory { get; set; } = new();
         public Dictionary<string, double> Relationships { get; set; } = new();
         public List<string> Memory { get; set; } = new();
+        // Optional so saves written before character depth existed
+        // still load with honest defaults (no cellar, no skill yet).
+        public double HiddenWheat { get; set; }
+        public double Suspicion { get; set; }
+        public bool CellarDiscovered { get; set; }
+        public double Skill { get; set; }
+        public bool LeftVillage { get; set; }
+        public Dictionary<string, double> GoalProgress { get; set; } = new();
     }
 
     private sealed class CommitmentDto
@@ -147,6 +155,12 @@ public static class SaveGame
         Inventory = new Dictionary<Good, double>(person.InventoryMutable),
         Relationships = new Dictionary<string, double>(person.RelationshipsMutable),
         Memory = new List<string>(person.MemoryMutable),
+        HiddenWheat = person.HiddenWheat,
+        Suspicion = person.Suspicion,
+        CellarDiscovered = person.CellarDiscovered,
+        Skill = person.Skill,
+        LeftVillage = person.LeftVillage,
+        GoalProgress = new Dictionary<string, double>(person.GoalProgressMutable),
     };
 
     private static void ApplyDto(Person person, PersonDto dto)
@@ -168,6 +182,15 @@ public static class SaveGame
             person.RelationshipsMutable[id] = value;
         person.MemoryMutable.Clear();
         person.MemoryMutable.AddRange(dto.Memory);
+        person.HiddenWheat = dto.HiddenWheat;
+        person.Suspicion = dto.Suspicion;
+        person.CellarDiscovered = dto.CellarDiscovered;
+        person.Skill = dto.Skill;
+        person.LeftVillage = dto.LeftVillage;
+        person.GoalProgressMutable.Clear();
+        if (dto.GoalProgress is not null)
+            foreach ((string id, double value) in dto.GoalProgress)
+                person.GoalProgressMutable[id] = value;
     }
 
     /// <summary>
@@ -456,6 +479,14 @@ public static class SaveGame
                 $"رابطه‌های {who} درست نیستند");
             Require(person.Memory is not null && person.Memory.All(m => m is not null),
                 $"خاطره‌های {who} درست نیستند");
+            Require(double.IsFinite(person.HiddenWheat) && person.HiddenWheat >= -1e-9
+                    && double.IsFinite(person.Suspicion)
+                    && person.Suspicion is >= -1e-9 and <= 1 + 1e-9
+                    && double.IsFinite(person.Skill) && person.Skill >= -1e-9
+                    && (person.GoalProgress is null
+                        || person.GoalProgress.All(kv => kv.Key is not null
+                                                         && double.IsFinite(kv.Value))),
+                $"وضعیت شخصی {who} (گندم پنهان/مهارت/هدف‌ها) درست نیست");
         }
 
         Require(playerDto.Id == "player", "شناسه بازیکن (Player.Id) باید player باشد");

@@ -133,7 +133,7 @@ public sealed class Simulation
                 ToolHealth = toolHealth,
             };
 
-        return
+        List<Person> people =
         [
             Make("arman", "آرمان", 42, Job.Farmer, new Traits(80, 30, 50, 25, 40), 45, 68, 88, 80),
             Make("sara", "سارا", 27, Job.Farmer, new Traits(45, 25, 85, 45, 55), 30, 74, 92, 88),
@@ -153,6 +153,10 @@ public sealed class Simulation
             // public-works wage and odd jobs, never money from nowhere.
             Make("amirhossein", "امیرحسین", 21, Job.Unemployed, new Traits(35, 35, 65, 65, 55), 4, 48, 86),
         ];
+        // Temperament, goals, needs, family and land come from the
+        // character profiles; decisions read them every day.
+        foreach (Person person in people) CharacterProfiles.Apply(person);
+        return people;
     }
 
     private void SeedInitialStocks()
@@ -187,8 +191,21 @@ public sealed class Simulation
         Rel("rostam", "kaveh", 35);     // colleagues
         Rel("davud", "kaveh", 10);      // economic
         Rel("mina", "esmail", 45);      // friendship
-        Rel("amirhossein", "sara", 25); // wants to learn
+        // One-sided: Amirhossein admires Sara and wants to learn from
+        // her; she barely notices him yet.
+        _byId["amirhossein"].RelationshipsMutable["sara"] = 35;
+        _byId["sara"].RelationshipsMutable["amirhossein"] = 12;
         Rel("farhad", "michael", 5);    // father and son; Farhad knows what Michael wants
+        Rel("nader", "michael", 30);    // the rent alliance: Nader installs, Michael repays
+        Rel("nader", "farhad", -25);    // Farhad will not be bought; Nader squeezes him
+        Rel("bahram", "michael", 10);   // money quietly backs the son
+        Rel("bahram", "nader", 15);     // hoarder and monopolist understand each other
+        Rel("sara", "michael", -10);    // idealist vs the pampered prince
+        Rel("arman", "michael", -15);   // strict father vs the proud son
+        Rel("davud", "rostam", 20);     // quality tool, quality customer
+        Rel("yusuf", "arman", 15);      // steady wheat, steady bread
+        Rel("mina", "amirhossein", 10); // two young workers
+        Rel("esmail", "davud", 25);     // repairer and smith
     }
 
     private IEnumerable<Person> Farmers => _people.Where(p => p.Job == Job.Farmer);
@@ -238,6 +255,7 @@ public sealed class Simulation
         AssignLocations(day, drought);
         Produce(rainFactor, drought, events);
         Dictionary<Good, double> prices = ComputePrices();
+        Decisions(prices, drought, day, events);
         Market(prices, drought, day, events);
         (double ration, double porridgeRation, int hungryCount) = Consume(prices, day, events);
         Satisfy(prices, ration + porridgeRation, drought, day, events);
@@ -275,7 +293,10 @@ public sealed class Simulation
                 Job.ChiefSon => (drought ? day % 2 == 0 : day % 3 == 0) ? "square" : "chief-house",
                 Job.Worker => day % 2 == 1 ? "farm" : "square",
                 Job.Repairer => day % 2 == 1 ? "smithy" : "market",
-                Job.Unemployed => day % 3 == 0 ? "market" : "square",
+                // Amirhossein shadows Sara at the farm to learn, when he
+                // has not given up and left the village.
+                Job.Unemployed => person.LeftVillage ? "market"
+                    : day % 3 == 1 ? "farm" : day % 3 == 0 ? "market" : "square",
                 _ => "square",
             };
         }
@@ -426,7 +447,9 @@ public sealed class Simulation
     {
         // Esmail repairs the most worn tool a little each day.
         Person worn = ToolUsers.MinBy(p => p.ToolHealth)!;
-        worn.ToolHealth = Clamp(worn.ToolHealth + 0.6, 0, 100);
+        Person esmail = _byId["esmail"];
+        double repair = esmail.Health < 35 ? 0.3 : 0.6; // at 60, his body sets the pace
+        worn.ToolHealth = Clamp(worn.ToolHealth + repair, 0, 100);
 
         double totalWheat = TotalStock(Good.Wheat);
         double stockFactor = totalWheat > 85 ? 0.4 : totalWheat > 60 ? 0.7 : 1.0;
@@ -435,7 +458,7 @@ public sealed class Simulation
         {
             double toolFactor = 0.62 + 0.38 * (farmer.ToolHealth / 100);
             double healthFactor = 0.7 + 0.3 * (farmer.Health / 100);
-            double output = 5.3 * toolFactor * healthFactor * rainFactor * stockFactor * _rng.Uniform(0.9, 1.1);
+            double output = 5.3 * farmer.LandFactor * toolFactor * healthFactor * rainFactor * stockFactor * _rng.Uniform(0.9, 1.1);
             farmer.InventoryMutable[Good.Wheat] += output;
             _produced[Good.Wheat] += output;
             farmer.ToolHealth = Clamp(farmer.ToolHealth - 1.15, 0, 100);
@@ -464,7 +487,7 @@ public sealed class Simulation
         Person baker = _byId["yusuf"];
         // Bread the player already took today is not silently replaced:
         // today's baking was for today's ration.
-        double needWheat = Math.Max(0, (_people.Count + 3 - baker.InventoryMutable[Good.Bread] - _playerBreadBoughtToday) / 1.25);
+        double needWheat = Math.Max(0, (_people.Count(p => !p.LeftVillage) + 3 - baker.InventoryMutable[Good.Bread] - _playerBreadBoughtToday) / 1.25);
         double usedWheat = Math.Min(baker.InventoryMutable[Good.Wheat], Math.Min(needWheat, 16));
         baker.InventoryMutable[Good.Wheat] -= usedWheat;
         baker.InventoryMutable[Good.Bread] += usedWheat * 1.25;
@@ -521,9 +544,11 @@ public sealed class Simulation
             if (bakerWants <= 0) break;
             double reserve = farmer.Id switch
             {
-                "arman" => 4,                                  // cautious
+                // Arman feeds Maryam, Dina and Daniel before the market:
+                // his family reserve comes first, drought or not.
+                "arman" => drought ? 6 : 4.5,
                 "bahram" => drought ? _bahramDroughtReserve : 3, // hoards when greedy
-                _ => 1.5,                                        // Sara sells freely
+                _ => 1.0,                                        // Sara sells freely
             };
             double offer = Math.Max(0, farmer.InventoryMutable[Good.Wheat] - reserve);
             double qty = Math.Min(offer, bakerWants);
@@ -556,7 +581,9 @@ public sealed class Simulation
             if (qty <= 0) continue;
             farmer.InventoryMutable[Good.Wheat] -= qty;
             trader.InventoryMutable[Good.Wheat] += qty;
-            Pay(trader, farmer, qty * prices[Good.Wheat]);
+            // Monopoly margin: the village has no other buyer, so Nader
+            // pays a little under the market price and keeps the rest.
+            Pay(trader, farmer, qty * prices[Good.Wheat] * 0.97);
             traderWants -= qty;
         }
 
@@ -631,12 +658,15 @@ public sealed class Simulation
         Pay(chief, _byId["mina"], 0.25);
         Pay(chief, _byId["esmail"], 0.25);
         Pay(chief, _byId["michael"], 1.4);       // allowance: pampered, spends it
-        Pay(chief, _byId["amirhossein"], 0.85);  // public-works wage: his real income
+        if (!_byId["amirhossein"].LeftVillage)
+            Pay(chief, _byId["amirhossein"], 0.85);  // public-works wage: his real income
         foreach (Person farmer in Farmers) Pay(farmer, _byId["mina"], 0.15);
         foreach (Person user in ToolUsers)
         {
             Pay(user, _byId["esmail"], 0.05);    // repairs
-            Pay(user, smith, 0.12);              // maintenance
+            // Davud's maintenance fee follows iron scarcity: quality
+            // costs more exactly when tools are hardest to replace.
+            Pay(user, smith, 0.12 * Clamp(prices[Good.Iron] / BasePrice[Good.Iron], 0.8, 2.2));
         }
 
         // Baker's operating costs recirculate his margin.
@@ -644,24 +674,29 @@ public sealed class Simulation
         Pay(baker, _byId["mina"], breadRevenueEstimate * 0.05);
         Pay(baker, _byId["esmail"], breadRevenueEstimate * 0.06);
         Pay(baker, chief, breadRevenueEstimate * 0.18);
-        Pay(baker, _byId["amirhossein"], breadRevenueEstimate * 0.02);
+        if (!_byId["amirhossein"].LeftVillage)
+            Pay(baker, _byId["amirhossein"], breadRevenueEstimate * 0.02);
 
         // Non-food living costs at the trader's shop; most of it is restocked
         // from outside, so that money leaves the village.
-        Pay(_byId["michael"], trader, 0.30); // pampered spending
+        Pay(_byId["michael"], trader, drought ? 0.16 : 0.30); // pampered spending; in a crisis he hoards for power
         double shopRevenue = 0;
         foreach (Person person in _people)
             if (person.Id != "nader")
                 shopRevenue += Pay(person, trader, 0.08);
-        double restock = Math.Min(trader.Money, shopRevenue * 0.70);
+        double restock = Math.Min(trader.Money, shopRevenue * 0.62); // monopoly keeps more in the village — in Nader's pocket
         trader.Money -= restock;
         _externalMoneyOut += restock;
 
         // Crisis import: chief buys wheat from outside, capped per day and total.
-        if (drought && TotalStock(Good.Wheat) < _crisisImportThreshold && _crisisImported < 25)
+        // Pressure from Nader and his son ties Farhad's hands: the more
+        // squeezed he is, the earlier he must act to keep the peace.
+        double importThreshold = _crisisImportThreshold
+            + Math.Min(6, chief.ProgressOf("pressure"));
+        if (drought && TotalStock(Good.Wheat) < importThreshold && _crisisImported < 25)
         {
             double unitCost = BasePrice[Good.Wheat] * 2.2;
-            double qty = Math.Min(2.0, Math.Min(_crisisImportThreshold - TotalStock(Good.Wheat), 25 - _crisisImported));
+            double qty = Math.Min(2.0, Math.Min(importThreshold - TotalStock(Good.Wheat), 25 - _crisisImported));
             qty = Math.Min(qty, chief.Money / unitCost);
             if (qty > 0)
             {
@@ -673,6 +708,410 @@ public sealed class Simulation
                 if (day is 31 or 40 or 50)
                     events.Add($"کدخدا {qty:0.0} واحد گندم وارد کرد");
             }
+        }
+    }
+
+
+    // ------------------------------------- phase 2.5: character decisions
+    // Nobody here is a flag. Each act is scored from traits, temperament,
+    // today's pressure and relationships (DecisionSystem), and only
+    // happens when it beats doing nothing. Money and goods always move
+    // between real people or across the village border in the ledger.
+
+    private void Decisions(Dictionary<Good, double> prices, bool drought, int day, List<string> events)
+    {
+        ArmanDecides(day, events);
+        SaraDecides(day, events);
+        BahramDecides(prices, drought, day, events);
+        KavehDecides(prices, day, events);
+        NaderDecides(drought, day, events);
+        MichaelDecides(drought, day, events);
+        AmirhosseinDecides(day, events);
+        MinaDecides(day, events);
+    }
+
+    private void ArmanDecides(int day, List<string> events)
+    {
+        Person arman = _byId["arman"];
+        // Saving for the church cross: only after the family's reserve
+        // and a safety margin of money are secure. Faith pulls, caution
+        // and four mouths hold him back.
+        if (day % 7 != 0 || arman.ProgressOf("church-cross-done") > 0) return;
+        double score = DecisionSystem.Utility(arman,
+            faith: 0.9, strictness: 0.3, caution: -0.4,
+            pressure: -DecisionSystem.NeedPressure(arman));
+        if (score < 0.55 || arman.Money < 46 || arman.InventoryMutable[Good.Wheat] < 3.5)
+            return;
+        double saved = Math.Min(1.4, arman.Money - 42);
+        arman.Money -= saved;
+        _externalMoneyOut += saved; // set aside for the church, outside the village
+        double total = arman.ProgressOf("church-cross") + saved;
+        arman.GoalProgressMutable["church-cross"] = total;
+        if (total >= 8)
+        {
+            arman.GoalProgressMutable["church-cross-done"] = 1;
+            arman.Satisfaction = Clamp(arman.Satisfaction + 6, 0, 100);
+            events.Add("آرمان پس‌اندازش را کامل کرد و صلیب کلیسا را برای خانه‌اش خرید");
+            RelationshipSystem.Remember(arman, day,
+                "صلیب کلیسا را خریدم؛ خانه‌ام زیر سایه ایمان است.");
+        }
+    }
+
+    private void SaraDecides(int day, List<string> events)
+    {
+        Person sara = _byId["sara"];
+        // Idealist and social: she shares with whoever is worst off,
+        // and her talking carries the village's news — which is also
+        // why Michael's smearing never fully lands.
+        if (day % 3 == 0)
+        {
+            Person? needy = _people
+                .Where(p => p.Id != "sara" && !p.LeftVillage
+                            && (p.HungerStreak > 0 || p.Satisfaction < 45))
+                .OrderByDescending(p => p.HungerStreak)
+                .ThenBy(p => p.Money)
+                .FirstOrDefault();
+            double score = DecisionSystem.Utility(sara,
+                idealism: 0.8, social: 0.6, greed: -0.5,
+                relationship: needy is null ? 0 : RelationshipSystem.Get(sara, needy.Id) * 2);
+            if (needy is not null && score > 0.75)
+            {
+                if (needy.Job == Job.Farmer && sara.InventoryMutable[Good.Wheat] > 4)
+                {
+                    sara.InventoryMutable[Good.Wheat] -= 0.6;
+                    needy.InventoryMutable[Good.Wheat] += 0.6;
+                }
+                else if (sara.Money > 18)
+                {
+                    Pay(sara, needy, 0.5);
+                }
+                else return;
+                RelationshipSystem.Adjust(sara, needy, 2);
+                if (day % 18 == 0)
+                {
+                    events.Add($"سارا از سهم خودش به {needy.Name} کمک کرد و خبرهای روستا را همه‌جا پخش کرد");
+                    RelationshipSystem.Remember(needy, day, "سارا وقتی وضعم بد بود کمکم کرد.");
+                }
+            }
+        }
+    }
+
+    private void BahramDecides(Dictionary<Good, double> prices, bool drought, int day, List<string> events)
+    {
+        Person bahram = _byId["bahram"];
+        Person baker = _byId["yusuf"];
+        Person farhad = _byId["farhad"];
+
+        // Livestock from his father's inheritance: a weekly outside sale.
+        if (day % 7 == 2)
+        {
+            _externalMoneyIn += 0.8;
+            bahram.Money += 0.8;
+        }
+
+        // The secret cellar: when wheat is dear or drought bites, stock
+        // above his open reserve disappears underground where the baker
+        // cannot buy it. Greed and risk pull; caution barely whispers.
+        double hoardScore = DecisionSystem.Utility(bahram,
+            greed: 0.9, risk: 0.5, ambition: 0.4, caution: -0.3,
+            pressure: Math.Max(0, prices[Good.Wheat] - BasePrice[Good.Wheat]));
+        if ((drought || prices[Good.Wheat] > 1.0) && hoardScore > 0.8
+            && bahram.HiddenWheat < 10)
+        {
+            double move = Math.Min(0.55,
+                Math.Max(0, bahram.InventoryMutable[Good.Wheat] - (drought ? _bahramDroughtReserve : 3)));
+            bahram.InventoryMutable[Good.Wheat] -= move;
+            bahram.HiddenWheat += move;
+        }
+
+        // Selling from the cellar at a premium when the baker is short:
+        // hoarding was never about eating it himself.
+        if (bahram.HiddenWheat > 0.5 && baker.InventoryMutable[Good.Wheat] < 8
+            && prices[Good.Wheat] > 1.05 && baker.Money > 4)
+        {
+            double qty = Math.Min(3.0, bahram.HiddenWheat);
+            qty = Math.Min(qty, baker.Money / (prices[Good.Wheat] * 1.15));
+            if (qty > 0.1)
+            {
+                bahram.HiddenWheat -= qty;
+                baker.InventoryMutable[Good.Wheat] += qty;
+                Pay(baker, bahram, qty * prices[Good.Wheat] * 1.15);
+                if (day % 7 == 0)
+                    events.Add("بهرام در اوج گرانی، گندم را با قیمت بالا به نانوا فروخت؛ معلوم نیست از کجا آورده بود");
+            }
+        }
+
+        // Suspicion grows with the hidden pile and with hungry days.
+        // Discovery is a real risk, not a scripted day.
+        if (bahram.HiddenWheat > 1)
+        {
+            bahram.Suspicion = Clamp(
+                bahram.Suspicion + bahram.HiddenWheat * 0.004
+                + (prices[Good.Bread] > 1.25 ? 0.02 : 0), 0, 1);
+            if (_rng.Uniform(0, 1) < bahram.Suspicion * 0.12)
+            {
+                double seized = bahram.HiddenWheat;
+                bahram.HiddenWheat = 0;
+                farhad.InventoryMutable[Good.Wheat] += seized;
+                double fine = Pay(bahram, farhad, Math.Min(16, bahram.Money * 0.22));
+                bahram.CellarDiscovered = true;
+                bahram.Suspicion = 0;
+                bahram.Satisfaction = Clamp(bahram.Satisfaction - 8, 0, 100);
+                farhad.Satisfaction = Clamp(farhad.Satisfaction + 3, 0, 100);
+                foreach (Person person in _people)
+                    if (person.Id != "bahram")
+                        RelationshipSystem.Adjust(person, bahram, -6);
+                events.Add($"زیرزمین مخفی بهرام لو رفت؛ فرهاد {seized:0.0} واحد گندم احتکارشده را مصادره و {fine:0.0} سکه جریمه‌اش کرد");
+                RelationshipSystem.Remember(bahram, day,
+                    "زیرزمینم لو رفت و فرهاد گندم و پولم را گرفت؛ این را جبران می‌کنم.");
+                RelationshipSystem.Remember(farhad, day,
+                    "احتکار بهرام را پیدا و مصادره کردم؛ فساد را تحمل نمی‌کنم.");
+            }
+        }
+
+        // His money backs people or moves against them — in a crisis he
+        // quietly funds Michael. Theft and killing are not his way;
+        // there is deliberately no such action anywhere in his scoring.
+        if (drought && day % 10 == 0 && bahram.Money > 42)
+        {
+            double score = DecisionSystem.Utility(bahram,
+                greed: 0.4, ambition: 0.6, risk: 0.3,
+                relationship: RelationshipSystem.Get(bahram, "michael"));
+            if (score > 0.75)
+            {
+                Pay(bahram, _byId["michael"], 2.0);
+                _byId["michael"].GoalProgressMutable["supporters"] =
+                    Math.Min(7, _byId["michael"].ProgressOf("supporters") + 0.2);
+                RelationshipSystem.Adjust(bahram, _byId["michael"], 2);
+                RelationshipSystem.Remember(bahram, day,
+                    "به مایکل پول رساندم؛ وقتی قدرت عوض شود، طلبم را پس می‌گیرم.");
+            }
+        }
+    }
+
+    private void KavehDecides(Dictionary<Good, double> prices, int day, List<string> events)
+    {
+        Person kaveh = _byId["kaveh"];
+        Person rostam = _byId["rostam"];
+        if (kaveh.ProgressOf("tool-theft") > 0) return;
+
+        // Stealing his friend's tool needs all of it at once: tools far
+        // too expensive, his own tool worn, empty pockets, and a
+        // character that bends that way. Otherwise he just endures.
+        double toolPrice = prices[Good.Tools];
+        double pressure = Math.Max(0, toolPrice / BasePrice[Good.Tools] - 1)
+                          + Math.Max(0, 40 - kaveh.ToolHealth) / 40.0
+                          + (kaveh.Money < toolPrice ? 0.55 : 0)
+                          + DecisionSystem.NeedPressure(kaveh) * 0.5;
+        double score = DecisionSystem.Utility(kaveh,
+            greed: 0.35, risk: 0.45, ambition: 0.25, loyalty: -0.55,
+            pressure: pressure,
+            relationship: -RelationshipSystem.Get(kaveh, "rostam") / 2);
+        if (toolPrice < BasePrice[Good.Tools] * 1.6
+            || kaveh.ToolHealth >= 40
+            || kaveh.Money >= toolPrice
+            || score < 1.75)
+            return;
+
+        double stolenHealth = rostam.ToolHealth;
+        rostam.ToolHealth = Math.Max(10, kaveh.ToolHealth - 15);
+        kaveh.ToolHealth = stolenHealth;
+        kaveh.GoalProgressMutable["tool-theft"] = 1;
+        bool discovered = _rng.Uniform(0, 1) < 0.7;
+        if (discovered)
+        {
+            RelationshipSystem.Adjust(kaveh, rostam, -45);
+            rostam.Satisfaction = Clamp(rostam.Satisfaction - 8, 0, 100);
+            kaveh.Satisfaction = Clamp(kaveh.Satisfaction - 4, 0, 100);
+            double fine = Pay(kaveh, _byId["farhad"], Math.Min(4, kaveh.Money * 0.3));
+            events.Add($"کاوه ابزار رستم را دزدید و لو رفت؛ فرهاد {fine:0.0} سکه جریمه‌اش کرد و رستم دیگر به او اعتماد ندارد");
+            RelationshipSystem.Remember(rostam, day,
+                "کاوه ابزارم را دزدید؛ رفاقت معدن با او تمام شد.");
+            RelationshipSystem.Remember(kaveh, day,
+                "ابزار رستم را دزدیدم و لو رفتم؛ شرم و جریمه‌اش ماند.");
+        }
+        else
+        {
+            RelationshipSystem.Adjust(kaveh, rostam, -15);
+            events.Add("ابزار خوب رستم گم شد و ابزار فرسوده‌ای جایش ماند؛ رستم به کاوه بدگمان است");
+            RelationshipSystem.Remember(rostam, day,
+                "ابزارم گم شد؛ دلم گواهی می‌دهد کار کاوه است، ولی مدرک ندارم.");
+            RelationshipSystem.Remember(kaveh, day,
+                "ابزار رستم را برداشتم و کسی نفهمید؛ هنوز دستم می‌لرزد.");
+        }
+    }
+
+    private void NaderDecides(bool drought, int day, List<string> events)
+    {
+        Person nader = _byId["nader"];
+        Person michael = _byId["michael"];
+        Person farhad = _byId["farhad"];
+
+        // Contacts in other villages and towns: he returns with wheat
+        // bought outside — at his price, of course.
+        if (day % 21 == 0 && nader.Money > 20)
+        {
+            double qty = 3.0;
+            double cost = qty * BasePrice[Good.Wheat] * 1.5;
+            nader.Money -= cost;
+            _externalMoneyOut += cost;
+            nader.InventoryMutable[Good.Wheat] += qty;
+            _imported[Good.Wheat] += qty;
+            events.Add("نادر از سفر برگشت و با خودش گندم از شهر آورد؛ به قیمت خودش می‌فروشد");
+        }
+
+        // Funding Michael is an investment: a rent-giving chief's son
+        // repays in monopoly and favours.
+        if (day % 7 == 3 && nader.Money > 35 && (drought || day > 20))
+        {
+            double score = DecisionSystem.Utility(nader,
+                greed: 0.7, ambition: 0.7, corruptibility: 0.5,
+                relationship: RelationshipSystem.Get(nader, "michael"));
+            if (score > 1.0)
+            {
+                double amount = Math.Min(3.0, nader.Money * 0.025);
+                Pay(nader, michael, amount);
+                michael.GoalProgressMutable["supporters"] =
+                    Math.Min(7, michael.ProgressOf("supporters") + 0.25);
+                farhad.GoalProgressMutable["pressure"] =
+                    farhad.ProgressOf("pressure") + 0.7;
+                farhad.Satisfaction = Clamp(farhad.Satisfaction - 0.6, 0, 100);
+                RelationshipSystem.Adjust(nader, michael, 2);
+                if (day % 28 == 3)
+                {
+                    events.Add("نادر بی‌سروصدا به مایکل پول رساند؛ همه می‌دانند این پول مجانی نیست");
+                    RelationshipSystem.Remember(farhad, day,
+                        "نادر دارد پسرم را می‌خرد تا روستا را انحصاری خودش کند.");
+                }
+            }
+        }
+
+        // The bribe Farhad always refuses — and the refusal itself
+        // tightens the squeeze on him.
+        if (day % 28 == 0 && nader.Money > 30)
+        {
+            double refusal = DecisionSystem.Utility(farhad,
+                faith: 0.8, strictness: 0.7, idealism: 0.6, corruptibility: -0.9);
+            if (refusal > 0.8)
+            {
+                RelationshipSystem.Adjust(nader, farhad, -3);
+                farhad.GoalProgressMutable["pressure"] =
+                    farhad.ProgressOf("pressure") + 1;
+                farhad.Satisfaction = Clamp(farhad.Satisfaction - 0.4, 0, 100);
+                events.Add("نادر خواست فرهاد را با پول نرم کند؛ فرهاد رد کرد و فشار روی کدخدا بیشتر شد");
+                RelationshipSystem.Remember(farhad, day,
+                    "نادر رشوه آورد و پسش زدم؛ دست‌وپایم دارد بسته می‌شود، ولی فساد را تحمل نمی‌کنم.");
+            }
+        }
+    }
+
+    private void MichaelDecides(bool drought, int day, List<string> events)
+    {
+        Person michael = _byId["michael"];
+        // Supporters grow out of crisis and grievance, and Sara's
+        // talking blunts his smearing. Recruiting costs real money
+        // paid to real people who remember it.
+        double before = michael.ProgressOf("supporters");
+        double growth = (drought ? 0.025 : 0.008) * michael.Traits.Ambition / 100.0
+                        - _byId["sara"].Temperament.Talkative / 100.0 * 0.012;
+        if (day > _michaelCalmedUntilDay)
+            michael.GoalProgressMutable["supporters"] =
+                Math.Clamp(before + growth, 0, 7); // a village of 13 has limits
+
+        if (day % 5 == 0 && michael.Money > 12 && day > _michaelCalmedUntilDay)
+        {
+            Person recruit = new[] { "mina", "amirhossein", "kaveh" }
+                .Select(id => _byId[id])
+                .Where(p => !p.LeftVillage)
+                .MinBy(p => p.Money)!;
+            double score = DecisionSystem.Utility(michael,
+                ambition: 0.9, pride: 0.5, greed: -0.3,
+                relationship: RelationshipSystem.Get(michael, recruit.Id));
+            if (score > 0.8)
+            {
+                Pay(michael, recruit, 0.8);
+                RelationshipSystem.Adjust(michael, recruit, 3);
+                michael.GoalProgressMutable["supporters"] =
+                    Math.Min(7, michael.ProgressOf("supporters") + 0.15);
+                RelationshipSystem.Remember(recruit, day,
+                    "مایکل برای جمع کردن آدم دور خودش به من پول داد.");
+            }
+        }
+
+        double after = michael.ProgressOf("supporters");
+        if ((int)before < (int)after && after >= 2)
+            events.Add($"حلقه آدم‌های مایکل بزرگ‌تر شد؛ حالا حدود {(int)after} نفر چشم به او دارند و فرهاد مراقب است");
+    }
+
+    private void AmirhosseinDecides(int day, List<string> events)
+    {
+        Person amir = _byId["amirhossein"];
+        if (amir.LeftVillage) return;
+        Person sara = _byId["sara"];
+
+        // Learning by shadowing Sara at the farm. One-sided admiration
+        // makes him show up; her patience decides how much sticks.
+        if (amir.LocationId == "farm" && amir.HungerStreak == 0)
+        {
+            double before = amir.Skill;
+            amir.Skill += 0.7 + Math.Max(0, RelationshipSystem.Get(amir, "sara")) / 60.0;
+            if (before < 20 && amir.Skill >= 20)
+            {
+                amir.Satisfaction = Clamp(amir.Satisfaction + 6, 0, 100);
+                events.Add("امیرحسین از سارا کشاورزی یاد گرفت و حالا کشاورزها برای کار صدایش می‌کنند");
+                RelationshipSystem.Remember(amir, day,
+                    "از سارا یاد گرفتم؛ دیگر فقط جوان بیکار روستا نیستم.");
+                RelationshipSystem.Adjust(amir, sara, 4);
+            }
+        }
+
+        // A learned skill turns into real farm wages.
+        if (amir.Skill >= 20 && day % 7 == 4)
+        {
+            double paid = 0;
+            foreach (Person farmer in Farmers) paid += Pay(farmer, amir, 0.5);
+            amir.GoalProgressMutable["independence"] =
+                amir.ProgressOf("independence") + paid;
+        }
+
+        // Deadlock: no skill, no money, no hope left — he leaves.
+        if (day > 40 && amir.Skill < 8 && amir.Money < 1.5 && amir.Satisfaction < 28)
+        {
+            double score = DecisionSystem.Utility(amir,
+                ambition: 0.6, risk: 0.5, loyalty: -0.4,
+                pressure: DecisionSystem.NeedPressure(amir));
+            if (score > 1.1)
+            {
+                amir.LeftVillage = true;
+                events.Add("امیرحسین از بن‌بست روستا خسته شد و راه شهر را گرفت؛ جایش در میدان خالی ماند");
+                RelationshipSystem.Remember(sara, day,
+                    "امیرحسین رفت؛ شاید اگر زودتر یادش داده بودم، می‌ماند.");
+            }
+        }
+    }
+
+    private void MinaDecides(int day, List<string> events)
+    {
+        Person mina = _byId["mina"];
+        // Risky carrying jobs for Nader: she weighs them, usually takes
+        // them, and sometimes pays with her body. Savings are the goal.
+        if (day % 6 != 0) return;
+        Person nader = _byId["nader"];
+        double score = DecisionSystem.Utility(mina,
+            social: 0.4, risk: 0.6, ambition: 0.4,
+            pressure: DecisionSystem.NeedPressure(mina),
+            relationship: RelationshipSystem.Get(mina, "nader"));
+        if (score < 0.7 || nader.Money < 5) return;
+        double paid = Pay(nader, mina, 1.1);
+        mina.GoalProgressMutable["save-money"] =
+            mina.ProgressOf("save-money") + paid * 0.5;
+        RelationshipSystem.Adjust(mina, nader, 1);
+        if (_rng.Uniform(0, 1) < 0.2)
+        {
+            mina.Health = Clamp(mina.Health - 4, 5, 100);
+            events.Add("مینا در کار پرخطر حمل بار برای نادر آسیب دید؛ مزدش را گرفت، ولی بدنش پرداخت");
+            RelationshipSystem.Remember(mina, day,
+                "برای پس‌انداز، کار پرخطر نادر را گرفتم و آسیب دیدم.");
         }
     }
 
@@ -689,23 +1128,25 @@ public sealed class Simulation
     {
         Person baker = _byId["yusuf"];
         Person trader = _byId["nader"];
-        double ration = Clamp(baker.InventoryMutable[Good.Bread] / _people.Count, 0, 1);
-        double eatenBread = ration * _people.Count;
+        // Someone who left the village no longer eats its ration.
+        List<Person> active = _people.Where(p => !p.LeftVillage).ToList();
+        double ration = Clamp(baker.InventoryMutable[Good.Bread] / active.Count, 0, 1);
+        double eatenBread = ration * active.Count;
         baker.InventoryMutable[Good.Bread] -= eatenBread;
         _consumed[Good.Bread] += eatenBread;
 
         double missing = 1 - ration;
         double porridgeEach = missing <= 0
             ? 0
-            : Clamp(trader.InventoryMutable[Good.Porridge] / _people.Count, 0, missing);
-        double eatenPorridge = porridgeEach * _people.Count;
+            : Clamp(trader.InventoryMutable[Good.Porridge] / active.Count, 0, missing);
+        double eatenPorridge = porridgeEach * active.Count;
         trader.InventoryMutable[Good.Porridge] -= eatenPorridge;
         _consumed[Good.Porridge] += eatenPorridge;
 
         double food = ration + porridgeEach;
         int hungryCount = 0;
         bool playerTookBread = _playerBreadBoughtToday >= 3 && ration < 0.8;
-        foreach (Person person in _people)
+        foreach (Person person in active)
         {
             if (person.Id != "yusuf")
                 Pay(person, baker, ration * prices[Good.Bread]);
@@ -739,6 +1180,23 @@ public sealed class Simulation
         }
         if (playerTookBread)
             events.Add("نان نانوایی تمام شد و سهمیه چند نفر نرسید؛ مردم می‌دانند بازیکن نان‌ها را خریده است");
+
+        // Arman's household is real mouths, not a label: Maryam, Dina
+        // and Daniel eat from his wheat reserve every day. When the
+        // reserve cannot cover them, the strict father's satisfaction
+        // falls harder than anyone else's.
+        Person arman = _byId["arman"];
+        double familyNeed = (arman.HouseholdMouths - 1) * 0.12;
+        double familyEaten = Math.Min(arman.InventoryMutable[Good.Wheat], familyNeed);
+        arman.InventoryMutable[Good.Wheat] -= familyEaten;
+        _consumed[Good.Wheat] += familyEaten;
+        if (familyEaten < familyNeed)
+        {
+            arman.Satisfaction = Clamp(arman.Satisfaction - 1.4, 0, 100);
+            if (day % 7 == 0)
+                RelationshipSystem.Remember(arman, day,
+                    "ذخیره‌ام به سیر کردن مریم و بچه‌ها نرسید؛ این را فراموش نمی‌کنم.");
+        }
         return (ration, porridgeEach, hungryCount);
     }
 
@@ -753,6 +1211,14 @@ public sealed class Simulation
                            - Math.Max(0, prices[Good.Bread] - BasePrice[Good.Bread]) * 1.6;
             if (drought && person.Id == "michael" && day > _michaelCalmedUntilDay)
                 delta -= 0.55; // ambitious: blames his father's management
+            // Faith carries Arman and Farhad through a crisis steadier;
+            // a strict household head with hungry children falls harder.
+            if (delta < 0)
+                delta *= 1 - person.Temperament.Faith / 400.0;
+            if (person.Id == "arman" && ration < 0.8)
+                delta -= 0.3;
+            if (person.Id == "rostam" && person.ToolHealth < 30)
+                delta -= 0.4; // a miner without a quality tool is half a man
             if (ration >= 0.99)
                 delta += Clamp((76 - person.Satisfaction) * 0.06, -0.12, 0.65);
             person.Satisfaction = Clamp(person.Satisfaction + delta, 0, 100);
@@ -825,6 +1291,8 @@ public sealed class Simulation
             foreach (Good good in Enum.GetValues<Good>())
                 if (person.InventoryMutable[good] < -1e-9)
                     throw new InvariantException($"روز {day}: موجودی {good} برای {person.Name} منفی شد");
+            if (person.HiddenWheat < -1e-9)
+                throw new InvariantException($"روز {day}: گندم پنهان {person.Name} منفی شد");
         }
 
         foreach (Good good in Enum.GetValues<Good>())
@@ -922,7 +1390,9 @@ public sealed class Simulation
     // ---------------------------------------------------------------- helpers
 
     private double TotalStock(Good good)
-        => _people.Sum(p => p.InventoryMutable[good]) + (Player?.InventoryMutable[good] ?? 0);
+        => _people.Sum(p => p.InventoryMutable[good]
+                            + (good == Good.Wheat ? p.HiddenWheat : 0))
+           + (Player?.InventoryMutable[good] ?? 0);
 
     private static double Pay(Person payer, Person payee, double amount)
     {
