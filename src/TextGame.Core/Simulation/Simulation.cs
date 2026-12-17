@@ -23,6 +23,9 @@ public sealed partial class Simulation
     public const int DefaultSeed = 42;
     public const int DefaultDays = 100;
 
+    /// <summary>The world seed this run started from; tests keep it fixed.</summary>
+    public int Seed { get; }
+
     private static readonly Dictionary<Good, double> BasePrice = new()
     {
         [Good.Wheat] = 0.8,
@@ -115,7 +118,8 @@ public sealed partial class Simulation
     {
         _droughtScenario = droughtScenario;
         Player = player;
-        _rng = new XorShift(seed);
+        Seed = seed == 0 ? 1 : seed;
+        _rng = new XorShift(Seed);
         _people = CreatePeople();
         _byId = _people.ToDictionary(p => p.Id);
         SeedInitialStocks();

@@ -44,6 +44,9 @@ public sealed class GameSession
 
     public Person Player { get; }
 
+    /// <summary>Seed this world started from, kept for bug reports.</summary>
+    public int WorldSeed => _simulation.Seed;
+
     /// <summary>Current morning the player is acting in (1-based).</summary>
     public int CurrentDay => _simulation.Day + 1;
 
@@ -122,21 +125,34 @@ public sealed class GameSession
         _lastDialogueChoice[npcId] = text;
 
     /// <summary>
-    /// Starts a new game in the village. The drought scenario timeline is
-    /// used (calm, drought on days 31-60, recovery), so the player can see
-    /// the village change and feel the effect of earlier decisions.
+    /// Starts a new game in the village with a fresh random world seed,
+    /// so repeating the same opening does not guarantee the same world.
+    /// Automated tests do not use this path; they pass a fixed seed.
     /// </summary>
-    public static GameSession NewGame()
+    public static GameSession NewGame() =>
+        NewGame(Random.Shared.Next(1, int.MaxValue));
+
+    /// <summary>
+    /// Starts a new game from a known world seed, for reproducing a
+    /// reported world. The drought scenario timeline is used (calm,
+    /// drought on days 31-60, recovery), so the player can see the
+    /// village change and feel the effect of earlier decisions.
+    /// </summary>
+    public static GameSession NewGame(int worldSeed)
     {
+        if (worldSeed <= 0)
+            throw new ArgumentOutOfRangeException(nameof(worldSeed),
+                "World seed must be a positive number.");
         var player = new Person("player", "تو", 25, Job.Player, new Traits(50, 30, 60, 50, 50))
         {
             Money = 40,
             Satisfaction = 70,
         };
         player.InventoryMutable[Good.Bread] = 2;
-        var simulation = new Simulation(droughtScenario: true, player: player);
+        var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
         simulation.AssignLocations(day: 1, drought: false, DayPart.Morning);
         var session = new GameSession(simulation, player);
+        session.Log($"بازی تازه با بذر جهان {worldSeed} شروع شد.");
         // Fail early, with a clear Persian message, if a dialogue file
         // is missing or broken — not halfway through a conversation.
         Dialogue.ValidateContent(session);

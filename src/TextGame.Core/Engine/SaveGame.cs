@@ -141,6 +141,9 @@ public static class SaveGame
     private sealed class SaveDto
     {
         public int FormatVersion { get; set; }
+        // Optional: saves from before random world seeds have no value
+        // here and load as the old fixed seed 42.
+        public int WorldSeed { get; set; }
         public int SavedOnDay { get; set; }
         public SimulationDto Simulation { get; set; } = new();
         public PersonDto Player { get; set; } = new();
@@ -288,6 +291,7 @@ public static class SaveGame
         var dto = new SaveDto
         {
             FormatVersion = FormatVersion,
+            WorldSeed = session.WorldSeed,
             SavedOnDay = session.CurrentDay,
             Simulation = new SimulationDto
             {
@@ -458,7 +462,8 @@ public static class SaveGame
                 $"نسخه قالب ذخیره {dto.FormatVersion} است و این نسخه بازی قالب {FormatVersion} را می‌خواند.");
 
         var player = new Person("player", "تو", 25, Job.Player, new Traits(50, 30, 60, 50, 50));
-        var simulation = new Simulation(droughtScenario: true, player: player);
+        int worldSeed = dto.WorldSeed > 0 ? dto.WorldSeed : Simulation.DefaultSeed;
+        var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
         Validate(dto, sourceName, simulation);
         ApplyDto(player, dto.Player);
         foreach (PersonDto personDto in dto.People)
@@ -618,6 +623,7 @@ public static class SaveGame
             "بخش DoneOnce نیست یا خالیِ خراب دارد");
         Dictionary<string, KnownMoneyDto> knownMoney =
             dto.KnownMoney ?? throw Bad("بخش KnownMoney نیست");
+        Require(dto.WorldSeed >= 0, "بذر جهان (WorldSeed) درست نیست");
         Require(dto.SavedOnDay >= 1, "روز ذخیره (SavedOnDay) درست نیست");
         Require(sim.Day >= 0 && dto.SavedOnDay == sim.Day + 1,
             "روز شبیه‌سازی با روز ذخیره نمی‌خواند");
