@@ -42,16 +42,19 @@ catch (InvariantException ex)
     WriteLine($"خطای بررسی خودکار: {ex.Message}");
     return 1;
 }
+catch (DialogueContentException ex)
+{
+    WriteLine($"خطای فایل‌های دیالوگ: {ex.Message}");
+    return 1;
+}
 
 // ------------------------------------------------------------------- game
 
 static int PlayGame()
 {
     GameSession session = GameSession.NewGame();
-    WriteLine("=== بازی متنی: روستای آذرکوه ===");
-    WriteLine("تو تازه وارد روستا شده‌ای؛ با ۴۰ سکه و ۲ نان.");
-    WriteLine("روستا بدون تو هم زنده است: مردم کار می‌کنند، قیمت‌ها عوض می‌شود و از روز ۳۱ خشکسالی می‌آید.");
-    WriteLine("هر روز یک نان می‌خوری. با مردم حرف بزن؛ بعضی‌ها گوش می‌دهند و بعضی‌ها حرفت را پشت گوش می‌اندازند.");
+    // Opening narrative lives in content/story/intro.txt, owned by the writer.
+    WriteLine(Dialogue.StoryText(session, "آغاز"));
 
     while (true)
     {
@@ -78,7 +81,7 @@ static int PlayGame()
             case "5": ShowDiary(session); break;
             case "6": Advance(session); break;
             case "0":
-                WriteLine("خداحافظ! روستا بدون تو به زندگی‌اش ادامه می‌دهد.");
+                WriteLine(Dialogue.StoryText(session, "پایان"));
                 return 0;
             default:
                 WriteLine("این انتخاب را نفهمیدم؛ یکی از عددهای منو را بزن.");
@@ -105,7 +108,7 @@ static void ShowWorld(GameSession session)
     }
     else
     {
-        WriteLine("هنوز روزی نگذشته است؛ روستا در آرامش شروع می‌کند.");
+        WriteLine(Dialogue.StoryText(session, "جهان-روز-اول"));
     }
 }
 
@@ -197,7 +200,7 @@ static void ShowDiary(GameSession session)
     }
     else
     {
-        WriteLine("فعلاً تعهدی نداری. با یوسف نانوا حرف بزن تا شاید کاری به تو بسپارد.");
+        WriteLine(Dialogue.StoryText(session, "بدون-تعهد"));
     }
 
     WriteLine();

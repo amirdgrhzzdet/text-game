@@ -8,4 +8,18 @@
   <ItemGroup>
     <ProjectReference Include="../TextGame.Core/TextGame.Core.csproj" />
   </ItemGroup>
+  <!-- Editable narrative: dialogue text files travel with the program.
+       In the repo the engine reads content/dialogues at the root, so
+       hand edits there are what runs under F5 / dotnet run. -->
+  <ItemGroup>
+    <None Include="../../content/dialogues/*.txt"
+          Link="content/dialogues/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../content/dialogues/guide-fa.md"
+          Link="content/dialogues/guide-fa.md"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../content/story/*.txt"
+          Link="content/story/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

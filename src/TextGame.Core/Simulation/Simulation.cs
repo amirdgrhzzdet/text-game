@@ -257,6 +257,14 @@ public sealed class Simulation
         return true;
     }
 
+    /// <summary>A villager gives money to the player (reward, payment).</summary>
+    public bool TryNpcGiveMoney(Person villager, double amount)
+    {
+        if (Player is null || amount <= 0 || villager.Money < amount) return false;
+        Pay(villager, Player, amount);
+        return true;
+    }
+
     /// <summary>Player eats one bread from their own stock; false when hungry.</summary>
     public bool PlayerEatBread()
     {

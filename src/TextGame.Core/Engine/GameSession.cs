@@ -74,7 +74,10 @@ public sealed class GameSession
         };
         player.Inventory[Good.Bread] = 2;
         var session = new GameSession(new Simulation(droughtScenario: true, player: player), player);
-        session.Log("وارد روستای آذرکوه شدی؛ با ۴۰ سکه و ۲ نان.");
+        // Fail early, with a clear Persian message, if a dialogue file
+        // is missing or broken — not halfway through a conversation.
+        Dialogue.ValidateContent(session);
+        Dialogue.StoryText(session, "ورود"); // diary entry, from content/story/intro.txt
         return session;
     }
 
@@ -108,7 +111,7 @@ public sealed class GameSession
         if (Commitment is { Status: CommitmentStatus.Active } commitment)
         {
             commitment.Progress += quantity;
-            result += $"\nپیشرفت تعهدت: {Math.Min(commitment.Progress, commitment.Target):0.0} از {commitment.Target:0.0} نان.";
+            result += "\n" + Dialogue.CommitmentProgress(this, commitment);
             if (commitment.Progress >= commitment.Target)
                 result += "\n" + CompleteCommitment(commitment);
         }
@@ -121,22 +124,12 @@ public sealed class GameSession
         Log($"تعهد دادی: {commitment.Title} (تا پایان روز {commitment.DeadlineDay}).");
     }
 
+    // The words and effects of finishing/failing a promise live in the
+    // giver's dialogue file ([قول-انجام-شد] / [قول-انجام-نشد]).
     private string CompleteCommitment(Commitment commitment)
     {
         commitment.Status = CommitmentStatus.Done;
-        Person giver = PersonById(commitment.GiverId);
-        RelationshipSystem.Adjust(Player, giver, 12);
-        RelationshipSystem.Remember(giver, CurrentDay, "بازیکن به قولش عمل کرد و از نانوایی خرید کرد؛ یادم می‌ماند.");
-        Log($"تعهدت را انجام دادی: {commitment.Title}. رابطه‌ات با {giver.Name} بهتر شد.");
-
-        string reward = "";
-        if (giver.Inventory[Good.Bread] >= 1)
-        {
-            giver.Inventory[Good.Bread] -= 1;
-            Player.Inventory[Good.Bread] += 1;
-            reward = $" {giver.Name} به نشانه تشکر یک نان هم به تو داد.";
-        }
-        return $"تعهد انجام شد! {giver.Name} از وفای به عهدت خوشحال شد (رابطه +۱۲).{reward}";
+        return Dialogue.CommitmentDone(this, commitment);
     }
 
     /// <summary>
@@ -150,14 +143,13 @@ public sealed class GameSession
         if (_simulation.PlayerEatBread())
         {
             Player.Health = Math.Clamp(Player.Health + 1, 0, 100);
-            notes.Add("یک نان خوردی.");
+            notes.Add(Dialogue.StoryText(this, "نان-خوردی"));
         }
         else
         {
             Player.HungerDays++;
             Player.Health = Math.Clamp(Player.Health - 3, 0, 100);
-            notes.Add("نان نداشتی و گرسنه خوابیدی؛ سلامتت کم شد. فردا حتماً نان بخر.");
-            Log("گرسنه خوابیدی، چون نان نداشتی.");
+            notes.Add(Dialogue.StoryText(this, "گرسنه-خوابیدی"));
         }
 
         DayReport report = _simulation.StepDay();
@@ -167,11 +159,7 @@ public sealed class GameSession
             report.Day >= commitment.DeadlineDay)
         {
             commitment.Status = CommitmentStatus.Failed;
-            Person giver = PersonById(commitment.GiverId);
-            RelationshipSystem.Adjust(Player, giver, -5);
-            RelationshipSystem.Remember(giver, report.Day, "بازیکن به قولش عمل نکرد؛ از او دلخورم.");
-            notes.Add($"تعهدت به {giver.Name} انجام نشد و مهلتش گذشت (رابطه -۵). او این را به یاد می‌سپارد.");
-            Log($"تعهدت به {giver.Name} انجام نشد و مهلتش گذشت.");
+            notes.Add(Dialogue.CommitmentFailed(this, commitment, report.Day));
         }
 
         Log($"روز {report.Day} گذشت؛ جیره نان روستا {report.BreadRation:0.00} و رضایت میانگین {report.MeanSatisfaction:0.0} بود.");
