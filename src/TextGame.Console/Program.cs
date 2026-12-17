@@ -47,6 +47,11 @@ catch (DialogueContentException ex)
     WriteLine($"خطای فایل‌های دیالوگ: {ex.Message}");
     return 1;
 }
+catch (SaveGameException ex)
+{
+    WriteLine($"خطای ذخیره بازی: {ex.Message}");
+    return 1;
+}
 
 // ------------------------------------------------------------------- game
 
@@ -59,27 +64,69 @@ static int PlayGame()
     while (true)
     {
         WriteLine();
-        WriteLine($"--- روز {session.CurrentDay} ({session.PhaseLabel}) | پول: {session.Player.Money:0.00} سکه | " +
-                          $"نان: {session.Player.Inventory[Good.Bread]:0.0} | سلامت: {session.Player.Health:0} ---");
-        WriteLine("۱) وضعیت جهان و اقتصاد");
-        WriteLine("۲) مردم روستا");
-        WriteLine("۳) گفتگو با یک نفر");
-        WriteLine("۴) خرید نان از نانوایی");
-        WriteLine("۵) دفتر اقدامات، تعهد و خاطره‌ها");
-        WriteLine("۶) جلو بردن یک روز");
-        WriteLine("۰) خروج");
+        WriteLine($"--- روز {session.CurrentDay} ({session.PhaseLabel}) | {session.PlayerLocation.Name} | " +
+                          $"پول: {session.Player.Money:0.00} سکه | نان: {session.Player.Inventory[Good.Bread]:0.0} | " +
+                          $"آش: {session.Player.Inventory[Good.Porridge]:0.0} | سلامت: {session.Player.Health:0} ---");
+        if (session.PlayerDown)
+        {
+            WriteLine("بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد.");
+            WriteLine("۱) بازی تازه شروع کن");
+            WriteLine("۲) بازی ذخیره‌شده را ادامه بده");
+            WriteLine("۰) خروج");
+        }
+        else
+        {
+            WriteLine("۱) نگاه به اطراف و اطلاعات این مکان");
+            WriteLine("۲) رفتن از جاده به مکان دیگر");
+            WriteLine("۳) گفتگو با حاضرین اینجا");
+            WriteLine("۴) خرید غذا");
+            WriteLine("۵) کار روزانه اینجا");
+            WriteLine("۶) وضعیت جهان و اقتصاد");
+            WriteLine("۷) مردم روستا");
+            WriteLine("۸) دفتر اقدامات، تعهد و خاطره‌ها");
+            WriteLine("۹) ذخیره بازی");
+            WriteLine("۱۰) ادامه بازی ذخیره‌شده");
+            WriteLine("۱۱) جلو بردن یک روز");
+            WriteLine("۰) خروج");
+        }
         Write("انتخاب تو: ");
 
         string? input = Console.ReadLine();
         if (input is null) return 0; // end of input: leave quietly
-        switch (NormalizeDigits(input.Trim()))
+        string choice = NormalizeDigits(input.Trim());
+        if (session.PlayerDown)
         {
-            case "1": ShowWorld(session); break;
-            case "2": ShowPeople(session); break;
+            switch (choice)
+            {
+                case "1":
+                    session = GameSession.NewGame();
+                    WriteLine(Dialogue.StoryText(session, "آغاز"));
+                    break;
+                case "2":
+                    session = LoadSession(session);
+                    break;
+                case "0":
+                    WriteLine(Dialogue.StoryText(session, "پایان"));
+                    return 0;
+                default:
+                    WriteLine("این انتخاب را نفهمیدم؛ یکی از عددهای منو را بزن.");
+                    break;
+            }
+            continue;
+        }
+        switch (choice)
+        {
+            case "1": WriteLine(session.LocationInfo()); break;
+            case "2": Travel(session); break;
             case "3": Talk(session); break;
-            case "4": BuyBread(session); break;
-            case "5": ShowDiary(session); break;
-            case "6": Advance(session); break;
+            case "4": BuyFood(session); break;
+            case "5": WriteLine(session.Work()); break;
+            case "6": ShowWorld(session); break;
+            case "7": ShowPeople(session); break;
+            case "8": ShowDiary(session); break;
+            case "9": SaveSession(session); break;
+            case "10": session = LoadSession(session); break;
+            case "11": Advance(session); break;
             case "0":
                 WriteLine(Dialogue.StoryText(session, "پایان"));
                 return 0;
@@ -90,18 +137,74 @@ static int PlayGame()
     }
 }
 
+static void SaveSession(GameSession session)
+{
+    try
+    {
+        SaveGame.Save(session);
+        WriteLine($"بازی در فایل {SaveGame.DefaultFileName} ذخیره شد؛ روز {session.CurrentDay}، {session.PlayerLocation.Name}.");
+    }
+    catch (SaveGameException ex)
+    {
+        WriteLine(ex.Message);
+    }
+}
+
+static GameSession LoadSession(GameSession current)
+{
+    try
+    {
+        GameSession loaded = SaveGame.Load();
+        WriteLine($"بازی ذخیره‌شده ادامه پیدا کرد: روز {loaded.CurrentDay}، {loaded.PlayerLocation.Name}.");
+        return loaded;
+    }
+    catch (SaveGameException ex)
+    {
+        WriteLine(ex.Message);
+        return current;
+    }
+}
+
+static void Travel(GameSession session)
+{
+    WriteLine();
+    WriteLine($"از {session.PlayerLocation.Name} جاده‌ها به اینجاها می‌روند:");
+    IReadOnlyList<string> roads = session.PlayerLocation.Roads;
+    for (int i = 0; i < roads.Count; i++)
+    {
+        Location target = Locations.ById(roads[i]);
+        int present = session.PeopleAt(target.Id).Count;
+        WriteLine($"{i + 1}) {target.Name} ({present} نفر آنجاست)");
+    }
+    WriteLine("۰) برگشت");
+    Write("انتخاب تو: ");
+    string? input = Console.ReadLine();
+    if (input is null) return;
+    if (!int.TryParse(NormalizeDigits(input.Trim()), out int index) ||
+        index < 1 || index > roads.Count)
+    {
+        if (NormalizeDigits(input.Trim()) != "0")
+            WriteLine("این انتخاب را نفهمیدم.");
+        return;
+    }
+    WriteLine(session.Travel(roads[index - 1]));
+}
+
 static void ShowWorld(GameSession session)
 {
     WriteLine();
     WriteLine($"وضعیت جهان در صبح روز {session.CurrentDay} ({session.PhaseLabel}):");
     WriteLine($"قیمت‌ها: گندم {session.Prices[Good.Wheat]:0.00} | نان {session.Prices[Good.Bread]:0.00} | " +
-                      $"آهن {session.Prices[Good.Iron]:0.00} | ابزار {session.Prices[Good.Tools]:0.00} سکه");
+                      $"آش گندم {session.Prices[Good.Porridge]:0.00} | آهن {session.Prices[Good.Iron]:0.00} | " +
+                      $"ابزار {session.Prices[Good.Tools]:0.00} سکه");
     WriteLine($"موجودی روستا: گندم {session.Stock(Good.Wheat):0.0} | نان {session.Stock(Good.Bread):0.0} | " +
-                      $"آهن {session.Stock(Good.Iron):0.0} | ابزار {session.Stock(Good.Tools):0.0}");
+                      $"آش گندم {session.Stock(Good.Porridge):0.0} | آهن {session.Stock(Good.Iron):0.0} | " +
+                      $"ابزار {session.Stock(Good.Tools):0.0}");
     WriteLine($"رضایت میانگین مردم: {session.MeanSatisfaction:0.0} از ۱۰۰");
     if (session.LastReport is { } last)
     {
-        WriteLine($"دیروز (روز {last.Day}): جیره نان {last.BreadRation:0.00} و رضایت میانگین {last.MeanSatisfaction:0.0} بود.");
+        WriteLine($"دیروز (روز {last.Day}): سهمیه نان هر نفر {last.BreadRation:0.00}، آش {last.PorridgeRation:0.00}، " +
+                          $"{last.HungryCount} نفر گرسنه ماندند و رضایت میانگین {last.MeanSatisfaction:0.0} بود.");
         WriteLine(last.Events.Count > 0
             ? "اتفاق‌های دیروز: " + string.Join("؛ ", last.Events)
             : "دیروز اتفاق خاصی نیفتاد.");
@@ -115,36 +218,57 @@ static void ShowWorld(GameSession session)
 static void ShowPeople(GameSession session)
 {
     WriteLine();
-    WriteLine("مردم روستا:");
+    WriteLine("مردم روستا (پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود):");
     foreach (Person person in session.People)
     {
         double relationship = RelationshipSystem.Get(session.Player, person.Id);
-        WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | " +
-                          $"رضایت {person.Satisfaction:0.0} | سلامت {person.Health:0} | پول {person.Money:0.0} سکه | " +
+        string mood = person.Satisfaction switch
+        {
+            >= 75 => "سرحال",
+            >= 60 => "معمولی",
+            >= 45 => "خسته و نگران",
+            >= 30 => "ناراضی",
+            _ => "خیلی ناراضی",
+        };
+        string health = person.Health switch
+        {
+            >= 80 => "سالم",
+            >= 55 => "کمی خسته",
+            >= 30 => "ضعیف",
+            _ => "خیلی ضعیف",
+        };
+        WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | {Locations.ById(person.LocationId).Name} | " +
+                          $"حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
                           $"رابطه با تو: {RelationshipSystem.Label(relationship)} ({relationship:0})");
     }
 }
 
 static void Talk(GameSession session)
 {
+    IReadOnlyList<Person> present = session.PeopleHere;
     WriteLine();
-    WriteLine("با چه کسی حرف می‌زنی؟");
-    for (int i = 0; i < session.People.Count; i++)
-        WriteLine($"{i + 1}) {session.People[i].Name} ({Dialogue.JobLabel(session.People[i].Job)})");
+    if (present.Count == 0)
+    {
+        WriteLine($"در {session.PlayerLocation.Name} کسی نیست؛ از جاده به مکان دیگری برو.");
+        return;
+    }
+    WriteLine($"در {session.PlayerLocation.Name} با چه کسی حرف می‌زنی؟");
+    for (int i = 0; i < present.Count; i++)
+        WriteLine($"{i + 1}) {present[i].Name} ({Dialogue.JobLabel(present[i].Job)})");
     WriteLine("۰) برگشت");
     Write("انتخاب تو: ");
 
     string? input = Console.ReadLine();
     if (input is null) return;
     if (!int.TryParse(NormalizeDigits(input.Trim()), out int index) ||
-        index < 1 || index > session.People.Count)
+        index < 1 || index > present.Count)
     {
         if (NormalizeDigits(input.Trim()) != "0")
             WriteLine("این انتخاب را نفهمیدم.");
         return;
     }
 
-    DialogueScene scene = Dialogue.Start(session, session.People[index - 1].Id);
+    DialogueScene scene = Dialogue.Start(session, present[index - 1].Id);
     WriteLine();
     WriteLine(scene.Opening);
     for (int i = 0; i < scene.Choices.Count; i++)
@@ -162,11 +286,25 @@ static void Talk(GameSession session)
     WriteLine(Dialogue.Choose(session, scene.Npc.Id, scene.Choices[choice - 1].Id));
 }
 
-static void BuyBread(GameSession session)
+static void BuyFood(GameSession session)
 {
     WriteLine();
-    WriteLine($"قیمت هر نان {session.Prices[Good.Bread]:0.00} سکه است و تو {session.Player.Money:0.00} سکه داری.");
-    Write("چند نان می‌خری؟ ");
+    bool bread = session.PlayerLocationId == "bakery";
+    bool porridge = session.PlayerLocationId == "market";
+    if (!bread && !porridge)
+    {
+        WriteLine("اینجا غذا نمی‌فروشند؛ نان در نانوایی و آش گندم در بازار است.");
+        return;
+    }
+    string foodName = bread ? "نان" : "آش گندم";
+    double price = bread ? session.Prices[Good.Bread] : session.Prices[Good.Porridge];
+    double stock = bread
+        ? session.PersonById("yusuf").Inventory[Good.Bread]
+        : session.PersonById("nader").Inventory[Good.Porridge];
+    WriteLine($"قیمت هر {foodName} {price:0.00} سکه است، {stock:0.0} واحد موجود است و تو {session.Player.Money:0.00} سکه داری.");
+    if (bread)
+        WriteLine("یادآوری: سهمیه روزانه مردم از همین نان است؛ اگر همه را بخری، مردم گرسنه می‌مانند و یادشان می‌ماند.");
+    Write($"چند {foodName} می‌خری؟ ");
     string? input = Console.ReadLine();
     if (input is null) return;
     if (!double.TryParse(NormalizeDigits(input.Trim()), NumberStyles.Float,
@@ -175,7 +313,7 @@ static void BuyBread(GameSession session)
         WriteLine("عدد را نفهمیدم؛ مثلاً بنویس 2");
         return;
     }
-    WriteLine(session.BuyBread(quantity));
+    WriteLine(bread ? session.BuyBread(quantity) : session.BuyPorridge(quantity));
 }
 
 static void ShowDiary(GameSession session)
@@ -224,8 +362,9 @@ static void Advance(GameSession session)
         WriteLine($"- {note}");
     if (report.Events.Count > 0)
         WriteLine("اتفاق‌های روستا: " + string.Join("؛ ", report.Events));
-    WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه | جیره نان مردم {report.BreadRation:0.00} | " +
-                      $"رضایت میانگین {report.MeanSatisfaction:0.0} | رضایت مایکل {report.MichaelSatisfaction:0.0}");
+    WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه | سهمیه نان هر نفر {report.BreadRation:0.00} | " +
+                      $"آش هر نفر {report.PorridgeRation:0.00} | {report.HungryCount} نفر گرسنه ماندند | " +
+                      $"رضایت میانگین {report.MeanSatisfaction:0.0}");
 }
 
 // ------------------------------------------------------------- experiment
@@ -246,7 +385,7 @@ static SimulationResult RunScenario(bool drought, string title)
 {
     WriteLine();
     WriteLine($"=== {title} ===");
-    WriteLine("روز | قیمت گندم/نان/آهن/ابزار | موجودی گندم/نان/آهن/ابزار | جیره نان | رضایت میانگین | رضایت مایکل | رویدادها");
+    WriteLine("روز | قیمت گندم/نان/آهن/ابزار/آش | موجودی گندم/نان/آهن/ابزار/آش | سهمیه نان | آش | گرسنه‌ها | رضایت میانگین | رویدادها");
 
     var stopwatch = Stopwatch.StartNew();
     SimulationResult result = Simulation.Run(drought);
@@ -258,7 +397,7 @@ static SimulationResult RunScenario(bool drought, string title)
         string stocks = string.Join("/", Enum.GetValues<Good>().Select(g => day.TotalStocks[g].ToString("0.0")));
         string events = day.Events.Count > 0 ? string.Join("؛ ", day.Events) : "-";
         WriteLine(
-            $"{day.Day,3} | {prices} | {stocks} | {day.BreadRation:0.00} | {day.MeanSatisfaction:0.0} | {day.MichaelSatisfaction:0.0} | {events}");
+            $"{day.Day,3} | {prices} | {stocks} | {day.BreadRation:0.00} | {day.PorridgeRation:0.00} | {day.HungryCount} | {day.MeanSatisfaction:0.0} | {events}");
     }
 
     SimulationSummary s = result.Summary;

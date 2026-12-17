@@ -46,7 +46,20 @@ public sealed class Person
     public double Money { get; set; } = 60;
     public double Satisfaction { get; set; } = 70;
     public double Health { get; set; } = 100;
+
+    /// <summary>Total hungry days over the whole run (for reports).</summary>
     public int HungerDays { get; set; }
+
+    /// <summary>Consecutive hungry days right now; hunger compounds.</summary>
+    public int HungerStreak { get; set; }
+
+    /// <summary>Where this person is today (a Locations id).</summary>
+    public string LocationId { get; set; } = "square";
+
+    // Conversation memory: how often, and when, the player talked to them.
+    public int TalkCount { get; set; }
+    public int LastTalkDay { get; set; }
+    public int TalksToday { get; set; }
 
     /// <summary>Only meaningful for farmers and miners (0-100).</summary>
     public double ToolHealth { get; set; } = 85;

@@ -162,7 +162,7 @@ internal sealed class DialogueContent
     private void ValidateStory()
     {
         foreach (string required in new[]
-                 { "آغاز", "ورود", "پایان", "نان-خوردی", "گرسنه-خوابیدی", "جهان-روز-اول", "بدون-تعهد" })
+                 { "آغاز", "ورود", "پایان", "نان-خوردی", "آش-خوردی", "گرسنه-خوابیدی", "بیهوشی", "جهان-روز-اول", "بدون-تعهد" })
         {
             if (!Story.Named(required).Any())
                 throw new DialogueContentException(
@@ -225,11 +225,12 @@ internal sealed class DialogueContent
         "نان", "گندم", "آهن", "ابزار", "سلامت-ابزار",
         "قیمت-نان", "قیمت-آهن", "گندم-روستا", "روز", "مهلت",
         "افزایش-رابطه", "عنوان-تعهد", "پیشرفت", "هدف", "جایزه",
+        "حال", "برآورد-پول", "مکان", "آش", "قیمت-آش",
     };
 
     private static readonly Regex PlaceholderPattern = new(@"\{([^{}]+)\}", RegexOptions.Compiled);
     private static readonly Regex ComparisonPattern = new(
-        @"^(رابطه|رضایت|اجتماعی|طمع|احتیاط|جاه‌طلبی|پول|روز)\s*(>=|<=|>|<|=)\s*(-?[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹]+)?)$",
+        @"^(رابطه|رضایت|اجتماعی|طمع|احتیاط|جاه‌طلبی|غرور|ریسک|سلامت|دیدارها|گرسنگی|پول|روز)\s*(>=|<=|>|<|=)\s*(-?[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹]+)?)$",
         RegexOptions.Compiled);
 
     private static DialogueFile ParseFile(string id, string path)
@@ -348,6 +349,9 @@ internal sealed class DialogueContent
         {
             bool known = alt is "همیشه" or "خشکسالی" or "آرام" or "گوش-می‌دهد" or "نادیده-می‌گیرد"
                              or "نان-دارد" or "نان-ندارد" or "تعهد-دارد" or "تعهد-ندارد"
+                             or "دیدار-اول" or "دیدار-تکراری" or "امروز-حرف-زدیم"
+                             or "قول-شکسته-تازه" or "قول-انجام‌شده-تازه"
+                             or "تنوع-الف" or "تنوع-ب"
                          || alt.StartsWith("انجام‌شده ") || alt.StartsWith("انجام‌نشده ")
                          || ComparisonPattern.IsMatch(alt);
             if (!known)
@@ -385,7 +389,7 @@ internal sealed class DialogueContent
             if (key.Length == 0 || key.Contains(' ')) throw Unknown();
             return new DialogueEffect("انجام‌شده", key, 0, "", source);
         }
-        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول")
+        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول" or "کشف-پول")
             return new DialogueEffect(text, "", 0, "", source);
 
         string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);

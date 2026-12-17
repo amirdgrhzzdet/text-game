@@ -7,6 +7,8 @@ public sealed record DayReport(
     IReadOnlyDictionary<Good, double> Prices,
     IReadOnlyDictionary<Good, double> TotalStocks,
     double BreadRation,
+    double PorridgeRation,
+    int HungryCount,
     double MeanSatisfaction,
     double MichaelSatisfaction,
     IReadOnlyList<string> Events);

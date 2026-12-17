@@ -70,6 +70,15 @@ public static class Dialogue
             ?? throw MissingSection(npc, "سلام");
         string situation = PickSection(session, npc, file, content, "وضعیت")
             ?? throw MissingSection(npc, "وضعیت");
+
+        // Conversation memory: this visit counts, and a finished promise
+        // is brought up once, in this greeting, not silently forgotten.
+        if (npc.LastTalkDay == session.CurrentDay) npc.TalksToday++;
+        else { npc.LastTalkDay = session.CurrentDay; npc.TalksToday = 1; }
+        npc.TalkCount++;
+        if (session.Commitment is { } commitment && commitment.GiverId == npc.Id &&
+            commitment.Status != CommitmentStatus.Active)
+            commitment.Confronted = true;
         return new DialogueScene(npc, $"{greeting}\n{situation}", choices);
     }
 
@@ -262,6 +271,9 @@ public static class Dialogue
                     player.Inventory[Good.Bread] += 1;
                 }
                 break;
+            case "کشف-پول":
+                session.RevealMoney(npc);
+                break;
             case "قول":
                 var (title, description, target2, deadlineDays) = CommitmentDefinition(npc);
                 int deadline = session.CurrentDay + deadlineDays;
@@ -282,12 +294,26 @@ public static class Dialogue
     }
 
     private static double GiftRelationshipGain(Person npc) =>
-        npc.Traits.Greed >= 70 ? 8 : npc.Traits.Social >= 70 ? 6 : 4;
+        npc.Traits.Ambition >= 90 ? -2
+        : npc.Traits.Greed >= 75 ? 3
+        : npc.Traits.Social >= 80 ? 6
+        : npc.Traits.Caution >= 75 ? 2
+        : 4;
 
     private static bool IgnoresPlayer(GameSession session, Person npc)
     {
         double relationship = RelationshipSystem.Get(session.Player, npc.Id);
         return (npc.Traits.Social < 45 && relationship < 10) || npc.Satisfaction < 35;
+    }
+
+    /// <summary>Controlled variety: same seed, same day, same talk -> same variant.</summary>
+    private static int Variation(GameSession session, Person npc)
+    {
+        int hash = 42;
+        foreach (char c in npc.Id) hash = hash * 31 + c;
+        hash = hash * 31 + session.CurrentDay;
+        hash = hash * 31 + npc.TalkCount;
+        return (hash & 1) == 0 ? 0 : 1;
     }
 
     private static bool ConditionHolds(GameSession session, Person npc, DialogueCondition condition) =>
@@ -307,6 +333,18 @@ public static class Dialogue
             case "نان-ندارد": return npc.Inventory[Good.Bread] < 1;
             case "تعهد-دارد": return session.Commitment is not null;
             case "تعهد-ندارد": return session.Commitment is null;
+            case "دیدار-اول": return npc.TalkCount == 0;
+            case "دیدار-تکراری": return npc.TalkCount > 0;
+            case "امروز-حرف-زدیم":
+                return npc.LastTalkDay == session.CurrentDay && npc.TalksToday > 0;
+            case "قول-شکسته-تازه":
+                return session.Commitment is { Status: CommitmentStatus.Failed, Confronted: false } failed
+                       && failed.GiverId == npc.Id;
+            case "قول-انجام‌شده-تازه":
+                return session.Commitment is { Status: CommitmentStatus.Done, Confronted: false } done
+                       && done.GiverId == npc.Id;
+            case "تنوع-الف": return Variation(session, npc) == 0;
+            case "تنوع-ب": return Variation(session, npc) == 1;
         }
         if (alt.StartsWith("انجام‌شده "))
             return session.HasDone(alt["انجام‌شده ".Length..].Trim());
@@ -322,6 +360,11 @@ public static class Dialogue
                 "طمع" => npc.Traits.Greed,
                 "احتیاط" => npc.Traits.Caution,
                 "جاه‌طلبی" => npc.Traits.Ambition,
+                "غرور" => npc.Traits.Ambition,
+                "ریسک" => npc.Traits.Risk,
+                "سلامت" => npc.Health,
+                "دیدارها" => npc.TalkCount,
+                "گرسنگی" => npc.HungerStreak,
                 "پول" => session.Player.Money,
                 "روز" => session.CurrentDay,
                 _ => 0,
@@ -347,8 +390,19 @@ public static class Dialogue
             ["نام"] = npc.Name,
             ["شغل"] = JobLabel(npc.Job),
             ["رضایت"] = npc.Satisfaction.ToString("0.0"),
+            ["حال"] = npc.Satisfaction switch
+            {
+                >= 75 => "سرحال و راضی",
+                >= 60 => "معمولی",
+                >= 45 => "خسته و نگران",
+                >= 30 => "ناراضی",
+                _ => "خیلی ناراضی",
+            },
             ["رضایت-روستا"] = session.MeanSatisfaction.ToString("0.0"),
-            ["پول"] = npc.Money.ToString("0.00"),
+            // Exact money is private; only an investigated estimate shows.
+            ["پول"] = session.MoneyEstimateFor(npc),
+            ["برآورد-پول"] = session.MoneyEstimateFor(npc),
+            ["مکان"] = Locations.ById(npc.LocationId).Name,
             ["پول-بازیکن"] = session.Player.Money.ToString("0.00"),
             ["نان-بازیکن"] = session.Player.Inventory[Good.Bread].ToString("0.0"),
             ["سلامت-بازیکن"] = session.Player.Health.ToString("0"),
@@ -357,6 +411,8 @@ public static class Dialogue
             ["آهن"] = npc.Inventory[Good.Iron].ToString("0.0"),
             ["ابزار"] = npc.Inventory[Good.Tools].ToString("0.0"),
             ["سلامت-ابزار"] = npc.ToolHealth.ToString("0"),
+            ["آش"] = npc.Inventory[Good.Porridge].ToString("0.0"),
+            ["قیمت-آش"] = session.Prices[Good.Porridge].ToString("0.00"),
             ["قیمت-نان"] = session.Prices[Good.Bread].ToString("0.00"),
             ["قیمت-آهن"] = session.Prices[Good.Iron].ToString("0.00"),
             ["گندم-روستا"] = session.Stock(Good.Wheat).ToString("0.0"),

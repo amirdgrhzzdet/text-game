@@ -21,6 +21,9 @@ public sealed class Commitment
     public required int DeadlineDay { get; init; }
     public double Progress { get; set; }
     public CommitmentStatus Status { get; set; } = CommitmentStatus.Active;
+
+    /// <summary>True once the giver has brought the result up in conversation.</summary>
+    public bool Confronted { get; set; }
 }
 
 /// <summary>
@@ -46,17 +49,53 @@ public sealed class GameSession
 
     public IReadOnlyList<Person> People => _simulation.People;
     public IReadOnlyDictionary<Good, double> Prices => _simulation.CurrentPrices;
-    public DayReport? LastReport { get; private set; }
-    public Commitment? Commitment { get; private set; }
+    public DayReport? LastReport { get; internal set; }
+    public Commitment? Commitment { get; internal set; }
+
+    /// <summary>Where the player is standing (a Locations id).</summary>
+    public string PlayerLocationId { get; internal set; } = "square";
+
+    /// <summary>True when the player's health hit zero: unconscious, game over for this character.</summary>
+    public bool PlayerDown { get; internal set; }
+
+    private int _workedOnDay;
+    internal int WorkedOnDay { get => _workedOnDay; set => _workedOnDay = value; }
+    public bool WorkedToday => _workedOnDay == CurrentDay;
+
+    /// <summary>What the player has learned about each person's money, by investigating.</summary>
+    public Dictionary<string, (string Estimate, int Day)> KnownMoney { get; } = new();
+
+    public string MoneyEstimateFor(Person person) =>
+        KnownMoney.TryGetValue(person.Id, out (string Estimate, int Day) known)
+            ? $"{known.Estimate} (تحقیق روز {known.Day})"
+            : "نامعلوم؛ تحقیق نکرده‌ای";
+
+    internal void RevealMoney(Person person)
+    {
+        double relationship = RelationshipSystem.Get(Player, person.Id);
+        string estimate;
+        if (relationship >= 25 || (person.Traits.Social >= 70 && relationship >= 0))
+            estimate = $"حدود {Math.Round(person.Money / 5) * 5:0} سکه";
+        else if (person.Money < 15) estimate = "کم؛ به‌سختی خرج روزانه‌اش می‌رسد";
+        else if (person.Money < 50) estimate = "متوسط رو به کم";
+        else if (person.Money < 100) estimate = "متوسط رو به زیاد";
+        else estimate = "زیاد؛ از پولدارهای روستاست";
+        KnownMoney[person.Id] = (estimate, CurrentDay);
+        Log($"درباره وضع مالی {person.Name} تحقیق کردی: {estimate}.");
+    }
 
     /// <summary>Everything the player did, in order, including being ignored.</summary>
     public List<string> ActionLog { get; } = new();
 
     internal Simulation Simulation => _simulation;
 
+    internal static GameSession Restore(Simulation simulation, Person player) =>
+        new(simulation, player);
+
     // One-time decisions (supporting Michael, compensating Bahram, funding
     // the crisis reserve) cannot be farmed by repeating the same talk.
     private readonly HashSet<string> _doneOnce = new();
+    internal IReadOnlyCollection<string> DoneOnceKeys => _doneOnce;
     internal bool HasDone(string key) => _doneOnce.Contains(key);
     internal void MarkDone(string key) => _doneOnce.Add(key);
 
@@ -73,7 +112,9 @@ public sealed class GameSession
             Satisfaction = 70,
         };
         player.Inventory[Good.Bread] = 2;
-        var session = new GameSession(new Simulation(droughtScenario: true, player: player), player);
+        var simulation = new Simulation(droughtScenario: true, player: player);
+        simulation.AssignLocations(day: 1, drought: false);
+        var session = new GameSession(simulation, player);
         // Fail early, with a clear Persian message, if a dialogue file
         // is missing or broken — not halfway through a conversation.
         Dialogue.ValidateContent(session);
@@ -94,6 +135,89 @@ public sealed class GameSession
     public Person PersonById(string id) => _simulation.PersonById(id);
 
     internal void Log(string entry) => ActionLog.Add($"روز {CurrentDay}: {entry}");
+
+    public Location PlayerLocation => Locations.ById(PlayerLocationId);
+
+    /// <summary>People standing where the player is; only they can be talked to.</summary>
+    public IReadOnlyList<Person> PeopleHere =>
+        People.Where(p => p.LocationId == PlayerLocationId).ToList();
+
+    public IReadOnlyList<Person> PeopleAt(string locationId) =>
+        People.Where(p => p.LocationId == locationId).ToList();
+
+    /// <summary>Walks a road to a neighbouring place.</summary>
+    public string Travel(string locationId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی حرکت کنی.";
+        Location target = Locations.ById(locationId);
+        if (!Locations.AreConnected(PlayerLocationId, locationId))
+            return $"از {PlayerLocation.Name} جاده مستقیمی به {target.Name} نیست.";
+        PlayerLocationId = locationId;
+        Log($"به {target.Name} رفتی.");
+        return $"از جاده به {target.Name} رسیدی. {target.Description}";
+    }
+
+    /// <summary>Real information about the place the player is standing in.</summary>
+    public string LocationInfo()
+    {
+        Person baker = PersonById("yusuf");
+        Person trader = PersonById("nader");
+        string info = PlayerLocationId switch
+        {
+            "bakery" => $"نان موجود: {baker.Inventory[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
+                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.Inventory[Good.Bread] / People.Count):0.00} نان برای هر نفر. " +
+                        "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
+            "market" => $"آش گندم موجود: {trader.Inventory[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
+                        $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+            "farm" => $"گندم روستا: {Stock(Good.Wheat):0.0} واحد | قیمت گندم: {Prices[Good.Wheat]:0.00} سکه. " +
+                      (CurrentDay is >= 31 and <= 60 ? "خشکسالی محصول را نصف کرده است." : "محصول در وضع عادی است."),
+            "mine" => $"آهن روستا: {Stock(Good.Iron):0.0} واحد | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+            "smithy" => $"ابزار موجود: {Stock(Good.Tools):0.0} | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
+            "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").Inventory[Good.Wheat]:0.0} واحد.",
+            _ => $"رضایت میانگین مردم: {MeanSatisfaction:0.0} از ۱۰۰ | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
+        };
+        string present = PeopleHere.Count > 0
+            ? "حاضرین: " + string.Join("، ", PeopleHere.Select(p => $"{p.Name} ({Dialogue.JobLabel(p.Job)})"))
+            : "کسی اینجا نیست.";
+        return $"{PlayerLocation.Name} — {PlayerLocation.Description}\n{info}\n{present}";
+    }
+
+    /// <summary>A day of paid work where the player stands, once per day.</summary>
+    public string Work()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی کار کنی.";
+        if (WorkedToday) return "امروز کار کرده‌ای و خسته‌ای؛ فردا دوباره می‌توانی کار کنی.";
+        string kind = PlayerLocationId switch
+        {
+            "farm" => "farm",
+            "mine" => "mine",
+            "market" => "market",
+            _ => "",
+        };
+        if (kind.Length == 0)
+            return "اینجا کار روزانه‌ای نیست؛ در مزرعه، معدن یا بازار کار پیدا می‌شود.";
+        (bool ok, string message) = _simulation.PlayerWork(kind);
+        if (!ok) return message;
+        _workedOnDay = CurrentDay;
+        Player.Health = Math.Clamp(Player.Health - 2, 0, 100);
+        Player.Satisfaction = Math.Clamp(Player.Satisfaction - 1, 0, 100);
+        Log(message);
+        return message + $" سلامتت {Player.Health:0} شد.";
+    }
+
+    /// <summary>Buys porridge at the market; the second food.</summary>
+    public string BuyPorridge(double quantity)
+    {
+        if (!_simulation.TryPlayerBuyPorridge(quantity, out double cost, out string failure))
+        {
+            Log($"خواستی {quantity:0.0} واحد آش گندم بخری، نشد: {failure}");
+            return failure;
+        }
+        string result = $"{quantity:0.0} واحد آش گندم از نادر خریدی و {cost:0.00} سکه دادی. " +
+                        $"حالا {Player.Money:0.00} سکه و {Player.Inventory[Good.Porridge]:0.0} واحد آش داری.";
+        Log($"از بازار {quantity:0.0} واحد آش گندم خریدی ({cost:0.00} سکه).");
+        return result;
+    }
 
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
@@ -142,14 +266,31 @@ public sealed class GameSession
 
         if (_simulation.PlayerEatBread())
         {
+            Player.HungerStreak = 0;
             Player.Health = Math.Clamp(Player.Health + 1, 0, 100);
             notes.Add(Dialogue.StoryText(this, "نان-خوردی"));
+        }
+        else if (_simulation.PlayerEatPorridge())
+        {
+            Player.HungerStreak = 0;
+            Player.Health = Math.Clamp(Player.Health + 0.7, 0, 100);
+            notes.Add(Dialogue.StoryText(this, "آش-خوردی"));
         }
         else
         {
             Player.HungerDays++;
-            Player.Health = Math.Clamp(Player.Health - 3, 0, 100);
-            notes.Add(Dialogue.StoryText(this, "گرسنه-خوابیدی"));
+            Player.HungerStreak++;
+            // Hunger compounds: day two hurts more than day one.
+            double damage = 3 + 2 * (Player.HungerStreak - 1);
+            Player.Health = Math.Clamp(Player.Health - damage, 0, 100);
+            notes.Add(Dialogue.StoryText(this, "گرسنه-خوابیدی") +
+                      $" ({Player.HungerStreak} روز پیاپی گرسنگی؛ سلامتت {Player.Health:0} شد.)");
+            if (Player.Health <= 0 && !PlayerDown)
+            {
+                PlayerDown = true;
+                notes.Add(Dialogue.StoryText(this, "بیهوشی"));
+                Log("از گرسنگی و ضعف بیهوش شدی.");
+            }
         }
 
         DayReport report = _simulation.StepDay();
