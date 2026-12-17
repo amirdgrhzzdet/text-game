@@ -19,11 +19,11 @@ public sealed class Commitment
     public required string Description { get; init; }
     public required double Target { get; init; }
     public required int DeadlineDay { get; init; }
-    public double Progress { get; set; }
-    public CommitmentStatus Status { get; set; } = CommitmentStatus.Active;
+    public double Progress { get; internal set; }
+    public CommitmentStatus Status { get; internal set; } = CommitmentStatus.Active;
 
     /// <summary>True once the giver has brought the result up in conversation.</summary>
-    public bool Confronted { get; set; }
+    public bool Confronted { get; internal set; }
 }
 
 /// <summary>
@@ -63,7 +63,9 @@ public sealed class GameSession
     public bool WorkedToday => _workedOnDay == CurrentDay;
 
     /// <summary>What the player has learned about each person's money, by investigating.</summary>
-    public Dictionary<string, (string Estimate, int Day)> KnownMoney { get; } = new();
+    private readonly Dictionary<string, (string Estimate, int Day)> _knownMoney = new();
+    public IReadOnlyDictionary<string, (string Estimate, int Day)> KnownMoney => _knownMoney;
+    internal Dictionary<string, (string Estimate, int Day)> KnownMoneyMutable => _knownMoney;
 
     public string MoneyEstimateFor(Person person) =>
         KnownMoney.TryGetValue(person.Id, out (string Estimate, int Day) known)
@@ -80,12 +82,14 @@ public sealed class GameSession
         else if (person.Money < 50) estimate = "متوسط رو به کم";
         else if (person.Money < 100) estimate = "متوسط رو به زیاد";
         else estimate = "زیاد؛ از پولدارهای روستاست";
-        KnownMoney[person.Id] = (estimate, CurrentDay);
+        KnownMoneyMutable[person.Id] = (estimate, CurrentDay);
         Log($"درباره وضع مالی {person.Name} تحقیق کردی: {estimate}.");
     }
 
     /// <summary>Everything the player did, in order, including being ignored.</summary>
-    public List<string> ActionLog { get; } = new();
+    private readonly List<string> _actionLog = new();
+    public IReadOnlyList<string> ActionLog => _actionLog;
+    internal List<string> ActionLogMutable => _actionLog;
 
     internal Simulation Simulation => _simulation;
 
@@ -111,7 +115,7 @@ public sealed class GameSession
             Money = 40,
             Satisfaction = 70,
         };
-        player.Inventory[Good.Bread] = 2;
+        player.InventoryMutable[Good.Bread] = 2;
         var simulation = new Simulation(droughtScenario: true, player: player);
         simulation.AssignLocations(day: 1, drought: false);
         var session = new GameSession(simulation, player);
@@ -134,7 +138,7 @@ public sealed class GameSession
     public double MeanSatisfaction => People.Average(p => p.Satisfaction);
     public Person PersonById(string id) => _simulation.PersonById(id);
 
-    internal void Log(string entry) => ActionLog.Add($"روز {CurrentDay}: {entry}");
+    internal void Log(string entry) => ActionLogMutable.Add($"روز {CurrentDay}: {entry}");
 
     public Location PlayerLocation => Locations.ById(PlayerLocationId);
 
@@ -167,16 +171,16 @@ public sealed class GameSession
         Person trader = PersonById("nader");
         string info = PlayerLocationId switch
         {
-            "bakery" => $"نان موجود: {baker.Inventory[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
-                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.Inventory[Good.Bread] / People.Count):0.00} نان برای هر نفر. " +
+            "bakery" => $"نان موجود: {baker.InventoryMutable[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
+                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.InventoryMutable[Good.Bread] / People.Count):0.00} نان برای هر نفر. " +
                         "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
-            "market" => $"آش گندم موجود: {trader.Inventory[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
+            "market" => $"آش گندم موجود: {trader.InventoryMutable[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
                         $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
             "farm" => $"گندم روستا: {Stock(Good.Wheat):0.0} واحد | قیمت گندم: {Prices[Good.Wheat]:0.00} سکه. " +
                       (CurrentDay is >= 31 and <= 60 ? "خشکسالی محصول را نصف کرده است." : "محصول در وضع عادی است."),
             "mine" => $"آهن روستا: {Stock(Good.Iron):0.0} واحد | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
             "smithy" => $"ابزار موجود: {Stock(Good.Tools):0.0} | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
-            "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").Inventory[Good.Wheat]:0.0} واحد.",
+            "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").InventoryMutable[Good.Wheat]:0.0} واحد.",
             _ => $"رضایت میانگین مردم: {MeanSatisfaction:0.0} از ۱۰۰ | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
         };
         string present = PeopleHere.Count > 0
@@ -223,7 +227,7 @@ public sealed class GameSession
             return failure;
         }
         string result = $"{quantity:0.0} واحد آش گندم از نادر خریدی و {cost:0.00} سکه دادی. " +
-                        $"حالا {Player.Money:0.00} سکه و {Player.Inventory[Good.Porridge]:0.0} واحد آش داری.";
+                        $"حالا {Player.Money:0.00} سکه و {Player.InventoryMutable[Good.Porridge]:0.0} واحد آش داری.";
         Log($"از بازار {quantity:0.0} واحد آش گندم خریدی ({cost:0.00} سکه).");
         return result;
     }
@@ -244,7 +248,7 @@ public sealed class GameSession
         }
 
         string result = $"{quantity:0.0} نان از یوسف خریدی و {cost:0.00} سکه دادی. " +
-                        $"حالا {Player.Money:0.00} سکه و {Player.Inventory[Good.Bread]:0.0} نان داری.";
+                        $"حالا {Player.Money:0.00} سکه و {Player.InventoryMutable[Good.Bread]:0.0} نان داری.";
         Log($"از یوسف {quantity:0.0} نان خریدی ({cost:0.00} سکه).");
 
         if (Commitment is { Status: CommitmentStatus.Active } commitment)

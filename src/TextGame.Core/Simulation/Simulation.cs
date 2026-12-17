@@ -160,26 +160,26 @@ public sealed class Simulation
         // Starting stores, distributed into personal inventories. The baker
         // starts with a full day's ration plus a few loaves to sell, and the
         // trader with wheat and cooked porridge, the second food.
-        _byId["arman"].Inventory[Good.Wheat] = 10;
-        _byId["sara"].Inventory[Good.Wheat] = 7;
-        _byId["bahram"].Inventory[Good.Wheat] = 9;
-        _byId["yusuf"].Inventory[Good.Wheat] = 12;
-        _byId["farhad"].Inventory[Good.Wheat] = 8; // emergency reserve
-        _byId["nader"].Inventory[Good.Wheat] = 4;
-        _byId["yusuf"].Inventory[Good.Bread] = 18;
-        _byId["nader"].Inventory[Good.Porridge] = 6;
-        _byId["rostam"].Inventory[Good.Iron] = 4;
-        _byId["kaveh"].Inventory[Good.Iron] = 2;
-        _byId["davud"].Inventory[Good.Iron] = 5;
-        _byId["davud"].Inventory[Good.Tools] = 3;
+        _byId["arman"].InventoryMutable[Good.Wheat] = 10;
+        _byId["sara"].InventoryMutable[Good.Wheat] = 7;
+        _byId["bahram"].InventoryMutable[Good.Wheat] = 9;
+        _byId["yusuf"].InventoryMutable[Good.Wheat] = 12;
+        _byId["farhad"].InventoryMutable[Good.Wheat] = 8; // emergency reserve
+        _byId["nader"].InventoryMutable[Good.Wheat] = 4;
+        _byId["yusuf"].InventoryMutable[Good.Bread] = 18;
+        _byId["nader"].InventoryMutable[Good.Porridge] = 6;
+        _byId["rostam"].InventoryMutable[Good.Iron] = 4;
+        _byId["kaveh"].InventoryMutable[Good.Iron] = 2;
+        _byId["davud"].InventoryMutable[Good.Iron] = 5;
+        _byId["davud"].InventoryMutable[Good.Tools] = 3;
     }
 
     private void SeedRelationships()
     {
         void Rel(string a, string b, double value)
         {
-            _byId[a].Relationships[b] = value;
-            _byId[b].Relationships[a] = value;
+            _byId[a].RelationshipsMutable[b] = value;
+            _byId[b].RelationshipsMutable[a] = value;
         }
 
         Rel("arman", "sara", 40);       // cooperation
@@ -295,12 +295,12 @@ public sealed class Simulation
         double price = ComputePrices()[Good.Bread];
         cost = quantity * price;
         if (quantity <= 0) { failure = "مقدار خرید باید بیشتر از صفر باشد."; return false; }
-        if (baker.Inventory[Good.Bread] < quantity)
-        { failure = $"نانوایی فقط {baker.Inventory[Good.Bread]:0.0} نان دارد."; return false; }
+        if (baker.InventoryMutable[Good.Bread] < quantity)
+        { failure = $"نانوایی فقط {baker.InventoryMutable[Good.Bread]:0.0} نان دارد."; return false; }
         if (Player.Money < cost)
         { failure = $"پولت کافی نیست؛ این خرید {cost:0.00} سکه می‌شود و تو {Player.Money:0.00} سکه داری."; return false; }
-        baker.Inventory[Good.Bread] -= quantity;
-        Player.Inventory[Good.Bread] += quantity;
+        baker.InventoryMutable[Good.Bread] -= quantity;
+        Player.InventoryMutable[Good.Bread] += quantity;
         Pay(Player, baker, cost);
         _playerBreadBoughtToday += quantity;
         return true;
@@ -316,12 +316,12 @@ public sealed class Simulation
         double price = ComputePrices()[Good.Porridge];
         cost = quantity * price;
         if (quantity <= 0) { failure = "مقدار خرید باید بیشتر از صفر باشد."; return false; }
-        if (trader.Inventory[Good.Porridge] < quantity)
-        { failure = $"بازار فقط {trader.Inventory[Good.Porridge]:0.0} واحد آش گندم دارد."; return false; }
+        if (trader.InventoryMutable[Good.Porridge] < quantity)
+        { failure = $"بازار فقط {trader.InventoryMutable[Good.Porridge]:0.0} واحد آش گندم دارد."; return false; }
         if (Player.Money < cost)
         { failure = $"پولت کافی نیست؛ این خرید {cost:0.00} سکه می‌شود و تو {Player.Money:0.00} سکه داری."; return false; }
-        trader.Inventory[Good.Porridge] -= quantity;
-        Player.Inventory[Good.Porridge] += quantity;
+        trader.InventoryMutable[Good.Porridge] -= quantity;
+        Player.InventoryMutable[Good.Porridge] += quantity;
         Pay(Player, trader, cost);
         return true;
     }
@@ -347,7 +347,7 @@ public sealed class Simulation
                 double paid = 0;
                 foreach (Person farmer in Farmers) paid += Pay(farmer, Player, wage / 3);
                 double bonus = 1.2 * strength;
-                foreach (Person farmer in Farmers) farmer.Inventory[Good.Wheat] += bonus / 3;
+                foreach (Person farmer in Farmers) farmer.InventoryMutable[Good.Wheat] += bonus / 3;
                 _produced[Good.Wheat] += bonus;
                 _playerWorkWheatBonus += bonus;
                 return (true, $"در مزرعه کار کردی؛ {paid:0.00} سکه مزد گرفتی و {bonus:0.0} واحد گندم بیشتر برداشت شد.");
@@ -358,7 +358,7 @@ public sealed class Simulation
                 double paid = 0;
                 foreach (Person miner in Miners) paid += Pay(miner, Player, wage / 2);
                 double bonus = 0.5 * strength;
-                foreach (Person miner in Miners) miner.Inventory[Good.Iron] += bonus / 2;
+                foreach (Person miner in Miners) miner.InventoryMutable[Good.Iron] += bonus / 2;
                 _produced[Good.Iron] += bonus;
                 _playerWorkIronBonus += bonus;
                 return (true, $"در معدن کار کردی؛ {paid:0.00} سکه مزد گرفتی و {bonus:0.0} واحد آهن بیشتر بیرون آمد.");
@@ -394,8 +394,8 @@ public sealed class Simulation
     /// <summary>Player eats one bread from their own stock; false when hungry.</summary>
     public bool PlayerEatBread()
     {
-        if (Player is null || Player.Inventory[Good.Bread] < 1) return false;
-        Player.Inventory[Good.Bread] -= 1;
+        if (Player is null || Player.InventoryMutable[Good.Bread] < 1) return false;
+        Player.InventoryMutable[Good.Bread] -= 1;
         _consumed[Good.Bread] += 1;
         return true;
     }
@@ -403,8 +403,8 @@ public sealed class Simulation
     /// <summary>Player eats one porridge from their own stock; false when none.</summary>
     public bool PlayerEatPorridge()
     {
-        if (Player is null || Player.Inventory[Good.Porridge] < 1) return false;
-        Player.Inventory[Good.Porridge] -= 1;
+        if (Player is null || Player.InventoryMutable[Good.Porridge] < 1) return false;
+        Player.InventoryMutable[Good.Porridge] -= 1;
         _consumed[Good.Porridge] += 1;
         return true;
     }
@@ -436,14 +436,14 @@ public sealed class Simulation
             double toolFactor = 0.62 + 0.38 * (farmer.ToolHealth / 100);
             double healthFactor = 0.7 + 0.3 * (farmer.Health / 100);
             double output = 5.3 * toolFactor * healthFactor * rainFactor * stockFactor * _rng.Uniform(0.9, 1.1);
-            farmer.Inventory[Good.Wheat] += output;
+            farmer.InventoryMutable[Good.Wheat] += output;
             _produced[Good.Wheat] += output;
             farmer.ToolHealth = Clamp(farmer.ToolHealth - 1.15, 0, 100);
         }
 
         // Mina's farm labour, shared between the farmers she helps.
         double minaHelp = 0.9 * rainFactor;
-        foreach (Person farmer in Farmers) farmer.Inventory[Good.Wheat] += minaHelp / 3;
+        foreach (Person farmer in Farmers) farmer.InventoryMutable[Good.Wheat] += minaHelp / 3;
         _produced[Good.Wheat] += minaHelp;
 
         double totalIron = TotalStock(Good.Iron);
@@ -453,7 +453,7 @@ public sealed class Simulation
             double healthFactor = 0.55 + 0.45 * (miner.Health / 100);
             double ironStockFactor = totalIron > 30 ? 0.3 : 1.0;
             double output = 1.0 * toolFactor * healthFactor * ironStockFactor * _rng.Uniform(0.9, 1.1);
-            miner.Inventory[Good.Iron] += output;
+            miner.InventoryMutable[Good.Iron] += output;
             _produced[Good.Iron] += output;
             miner.ToolHealth = Clamp(miner.ToolHealth - 1.5, 0, 100);
         }
@@ -464,43 +464,43 @@ public sealed class Simulation
         Person baker = _byId["yusuf"];
         // Bread the player already took today is not silently replaced:
         // today's baking was for today's ration.
-        double needWheat = Math.Max(0, (_people.Count + 3 - baker.Inventory[Good.Bread] - _playerBreadBoughtToday) / 1.25);
-        double usedWheat = Math.Min(baker.Inventory[Good.Wheat], Math.Min(needWheat, 16));
-        baker.Inventory[Good.Wheat] -= usedWheat;
-        baker.Inventory[Good.Bread] += usedWheat * 1.25;
+        double needWheat = Math.Max(0, (_people.Count + 3 - baker.InventoryMutable[Good.Bread] - _playerBreadBoughtToday) / 1.25);
+        double usedWheat = Math.Min(baker.InventoryMutable[Good.Wheat], Math.Min(needWheat, 16));
+        baker.InventoryMutable[Good.Wheat] -= usedWheat;
+        baker.InventoryMutable[Good.Bread] += usedWheat * 1.25;
         _convertedIn[Good.Wheat] += usedWheat;
         _convertedOut[Good.Bread] += usedWheat * 1.25;
 
         // Trader cooks wheat porridge, the second food: 1 wheat -> 1 porridge.
         // Less efficient than bread, so it is the fallback, not the staple.
         Person trader = _byId["nader"];
-        double porridgeNeed = Math.Max(0, 6 - trader.Inventory[Good.Porridge]);
-        double cooked = Math.Min(trader.Inventory[Good.Wheat], porridgeNeed);
-        trader.Inventory[Good.Wheat] -= cooked;
-        trader.Inventory[Good.Porridge] += cooked;
+        double porridgeNeed = Math.Max(0, 6 - trader.InventoryMutable[Good.Porridge]);
+        double cooked = Math.Min(trader.InventoryMutable[Good.Wheat], porridgeNeed);
+        trader.InventoryMutable[Good.Wheat] -= cooked;
+        trader.InventoryMutable[Good.Porridge] += cooked;
         _convertedIn[Good.Wheat] += cooked;
         _convertedOut[Good.Porridge] += cooked;
 
         // Blacksmith converts his own iron: 3 iron -> 1 tool, while spares are low.
         Person smith = _byId["davud"];
-        if (smith.Inventory[Good.Tools] < 3 && smith.Inventory[Good.Iron] >= 1.5)
+        if (smith.InventoryMutable[Good.Tools] < 3 && smith.InventoryMutable[Good.Iron] >= 1.5)
         {
-            double made = Math.Min(0.25, smith.Inventory[Good.Iron] / 3);
-            smith.Inventory[Good.Iron] -= made * 3;
-            smith.Inventory[Good.Tools] += made;
+            double made = Math.Min(0.25, smith.InventoryMutable[Good.Iron] / 3);
+            smith.InventoryMutable[Good.Iron] -= made * 3;
+            smith.InventoryMutable[Good.Tools] += made;
             _convertedIn[Good.Iron] += made * 3;
             _convertedOut[Good.Tools] += made;
         }
 
         // Tool replacement for the most worn worker, bought from the smith.
-        if (worn.ToolHealth < 35 && smith.Inventory[Good.Tools] >= 1)
+        if (worn.ToolHealth < 35 && smith.InventoryMutable[Good.Tools] >= 1)
         {
-            smith.Inventory[Good.Tools] -= 1;
+            smith.InventoryMutable[Good.Tools] -= 1;
             _consumed[Good.Tools] += 1; // the worn-out tool is discarded
             worn.ToolHealth = 100;
             Pay(worn, smith, PriceOf(Good.Tools, TotalStock(Good.Tools)));
             events.Add($"{worn.Name} ابزار تازه خرید");
-            worn.Memory.Add($"ابزار تازه از داوود خرید");
+            worn.MemoryMutable.Add($"ابزار تازه از داوود خرید");
         }
     }
 
@@ -515,7 +515,7 @@ public sealed class Simulation
 
         // Baker buys wheat for tomorrow from each farmer personally (fix 2).
         // Each farmer keeps a personal reserve; Bahram hoards in a drought.
-        double bakerWants = Math.Max(0, 16 - baker.Inventory[Good.Wheat]);
+        double bakerWants = Math.Max(0, 16 - baker.InventoryMutable[Good.Wheat]);
         foreach (Person farmer in Farmers)
         {
             if (bakerWants <= 0) break;
@@ -525,37 +525,37 @@ public sealed class Simulation
                 "bahram" => drought ? _bahramDroughtReserve : 3, // hoards when greedy
                 _ => 1.5,                                        // Sara sells freely
             };
-            double offer = Math.Max(0, farmer.Inventory[Good.Wheat] - reserve);
+            double offer = Math.Max(0, farmer.InventoryMutable[Good.Wheat] - reserve);
             double qty = Math.Min(offer, bakerWants);
             qty = Math.Min(qty, baker.Money / prices[Good.Wheat]);
             if (qty <= 0) continue;
-            farmer.Inventory[Good.Wheat] -= qty;
-            baker.Inventory[Good.Wheat] += qty;
+            farmer.InventoryMutable[Good.Wheat] -= qty;
+            baker.InventoryMutable[Good.Wheat] += qty;
             Pay(baker, farmer, qty * prices[Good.Wheat]);
             bakerWants -= qty;
         }
 
         // If farmers could not supply him, the chief releases emergency wheat.
-        if (bakerWants > 0 && chief.Inventory[Good.Wheat] > 0)
+        if (bakerWants > 0 && chief.InventoryMutable[Good.Wheat] > 0)
         {
-            double qty = Math.Min(chief.Inventory[Good.Wheat], bakerWants);
-            chief.Inventory[Good.Wheat] -= qty;
-            baker.Inventory[Good.Wheat] += qty;
+            double qty = Math.Min(chief.InventoryMutable[Good.Wheat], bakerWants);
+            chief.InventoryMutable[Good.Wheat] -= qty;
+            baker.InventoryMutable[Good.Wheat] += qty;
             Pay(baker, chief, qty * prices[Good.Wheat]);
             if (drought) events.Add($"کدخدا {qty:0.0} واحد گندم از ذخیره اضطراری داد");
         }
 
         // Trader buys wheat for tomorrow's porridge from the farmers.
-        double traderWants = Math.Max(0, 6 - trader.Inventory[Good.Wheat]);
+        double traderWants = Math.Max(0, 6 - trader.InventoryMutable[Good.Wheat]);
         foreach (Person farmer in Farmers)
         {
             if (traderWants <= 0) break;
-            double offer = Math.Max(0, farmer.Inventory[Good.Wheat] - 2);
+            double offer = Math.Max(0, farmer.InventoryMutable[Good.Wheat] - 2);
             double qty = Math.Min(offer, traderWants);
             qty = Math.Min(qty, trader.Money / prices[Good.Wheat]);
             if (qty <= 0) continue;
-            farmer.Inventory[Good.Wheat] -= qty;
-            trader.Inventory[Good.Wheat] += qty;
+            farmer.InventoryMutable[Good.Wheat] -= qty;
+            trader.InventoryMutable[Good.Wheat] += qty;
             Pay(trader, farmer, qty * prices[Good.Wheat]);
             traderWants -= qty;
         }
@@ -563,22 +563,22 @@ public sealed class Simulation
         // Miners sell iron daily: smith first (fix 3), trader takes the rest.
         foreach (Person miner in Miners)
         {
-            double offer = Math.Max(0, miner.Inventory[Good.Iron] - 1);
-            double smithWants = Math.Max(0, 7 - smith.Inventory[Good.Iron]);
+            double offer = Math.Max(0, miner.InventoryMutable[Good.Iron] - 1);
+            double smithWants = Math.Max(0, 7 - smith.InventoryMutable[Good.Iron]);
             double toSmith = Math.Min(offer, smithWants);
             toSmith = Math.Min(toSmith, smith.Money / (prices[Good.Iron] * 0.9));
             if (toSmith > 0)
             {
-                miner.Inventory[Good.Iron] -= toSmith;
-                smith.Inventory[Good.Iron] += toSmith;
+                miner.InventoryMutable[Good.Iron] -= toSmith;
+                smith.InventoryMutable[Good.Iron] += toSmith;
                 Pay(smith, miner, toSmith * prices[Good.Iron] * 0.9);
                 offer -= toSmith;
             }
             if (offer > 0)
             {
                 double toTrader = Math.Min(offer, trader.Money / (prices[Good.Iron] * 0.9));
-                miner.Inventory[Good.Iron] -= toTrader;
-                trader.Inventory[Good.Iron] += toTrader;
+                miner.InventoryMutable[Good.Iron] -= toTrader;
+                trader.InventoryMutable[Good.Iron] += toTrader;
                 Pay(trader, miner, toTrader * prices[Good.Iron] * 0.9);
             }
         }
@@ -588,9 +588,9 @@ public sealed class Simulation
         {
             foreach (Person farmer in Farmers)
             {
-                double qty = Math.Min(Math.Max(0, farmer.Inventory[Good.Wheat] - 8), 1.5);
+                double qty = Math.Min(Math.Max(0, farmer.InventoryMutable[Good.Wheat] - 8), 1.5);
                 if (qty <= 0) continue;
-                farmer.Inventory[Good.Wheat] -= qty;
+                farmer.InventoryMutable[Good.Wheat] -= qty;
                 _exported[Good.Wheat] += qty;
                 double revenue = qty * prices[Good.Wheat];
                 _externalMoneyIn += revenue;
@@ -598,10 +598,10 @@ public sealed class Simulation
                 trader.Money += revenue * 0.4;
             }
         }
-        if (trader.Inventory[Good.Iron] > 2)
+        if (trader.InventoryMutable[Good.Iron] > 2)
         {
-            double qty = trader.Inventory[Good.Iron] - 2;
-            trader.Inventory[Good.Iron] -= qty;
+            double qty = trader.InventoryMutable[Good.Iron] - 2;
+            trader.InventoryMutable[Good.Iron] -= qty;
             _exported[Good.Iron] += qty;
             double revenue = qty * prices[Good.Iron];
             _externalMoneyIn += revenue;
@@ -609,10 +609,10 @@ public sealed class Simulation
         }
 
         // Smith makes export metal goods when iron is plentiful (fix 3).
-        if (smith.Inventory[Good.Iron] > 4 && smith.Inventory[Good.Tools] >= 3)
+        if (smith.InventoryMutable[Good.Iron] > 4 && smith.InventoryMutable[Good.Tools] >= 3)
         {
-            double made = Math.Min(0.4, smith.Inventory[Good.Iron] / 3);
-            smith.Inventory[Good.Iron] -= made * 3;
+            double made = Math.Min(0.4, smith.InventoryMutable[Good.Iron] / 3);
+            smith.InventoryMutable[Good.Iron] -= made * 3;
             _convertedIn[Good.Iron] += made * 3;
             _convertedOut[Good.Tools] += made;
             _exported[Good.Tools] += made; // leaves the village as metal goods
@@ -667,7 +667,7 @@ public sealed class Simulation
             {
                 chief.Money -= qty * unitCost;
                 _externalMoneyOut += qty * unitCost;
-                chief.Inventory[Good.Wheat] += qty;
+                chief.InventoryMutable[Good.Wheat] += qty;
                 _imported[Good.Wheat] += qty;
                 _crisisImported += qty;
                 if (day is 31 or 40 or 50)
@@ -689,17 +689,17 @@ public sealed class Simulation
     {
         Person baker = _byId["yusuf"];
         Person trader = _byId["nader"];
-        double ration = Clamp(baker.Inventory[Good.Bread] / _people.Count, 0, 1);
+        double ration = Clamp(baker.InventoryMutable[Good.Bread] / _people.Count, 0, 1);
         double eatenBread = ration * _people.Count;
-        baker.Inventory[Good.Bread] -= eatenBread;
+        baker.InventoryMutable[Good.Bread] -= eatenBread;
         _consumed[Good.Bread] += eatenBread;
 
         double missing = 1 - ration;
         double porridgeEach = missing <= 0
             ? 0
-            : Clamp(trader.Inventory[Good.Porridge] / _people.Count, 0, missing);
+            : Clamp(trader.InventoryMutable[Good.Porridge] / _people.Count, 0, missing);
         double eatenPorridge = porridgeEach * _people.Count;
-        trader.Inventory[Good.Porridge] -= eatenPorridge;
+        trader.InventoryMutable[Good.Porridge] -= eatenPorridge;
         _consumed[Good.Porridge] += eatenPorridge;
 
         double food = ration + porridgeEach;
@@ -764,13 +764,13 @@ public sealed class Simulation
         if (drought && day % 10 == 0 && day > _michaelCalmedUntilDay)
         {
             events.Add("مایکل در میدان، گناه بحران را گردن پدرش انداخت و از مدیریت او انتقاد کرد");
-            michael.Memory.Add($"روز {day}: گناه بحران را گردن پدرم انداختم");
+            michael.MemoryMutable.Add($"روز {day}: گناه بحران را گردن پدرم انداختم");
             AdjustRelationship("michael", "farhad", -2);
         }
         if (day == 45 && day > _michaelCalmedUntilDay)
         {
             events.Add("مایکل دور خودش آدم جمع می‌کند و از «مدیریت تازه» حرف می‌زند؛ فرهاد بی‌سروصدا مراقب اوست");
-            michael.Memory.Add($"روز {day}: دنبال آدم و پشتیبان گشتم");
+            michael.MemoryMutable.Add($"روز {day}: دنبال آدم و پشتیبان گشتم");
         }
         if (drought && ration < 0.8 && day % 7 == 0 && day > _michaelCalmedUntilDay)
         {
@@ -785,11 +785,11 @@ public sealed class Simulation
 
     private void AdjustRelationship(string a, string b, double delta)
     {
-        if (_byId[a].Relationships.TryGetValue(b, out double value))
+        if (_byId[a].RelationshipsMutable.TryGetValue(b, out double value))
         {
             double next = Clamp(value + delta, -100, 100);
-            _byId[a].Relationships[b] = next;
-            _byId[b].Relationships[a] = next;
+            _byId[a].RelationshipsMutable[b] = next;
+            _byId[b].RelationshipsMutable[a] = next;
         }
     }
 
@@ -823,7 +823,7 @@ public sealed class Simulation
             if (person.Money < -1e-9)
                 throw new InvariantException($"روز {day}: پول {person.Name} منفی شد ({person.Money:0.00})");
             foreach (Good good in Enum.GetValues<Good>())
-                if (person.Inventory[good] < -1e-9)
+                if (person.InventoryMutable[good] < -1e-9)
                     throw new InvariantException($"روز {day}: موجودی {good} برای {person.Name} منفی شد");
         }
 
@@ -922,7 +922,7 @@ public sealed class Simulation
     // ---------------------------------------------------------------- helpers
 
     private double TotalStock(Good good)
-        => _people.Sum(p => p.Inventory[good]) + (Player?.Inventory[good] ?? 0);
+        => _people.Sum(p => p.InventoryMutable[good]) + (Player?.InventoryMutable[good] ?? 0);
 
     private static double Pay(Person payer, Person payee, double amount)
     {

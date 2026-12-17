@@ -34,7 +34,7 @@ public sealed class Person
         Job = job;
         Traits = traits;
         foreach (Good good in Enum.GetValues<Good>())
-            Inventory[good] = 0;
+            InventoryMutable[good] = 0;
     }
 
     public string Id { get; }
@@ -43,32 +43,38 @@ public sealed class Person
     public Job Job { get; }
     public Traits Traits { get; }
 
-    public double Money { get; set; } = 60;
-    public double Satisfaction { get; set; } = 70;
-    public double Health { get; set; } = 100;
+    public double Money { get; internal set; } = 60;
+    public double Satisfaction { get; internal set; } = 70;
+    public double Health { get; internal set; } = 100;
 
     /// <summary>Total hungry days over the whole run (for reports).</summary>
-    public int HungerDays { get; set; }
+    public int HungerDays { get; internal set; }
 
     /// <summary>Consecutive hungry days right now; hunger compounds.</summary>
-    public int HungerStreak { get; set; }
+    public int HungerStreak { get; internal set; }
 
     /// <summary>Where this person is today (a Locations id).</summary>
-    public string LocationId { get; set; } = "square";
+    public string LocationId { get; internal set; } = "square";
 
     // Conversation memory: how often, and when, the player talked to them.
-    public int TalkCount { get; set; }
-    public int LastTalkDay { get; set; }
-    public int TalksToday { get; set; }
+    public int TalkCount { get; internal set; }
+    public int LastTalkDay { get; internal set; }
+    public int TalksToday { get; internal set; }
 
     /// <summary>Only meaningful for farmers and miners (0-100).</summary>
-    public double ToolHealth { get; set; } = 85;
+    public double ToolHealth { get; internal set; } = 85;
 
-    public Dictionary<Good, double> Inventory { get; } = new();
+    private readonly Dictionary<Good, double> _inventory = new();
+    public IReadOnlyDictionary<Good, double> Inventory => _inventory;
+    internal Dictionary<Good, double> InventoryMutable => _inventory;
 
     /// <summary>Sparse relationships: only pairs that matter are stored (-100..100).</summary>
-    public Dictionary<string, double> Relationships { get; } = new();
+    private readonly Dictionary<string, double> _relationships = new();
+    public IReadOnlyDictionary<string, double> Relationships => _relationships;
+    internal Dictionary<string, double> RelationshipsMutable => _relationships;
 
     /// <summary>Simple event memory, in the person's own words.</summary>
-    public List<string> Memory { get; } = new();
+    private readonly List<string> _memory = new();
+    public IReadOnlyList<string> Memory => _memory;
+    internal List<string> MemoryMutable => _memory;
 }

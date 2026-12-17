@@ -144,9 +144,9 @@ public static class SaveGame
         TalkCount = person.TalkCount,
         LastTalkDay = person.LastTalkDay,
         TalksToday = person.TalksToday,
-        Inventory = new Dictionary<Good, double>(person.Inventory),
-        Relationships = new Dictionary<string, double>(person.Relationships),
-        Memory = new List<string>(person.Memory),
+        Inventory = new Dictionary<Good, double>(person.InventoryMutable),
+        Relationships = new Dictionary<string, double>(person.RelationshipsMutable),
+        Memory = new List<string>(person.MemoryMutable),
     };
 
     private static void ApplyDto(Person person, PersonDto dto)
@@ -162,12 +162,12 @@ public static class SaveGame
         person.LastTalkDay = dto.LastTalkDay;
         person.TalksToday = dto.TalksToday;
         foreach (Good good in Enum.GetValues<Good>())
-            person.Inventory[good] = dto.Inventory.TryGetValue(good, out double value) ? value : 0;
-        person.Relationships.Clear();
+            person.InventoryMutable[good] = dto.Inventory.TryGetValue(good, out double value) ? value : 0;
+        person.RelationshipsMutable.Clear();
         foreach ((string id, double value) in dto.Relationships)
-            person.Relationships[id] = value;
-        person.Memory.Clear();
-        person.Memory.AddRange(dto.Memory);
+            person.RelationshipsMutable[id] = value;
+        person.MemoryMutable.Clear();
+        person.MemoryMutable.AddRange(dto.Memory);
     }
 
     /// <summary>
@@ -221,9 +221,9 @@ public static class SaveGame
                     Confronted = c.Confronted,
                 }
                 : null,
-            ActionLog = new List<string>(session.ActionLog),
+            ActionLog = new List<string>(session.ActionLogMutable),
             DoneOnce = session.DoneOnceKeys.ToList(),
-            KnownMoney = session.KnownMoney.ToDictionary(
+            KnownMoney = session.KnownMoneyMutable.ToDictionary(
                 kv => kv.Key,
                 kv => new KnownMoneyDto { Estimate = kv.Value.Estimate, Day = kv.Value.Day }),
             LastReport = session.LastReport is { } report
@@ -373,10 +373,10 @@ public static class SaveGame
                 Confronted = c.Confronted,
             };
         }
-        session.ActionLog.AddRange(dto.ActionLog);
+        session.ActionLogMutable.AddRange(dto.ActionLog);
         foreach (string key in dto.DoneOnce) session.MarkDone(key);
         foreach ((string id, KnownMoneyDto known) in dto.KnownMoney)
-            session.KnownMoney[id] = (known.Estimate, known.Day);
+            session.KnownMoneyMutable[id] = (known.Estimate, known.Day);
         Dialogue.ValidateContent(session);
         session.Log("بازی ذخیره‌شده ادامه پیدا کرد.");
         return session;

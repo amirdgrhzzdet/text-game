@@ -176,7 +176,7 @@ public static class Dialogue
         DialogueSection section = file.Named("قول-انجام-شد").FirstOrDefault()
             ?? throw MissingSection(giver, "قول-انجام-شد");
         var extra = CommitmentPlaceholders(commitment);
-        extra["جایزه"] = giver.Inventory[Good.Bread] >= 1 &&
+        extra["جایزه"] = giver.InventoryMutable[Good.Bread] >= 1 &&
                          file.Named("قول-جایزه").FirstOrDefault() is { } reward
             ? Render(session, giver, string.Join("\n", reward.TextLines), extra)
             : "";
@@ -298,14 +298,14 @@ public static class Dialogue
                 session.MarkDone(effect.Arg);
                 break;
             case "نان-مهمان":
-                npc.Inventory[Good.Bread] -= 1;
-                player.Inventory[Good.Bread] += 1;
+                npc.InventoryMutable[Good.Bread] -= 1;
+                player.InventoryMutable[Good.Bread] += 1;
                 break;
             case "نان-مهمان-اگر-دارد":
-                if (npc.Inventory[Good.Bread] >= 1)
+                if (npc.InventoryMutable[Good.Bread] >= 1)
                 {
-                    npc.Inventory[Good.Bread] -= 1;
-                    player.Inventory[Good.Bread] += 1;
+                    npc.InventoryMutable[Good.Bread] -= 1;
+                    player.InventoryMutable[Good.Bread] += 1;
                 }
                 break;
             case "کشف-پول":
@@ -366,8 +366,8 @@ public static class Dialogue
             case "آرام": return !drought;
             case "گوش-می‌دهد": return !IgnoresPlayer(session, npc);
             case "نادیده-می‌گیرد": return IgnoresPlayer(session, npc);
-            case "نان-دارد": return npc.Inventory[Good.Bread] >= 1;
-            case "نان-ندارد": return npc.Inventory[Good.Bread] < 1;
+            case "نان-دارد": return npc.InventoryMutable[Good.Bread] >= 1;
+            case "نان-ندارد": return npc.InventoryMutable[Good.Bread] < 1;
             case "تعهد-دارد": return session.Commitment is not null;
             case "تعهد-ندارد": return session.Commitment is null;
             case "دیدار-اول": return npc.TalkCount == 0;
@@ -441,14 +441,14 @@ public static class Dialogue
             ["برآورد-پول"] = session.MoneyEstimateFor(npc),
             ["مکان"] = Locations.ById(npc.LocationId).Name,
             ["پول-بازیکن"] = session.Player.Money.ToString("0.00"),
-            ["نان-بازیکن"] = session.Player.Inventory[Good.Bread].ToString("0.0"),
+            ["نان-بازیکن"] = session.Player.InventoryMutable[Good.Bread].ToString("0.0"),
             ["سلامت-بازیکن"] = session.Player.Health.ToString("0"),
-            ["نان"] = npc.Inventory[Good.Bread].ToString("0.0"),
-            ["گندم"] = npc.Inventory[Good.Wheat].ToString("0.0"),
-            ["آهن"] = npc.Inventory[Good.Iron].ToString("0.0"),
-            ["ابزار"] = npc.Inventory[Good.Tools].ToString("0.0"),
+            ["نان"] = npc.InventoryMutable[Good.Bread].ToString("0.0"),
+            ["گندم"] = npc.InventoryMutable[Good.Wheat].ToString("0.0"),
+            ["آهن"] = npc.InventoryMutable[Good.Iron].ToString("0.0"),
+            ["ابزار"] = npc.InventoryMutable[Good.Tools].ToString("0.0"),
             ["سلامت-ابزار"] = npc.ToolHealth.ToString("0"),
-            ["آش"] = npc.Inventory[Good.Porridge].ToString("0.0"),
+            ["آش"] = npc.InventoryMutable[Good.Porridge].ToString("0.0"),
             ["قیمت-آش"] = session.Prices[Good.Porridge].ToString("0.00"),
             ["قیمت-نان"] = session.Prices[Good.Bread].ToString("0.00"),
             ["قیمت-آهن"] = session.Prices[Good.Iron].ToString("0.00"),
