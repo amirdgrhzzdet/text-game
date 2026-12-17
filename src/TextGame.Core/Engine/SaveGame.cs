@@ -65,6 +65,9 @@ public static class SaveGame
         public bool CellarDiscovered { get; set; }
         public double Skill { get; set; }
         public bool LeftVillage { get; set; }
+        // Optional: saves from before death/imprisonment load alive and free.
+        public bool? IsAlive { get; set; }
+        public bool IsImprisoned { get; set; }
         public Dictionary<string, double> GoalProgress { get; set; } = new();
         // Optional: saves from before knowledge existed load knowing nothing.
         public List<KnowledgeDto> Knowledge { get; set; } = new();
@@ -159,6 +162,8 @@ public static class SaveGame
         public List<PendingDto>? PendingReactions { get; set; }
         public int NextEventInstanceId { get; set; }
         public DayPart CurrentPart { get; set; } = DayPart.Morning;
+        // Optional: saves from before multi-turn dialogue load with none.
+        public Dictionary<string, string>? LastDialogueChoices { get; set; }
     }
 
     private sealed class DayReportDto
@@ -192,6 +197,9 @@ public static class SaveGame
         public Dictionary<Good, double> Inventory { get; set; } = new();
         public List<string> Memory { get; set; } = new();
         public List<string> KnownFacts { get; set; } = new();
+        // Optional cooldowns; old saves load with no group action spent.
+        public int LastPlayerFoodDay { get; set; }
+        public int LastPlayerPayDay { get; set; }
     }
 
     private sealed class KnownMoneyDto
@@ -221,6 +229,8 @@ public static class SaveGame
         CellarDiscovered = person.CellarDiscovered,
         Skill = person.Skill,
         LeftVillage = person.LeftVillage,
+        IsAlive = person.IsAlive,
+        IsImprisoned = person.IsImprisoned,
         GoalProgress = new Dictionary<string, double>(person.GoalProgressMutable),
         Knowledge = person.KnowledgeMutable.Values.Select(k => new KnowledgeDto
         {
@@ -253,6 +263,8 @@ public static class SaveGame
         person.CellarDiscovered = dto.CellarDiscovered;
         person.Skill = dto.Skill;
         person.LeftVillage = dto.LeftVillage;
+        person.IsAlive = dto.IsAlive ?? true;
+        person.IsImprisoned = dto.IsImprisoned;
         person.GoalProgressMutable.Clear();
         if (dto.GoalProgress is not null)
             foreach ((string id, double value) in dto.GoalProgress)
@@ -317,6 +329,8 @@ public static class SaveGame
                 Inventory = new Dictionary<Good, double>(g.InventoryMutable),
                 Memory = new List<string>(g.MemoryMutable),
                 KnownFacts = g.KnownFactsMutable.ToList(),
+                LastPlayerFoodDay = g.LastPlayerFoodDay,
+                LastPlayerPayDay = g.LastPlayerPayDay,
             }).ToList(),
             Events = snapshot.EventState.Events.Select(e => new GameEventDto
             {
@@ -348,6 +362,7 @@ public static class SaveGame
                 }
                 : null,
             ActionLog = new List<string>(session.ActionLogMutable),
+            LastDialogueChoices = new Dictionary<string, string>(session.LastDialogueChoices),
             DoneOnce = session.DoneOnceKeys.ToList(),
             KnownMoney = session.KnownMoneyMutable.ToDictionary(
                 kv => kv.Key,
@@ -492,6 +507,8 @@ public static class SaveGame
                 if (groupDto.KnownFacts is not null)
                     foreach (string fact in groupDto.KnownFacts)
                         group.KnownFactsMutable.Add(fact);
+                group.LastPlayerFoodDay = groupDto.LastPlayerFoodDay;
+                group.LastPlayerPayDay = groupDto.LastPlayerPayDay;
             }
         }
         simulation.Restore(new Simulation.Snapshot
@@ -558,6 +575,9 @@ public static class SaveGame
         }
         session.ActionLogMutable.AddRange(dto.ActionLog);
         foreach (string key in dto.DoneOnce) session.MarkDone(key);
+        if (dto.LastDialogueChoices is not null)
+            foreach ((string npcId, string text) in dto.LastDialogueChoices)
+                session.LastDialogueChoicesMutable[npcId] = text;
         foreach ((string id, KnownMoneyDto known) in dto.KnownMoney)
             session.KnownMoneyMutable[id] = (known.Estimate, known.Day);
         Dialogue.ValidateContent(session);
@@ -591,6 +611,9 @@ public static class SaveGame
         List<PersonDto> people = dto.People ?? throw Bad("بخش People نیست");
         Require(dto.ActionLog is not null && dto.ActionLog.All(e => e is not null),
             "بخش ActionLog نیست یا خالیِ خراب دارد");
+        Require(dto.LastDialogueChoices is null
+                || dto.LastDialogueChoices.All(kv => kv.Key is not null && kv.Value is not null),
+            "حرف قبلی گفتگوها درست نیست");
         Require(dto.DoneOnce is not null && dto.DoneOnce.All(e => e is not null),
             "بخش DoneOnce نیست یا خالیِ خراب دارد");
         Dictionary<string, KnownMoneyDto> knownMoney =
@@ -714,6 +737,7 @@ public static class SaveGame
                         && double.IsFinite(group.LoyaltyMichael)
                         && double.IsFinite(group.SupportPlayer)
                         && group.HungerStreak >= 0
+                        && group.LastPlayerFoodDay >= 0 && group.LastPlayerPayDay >= 0
                         && double.IsFinite(group.HungerPersonDays) && group.HungerPersonDays >= 0
                         && double.IsFinite(group.HiredBonusWheat) && group.HiredBonusWheat >= 0
                         && GoodsComplete(group.Inventory)

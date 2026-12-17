@@ -99,6 +99,7 @@ static int PlayGame()
             WriteLine("۱۱) جلو بردن وقت روز (صبح/ظهر/عصر/شب)");
             WriteLine("۱۲) دستکاری جمعیت حاضر (پخش نان، استخدام، خرید وفاداری)");
             WriteLine("۱۳) خوابیدن و جلو بردن یک روز");
+            WriteLine("۱۴) سیاست روستا: هشدار، حمایت، میانجی‌گری یا سکوت");
             WriteLine("۰) خروج");
         }
         Write("انتخاب تو: ");
@@ -144,6 +145,7 @@ static int PlayGame()
                 break;
             case "12": PopulationActions(session); break;
             case "13": Advance(session); break;
+            case "14": Politics(session); break;
             case "0":
                 WriteLine(Dialogue.StoryText(session, "پایان"));
                 return 0;
@@ -218,6 +220,7 @@ static void ShowWorld(GameSession session)
                       $"آش گندم {session.Stock(Good.Porridge):0.0} | آهن {session.Stock(Good.Iron):0.0} | " +
                       $"ابزار {session.Stock(Good.Tools):0.0}");
     WriteLine($"رضایت میانگین مردم: {session.MeanSatisfaction:0.0} از ۱۰۰");
+    WriteLine($"سیاست: {session.PoliticsStatusFa}");
     if (session.LastReport is { } last)
     {
         WriteLine($"دیروز (روز {last.Day}): سهمیه نان هر نفر {last.BreadRation:0.00}، آش {last.PorridgeRation:0.00}، " +
@@ -253,7 +256,9 @@ static void ShowPeople(GameSession session)
             >= 30 => "ضعیف",
             _ => "خیلی ضعیف",
         };
-        string goal = person.LeftVillage
+        string goal = person.StateLabelFa.Length > 0
+            ? person.StateLabelFa
+            : person.LeftVillage
             ? "روستا را ترک کرده"
             : person.GoalIds.Count > 0
                 ? CharacterProfiles.GoalLabelFa(person.GoalIds[0])
@@ -336,21 +341,60 @@ static void Talk(GameSession session)
     }
 
     DialogueScene scene = Dialogue.Start(session, present[index - 1].Id);
-    WriteLine();
-    WriteLine(scene.Opening);
-    for (int i = 0; i < scene.Choices.Count; i++)
-        WriteLine($"{i + 1}) {scene.Choices[i].Text}");
-    Write("انتخاب تو: ");
-
-    input = Console.ReadLine();
-    if (input is null) return;
-    if (!int.TryParse(NormalizeDigits(input.Trim()), out int choice) ||
-        choice < 1 || choice > scene.Choices.Count)
+    var used = new List<string>();
+    while (true)
     {
-        WriteLine("این انتخاب را نفهمیدم؛ گفتگو تمام شد.");
+        WriteLine();
+        WriteLine(scene.Opening);
+        for (int i = 0; i < scene.Choices.Count; i++)
+            WriteLine(scene.Choices[i].Enabled
+                ? $"{i + 1}) {scene.Choices[i].Text}"
+                : $"{i + 1}) {scene.Choices[i].Text} — بسته است: {scene.Choices[i].DisabledReason}");
+        Write("انتخاب تو: ");
+        input = Console.ReadLine();
+        if (input is null) return;
+        if (!int.TryParse(NormalizeDigits(input.Trim()), out int choice) ||
+            choice < 1 || choice > scene.Choices.Count)
+        {
+            WriteLine("این انتخاب را نفهمیدم؛ گفتگو تمام شد.");
+            return;
+        }
+        DialogueChoice picked = scene.Choices[choice - 1];
+        if (!picked.Enabled)
+        {
+            WriteLine(picked.DisabledReason);
+            continue;
+        }
+        DialogueTurn turn = Dialogue.ChooseTurn(
+            session, scene.Npc.Id, picked.Id, used, scene.Turn);
+        WriteLine(turn.Result);
+        if (turn.Next is null) return;
+        used.Add(picked.Id);
+        scene = turn.Next;
+    }
+}
+
+static void Politics(GameSession session)
+{
+    WriteLine();
+    WriteLine($"سیاست روستا: {session.PoliticsStatusFa}");
+    IReadOnlyList<PoliticsChoice> choices = session.PoliticsChoices;
+    for (int i = 0; i < choices.Count; i++)
+        WriteLine(choices[i].Enabled
+            ? $"{i + 1}) {choices[i].Text}"
+            : $"{i + 1}) {choices[i].Text} — بسته است: {choices[i].DisabledReason}");
+    WriteLine("۰) برگشت");
+    Write("انتخاب تو: ");
+    string? input = Console.ReadLine();
+    if (input is null) return;
+    if (!int.TryParse(NormalizeDigits(input.Trim()), out int index) ||
+        index < 1 || index > choices.Count)
+    {
+        if (NormalizeDigits(input.Trim()) != "0")
+            WriteLine("این انتخاب را نفهمیدم.");
         return;
     }
-    WriteLine(Dialogue.Choose(session, scene.Npc.Id, scene.Choices[choice - 1].Id));
+    WriteLine(session.ChoosePolitics(choices[index - 1].Id));
 }
 
 static void BuyFood(GameSession session)

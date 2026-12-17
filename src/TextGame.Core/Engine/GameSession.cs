@@ -111,6 +111,16 @@ public sealed class GameSession
     internal bool HasDone(string key) => _doneOnce.Contains(key);
     internal void MarkDone(string key) => _doneOnce.Add(key);
 
+    // Last thing the player said to each person, so the next turn and
+    // the next day can refer to it instead of restarting from zero.
+    private readonly Dictionary<string, string> _lastDialogueChoice = new();
+    internal IReadOnlyDictionary<string, string> LastDialogueChoices => _lastDialogueChoice;
+    internal Dictionary<string, string> LastDialogueChoicesMutable => _lastDialogueChoice;
+    internal string LastDialogueChoiceFor(string npcId) =>
+        _lastDialogueChoice.TryGetValue(npcId, out string? text) ? text : "";
+    internal void RememberDialogueChoice(string npcId, string text) =>
+        _lastDialogueChoice[npcId] = text;
+
     /// <summary>
     /// Starts a new game in the village. The drought scenario timeline is
     /// used (calm, drought on days 31-60, recovery), so the player can see
@@ -155,10 +165,27 @@ public sealed class GameSession
 
     /// <summary>People standing where the player is; only they can be talked to.</summary>
     public IReadOnlyList<Person> PeopleHere =>
-        People.Where(p => p.LocationId == PlayerLocationId && !p.LeftVillage).ToList();
+        People.Where(p => p.LocationId == PlayerLocationId && !p.LeftVillage
+                          && p.IsAlive && !p.IsImprisoned).ToList();
 
     public IReadOnlyList<Person> PeopleAt(string locationId) =>
-        People.Where(p => p.LocationId == locationId && !p.LeftVillage).ToList();
+        People.Where(p => p.LocationId == locationId && !p.LeftVillage
+                          && p.IsAlive && !p.IsImprisoned).ToList();
+
+    /// <summary>Power in the village as the player can honestly see it.</summary>
+    public string PoliticsStatusFa => _simulation.PoliticsStatusFa(playerView: true);
+    public Person RulingChief => _simulation.RulingChief;
+    public IReadOnlyList<PoliticsChoice> PoliticsChoices =>
+        _simulation.PlayerPoliticsChoices(CurrentDay);
+
+    /// <summary>Warn, support, mediate or stay silent — once per crisis.</summary>
+    public string ChoosePolitics(string choiceId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی وارد دعوای قدرت شوی.";
+        (bool ok, string message) = _simulation.TryPlayerPoliticsChoice(choiceId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
 
     /// <summary>Background groups standing where the player is, this part of the day.</summary>
     public IReadOnlyList<PopulationGroup> GroupsHere =>
@@ -340,6 +367,8 @@ public sealed class GameSession
 
     // The words and effects of finishing/failing a promise live in the
     // giver's dialogue file ([قول-انجام-شد] / [قول-انجام-نشد]).
+    internal string CompleteCommitmentNow(Commitment commitment) => CompleteCommitment(commitment);
+
     private string CompleteCommitment(Commitment commitment)
     {
         commitment.Status = CommitmentStatus.Done;

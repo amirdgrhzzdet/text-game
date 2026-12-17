@@ -126,3 +126,21 @@ input[type="number"] {
 }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
 label.file { cursor: pointer; }
+
+/* Clear sections instead of everything inside everything. */
+.tabs {
+    display: flex; flex-wrap: wrap; gap: 0.4rem;
+    margin: 0.8rem 0 1rem; padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--line);
+}
+.tabs button { border-radius: 999px; }
+.tabs button.active {
+    background: var(--accent); color: var(--accent-ink);
+    border-color: var(--accent); font-weight: bold;
+}
+section.panel { margin-bottom: 1rem; }
+.choices button small { display: block; color: var(--muted); }
+.dialogue-line {
+    border-right: 3px solid var(--line);
+    padding-right: 0.7rem; color: var(--muted);
+}

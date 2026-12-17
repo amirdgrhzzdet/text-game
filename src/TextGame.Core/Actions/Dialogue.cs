@@ -1,10 +1,18 @@
 namespace TextGame.Core;
 
-/// <summary>One choice the player can pick in a conversation.</summary>
-public sealed record DialogueChoice(string Id, string Text);
+/// <summary>One choice the player can pick in a conversation. A spent
+/// choice stays visible but disabled, with the reason, instead of
+/// silently farming relationship, money or information.</summary>
+public sealed record DialogueChoice(
+    string Id, string Text, bool Enabled = true, string DisabledReason = "");
 
 /// <summary>What an NPC says, and the choices offered to the player.</summary>
-public sealed record DialogueScene(Person Npc, string Opening, IReadOnlyList<DialogueChoice> Choices);
+public sealed record DialogueScene(
+    Person Npc, string Opening, IReadOnlyList<DialogueChoice> Choices, int Turn = 1);
+
+/// <summary>One back-and-forth: the answer, then the next scene with
+/// the previous choice removed and a follow-up that refers to it.</summary>
+public sealed record DialogueTurn(string Result, DialogueScene? Next);
 
 /// <summary>
 /// Talking to villagers. The words themselves live in editable text
@@ -76,6 +84,12 @@ public static class Dialogue
     {
         if (session.PlayerDown)
             return "بیهوشی و نمی‌توانی با کسی حرف بزنی.";
+        if (!npc.IsAlive)
+            return $"{npc.Name} مرده است؛ دیگر گفتگویی با او نیست.";
+        if (npc.IsImprisoned)
+            return $"{npc.Name} زندانی است و نگهبان‌ها نمی‌گذارند با او حرف بزنی.";
+        if (npc.LeftVillage)
+            return $"{npc.Name} از روستا رفته است.";
         if (npc.LocationId == session.PlayerLocationId)
             return null;
         string where = Locations.All.FirstOrDefault(l => l.Id == npc.LocationId)?.Name
@@ -88,6 +102,30 @@ public static class Dialogue
         session.People.FirstOrDefault(p => p.Id == npcId)
         ?? throw new ArgumentException($"شخصیت ناشناخته: {npcId}");
 
+    private static string UsedTodayKey(GameSession session, Person npc, string choiceId) =>
+        $"dialogue:{npc.Id}:{choiceId}:{session.CurrentDay}";
+
+    private static List<DialogueChoice> BuildChoices(
+        GameSession session, Person npc, DialogueFile file, DialogueContent content,
+        IReadOnlyCollection<string>? usedInConversation = null) =>
+        content.MergedChoices(file)
+            .Where(choice => choice.Conditions.All(c => ConditionHolds(session, npc, c)))
+            .Where(choice => usedInConversation is null
+                             || !usedInConversation.Contains(choice.Id)
+                             || choice.Id == "leave")
+            .Select(choice =>
+            {
+                bool spent = choice.Id != "leave"
+                             && session.HasDone(UsedTodayKey(session, npc, choice.Id));
+                return new DialogueChoice(choice.Id,
+                    Render(session, npc, choice.Text),
+                    Enabled: !spent,
+                    DisabledReason: spent
+                        ? "امروز این را گفته‌ای/انجام داده‌ای؛ فردا با حرف تازه برگرد."
+                        : "");
+            })
+            .ToList();
+
     public static DialogueScene Start(GameSession session, string npcId)
     {
         Person npc = FindNpc(session, npcId);
@@ -95,11 +133,7 @@ public static class Dialogue
             return new DialogueScene(npc, refusal, [new DialogueChoice("leave", "برگشت")]);
         DialogueContent content = DialogueContent.Load();
         DialogueFile file = PersonFile(content, npc);
-
-        var choices = content.MergedChoices(file)
-            .Where(choice => choice.Conditions.All(c => ConditionHolds(session, npc, c)))
-            .Select(choice => new DialogueChoice(choice.Id, Render(session, npc, choice.Text)))
-            .ToList();
+        var choices = BuildChoices(session, npc, file, content);
 
         string greeting = PickSection(session, npc, file, content, "سلام")
             ?? throw MissingSection(npc, "سلام");
@@ -117,28 +151,58 @@ public static class Dialogue
         return new DialogueScene(npc, $"{greeting}\n{situation}", choices);
     }
 
-    public static string Choose(GameSession session, string npcId, string choiceId)
+    public static string Choose(GameSession session, string npcId, string choiceId) =>
+        ChooseTurn(session, npcId, choiceId, []).Result;
+
+    /// <summary>
+    /// One turn of a real conversation: the answer is executed, the
+    /// choice is spent for today, and the next scene offers the
+    /// remaining choices with a follow-up line that refers to what the
+    /// player just said and to the freshest event this person knows.
+    /// </summary>
+    public static DialogueTurn ChooseTurn(
+        GameSession session, string npcId, string choiceId,
+        IReadOnlyCollection<string> usedInConversation, int turn = 1)
     {
         Person npc = FindNpc(session, npcId);
         if (TalkRefusal(session, npc) is { } refusal)
-            return refusal;
+            return new DialogueTurn(refusal, null);
+        if (choiceId != "leave" && usedInConversation.Contains(choiceId))
+            return new DialogueTurn(
+                "این را همین حالا در همین گفتگو گفته‌ای؛ حرف تازه‌ای بزن.", null);
+        if (choiceId != "leave"
+            && session.HasDone(UsedTodayKey(session, npc, choiceId)))
+            return new DialogueTurn(
+                "امروز این را گفته‌ای/انجام داده‌ای و تکرارش چیزی را عوض نمی‌کند؛ فردا با حرف تازه برگرد.",
+                null);
         DialogueContent content = DialogueContent.Load();
         DialogueFile file = PersonFile(content, npc);
 
-        bool knownChoice = content.MergedChoices(file).Any(c => c.Id == choiceId);
-        DialogueSection? section = knownChoice
+        DialogueChoiceDef? choiceDef = content.MergedChoices(file)
+            .FirstOrDefault(c => c.Id == choiceId);
+        DialogueSection? section = choiceDef is not null
             ? PickSectionRaw(session, npc, file, content, $"پاسخ: {choiceId}")
             : content.Common.Named("انتخاب-ناشناخته").FirstOrDefault();
         if (section is null)
             throw MissingSection(npc, $"پاسخ: {choiceId}");
 
         string result = ApplySection(session, npc, file, section);
-        if (choiceId != "leave")
-        {
-            DialogueSection record = content.Common.Named("ثبت-گفتگو").First();
-            ApplySection(session, npc, file, record);
-        }
-        return result;
+        if (choiceId == "leave")
+            return new DialogueTurn(result, null);
+        // A choice that could not be paid for is not spent.
+        if (!result.Contains("کافی نیست"))
+            session.MarkDone(UsedTodayKey(session, npc, choiceId));
+        if (choiceDef is not null)
+            session.RememberDialogueChoice(npc.Id, Render(session, npc, choiceDef.Text));
+        DialogueSection record = content.Common.Named("ثبت-گفتگو").First();
+        ApplySection(session, npc, file, record);
+
+        var used = usedInConversation.Append(choiceId).ToList();
+        var nextChoices = BuildChoices(session, npc, file, content, used);
+        string followUp = PickSection(session, npc, file, content, "پیگیری")
+            ?? $"{npc.Name} منتظر حرف بعدی تو ماند.";
+        return new DialogueTurn(result,
+            new DialogueScene(npc, followUp, nextChoices, turn + 1));
     }
 
     // ------------------------------------------------------- commitment text
@@ -308,6 +372,17 @@ public static class Dialogue
                     player.InventoryMutable[Good.Bread] += 1;
                 }
                 break;
+            case "نادر":
+                session.Simulation.NaderDialogueEffect(effect.Arg, session.CurrentDay);
+                break;
+            case "قول-پرداخت":
+                if (session.Commitment is { Status: CommitmentStatus.Active } active
+                    && active.GiverId == npc.Id)
+                {
+                    active.Progress = active.Target;
+                    session.CompleteCommitmentNow(active);
+                }
+                break;
             case "کشف-پول":
                 session.RevealMoney(npc);
                 break;
@@ -382,6 +457,15 @@ public static class Dialogue
                        && done.GiverId == npc.Id;
             case "تنوع-الف": return Variation(session, npc) == 0;
             case "تنوع-ب": return Variation(session, npc) == 1;
+            case "اتفاق-تازه": return FreshKnowledge(session, npc) is not null;
+            case "حرف-قبلی": return session.LastDialogueChoiceFor(npc.Id).Length > 0;
+            case "سیاست-می‌داند":
+                return EventSystem.Knows(npc, "michael-plot", 0.3)
+                       || EventSystem.Knows(npc, "michael-took-power", 0.3)
+                       || EventSystem.Knows(npc, "farhad-executed", 0.3);
+            case "بحران-قدرت":
+                return session.PoliticsChoices.Any(c => c.Enabled)
+                       || EventSystem.Knows(npc, "michael-plot", 0.3);
         }
         if (alt.StartsWith("انجام‌شده "))
             return session.HasDone(alt["انجام‌شده ".Length..].Trim());
@@ -416,6 +500,28 @@ public static class Dialogue
             };
         }
         return false;
+    }
+
+    /// <summary>The freshest thing this person actually knows, so talk
+    /// changes with the day instead of repeating a memorised line.</summary>
+    private static KnowledgeEntry? FreshKnowledge(GameSession session, Person npc) =>
+        npc.Knowledge.Values
+            .Where(k => session.CurrentDay - k.LearnedDay <= 3)
+            .OrderByDescending(k => k.LearnedDay)
+            .ThenByDescending(k => k.Confidence)
+            .FirstOrDefault();
+
+    private static string FreshEventFa(GameSession session, Person npc)
+    {
+        KnowledgeEntry? known = FreshKnowledge(session, npc);
+        if (known is not null) return known.DetailFa;
+        GameEvent? ev = session.Simulation.Events.Events
+            .Where(e => session.CurrentDay - e.Day <= 3
+                        && (e.ActorId == npc.Id || e.TargetId == npc.Id
+                            || e.WitnessIds.Contains(npc.Id)))
+            .OrderByDescending(e => e.Day)
+            .FirstOrDefault();
+        return ev?.OutcomeFa ?? "اتفاق تازه‌ای نیست؛ روستا همان روستای دیروز است.";
     }
 
     private static string Render(
@@ -456,6 +562,15 @@ public static class Dialogue
             ["روز"] = session.CurrentDay.ToString(),
             ["مهلت"] = (session.CurrentDay + CommitmentDeadlineDays(npc)).ToString(),
             ["افزایش-رابطه"] = GiftRelationshipGain(npc).ToString("0"),
+            ["اتفاق-تازه"] = FreshEventFa(session, npc),
+            ["دانش-تازه"] = FreshKnowledge(session, npc)?.DetailFa ?? FreshEventFa(session, npc),
+            ["حرف-قبلی"] = session.LastDialogueChoiceFor(npc.Id) is { Length: > 0 } last
+                ? last : "حرف قبلی‌ای در کار نیست",
+            ["وضعیت-سیاست"] = session.PoliticsStatusFa,
+            ["کالای-کمیاب"] = session.Simulation.ScarcestGoodFa().Name,
+            ["قیمت-کالای-کمیاب"] = session.Simulation.ScarcestGoodFa().Price.ToString("0.00"),
+            ["حمایت-نادر"] = session.Simulation.NaderSupportFa(),
+            ["وضعیت-آرمان"] = session.Simulation.NaderArmanStatusFa(),
         };
         if (extra is not null)
             foreach ((string key, string value) in extra) values[key] = value;

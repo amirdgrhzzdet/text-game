@@ -96,6 +96,38 @@ public static class SceneSystem
                 $"خبر خیانت سرباز در بازار پیچید. مردم درباره {actor} بدبین‌تر شدند و چند سرباز دیگر هم به فکر جدایی افتادند.",
             "player-bought-loyalty" =>
                 $"پول بازیکن بین {target} دست‌به‌دست شد؛ {witnesses} و خبرش به گوش اربابشان هم می‌رسد.",
+            "amirhossein-bought" =>
+                $"در {place}، {actor} کیسه سکه را جلوی {target} گذاشت. {target} اول به پول نگاه کرد، بعد به درِ خانه کدخدا؛ و پول را برداشت.",
+            "amirhossein-refuses" =>
+                $"{target} پول {actor} را پس زد. {actor} خندید، ولی خنده‌اش به چشم‌هایش نرسید؛ تحقیر را یادش ماند.",
+            "amirhossein-informs" =>
+                $"{actor} شبانه سراغ {target} رفت و همه‌چیز را گفت: پول، نقشه و اسم‌ها. {target} همان شب سربازها را بیدار کرد.",
+            "michael-plot-started" =>
+                $"در {place} پچ‌پچ شروع شد: {actor} دارد برای گرفتن قدرت از {target} آدم و پول جمع می‌کند؛ {witnesses}.",
+            "michael-plot-rumor" =>
+                $"در {place} شایعه نقشه {actor} پیچید و هر دهان، آن را خونین‌تر کرد.",
+            "forced-reconciliation" =>
+                $"در {place} پدر و پسر جلوی سربازها دست دادند. دست‌ها سرد بود و هیچ‌کس باور نکرد دعوا تمام شده است.",
+            "michael-revolt" =>
+                $"در {place} شمشیرها بیرون آمد. {ev.OutcomeFa}",
+            "farhad-arrested" =>
+                $"سربازهای {actor} در {place}، {target} را گرفتند و بردند. {actor} روی جای پدرش نشست و به در نگاه کرد.",
+            "farhad-poisoned" or "farhad-poisoned-dead" =>
+                $"در {place}، {target} بعد از غذا افتاد. {ev.OutcomeFa}",
+            "farhad-executed" =>
+                $"در {place} مردم را جمع کردند. {actor} فرمان داد و {target} گردن زده شد؛ صدای میدان بعد از آن، سکوت بود.",
+            "farhad-kept-prisoner" =>
+                $"{actor} هنوز {target} را زنده نگه داشته است. در روستا می‌پرسند این رحم است یا حساب‌وکتاب.",
+            "michael-arrested" =>
+                $"نقشه {target} شکست خورد و {actor} او را زندانی کرد. سربازهای پسر، سرشان را پایین انداختند.",
+            "michael-plot-failed-escape" =>
+                $"نقشه {target} شکست خورد، ولی سربازهای وفادارش او را از دست {actor} بیرون کشیدند.",
+            "poison-evidence" =>
+                $"در {place} نشانه‌های زهر و حرف شاهدها به {target} رسید. مشروعیتش همان‌جا ترک برداشت.",
+            "michael-released" =>
+                $"{target} از زندان بیرون آمد؛ غرورش زخمی‌تر و کینه‌اش عمیق‌تر از روزی بود که رفت.",
+            "farhad-released" =>
+                $"{target} از زندان بیرون آمد و قدرت دوباره محل دعوا شد.",
             "player-gave-food" =>
                 $"بازیکن در {place} نان پخش کرد و {target} یادشان ماند چه کسی در تنگی کنارشان بود.",
             _ => null,

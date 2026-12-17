@@ -101,6 +101,15 @@ public sealed class Person
     /// <summary>True when the person has given up and left the village.</summary>
     public bool LeftVillage { get; internal set; }
 
+    /// <summary>False after a real death (poison, execution, violence).</summary>
+    public bool IsAlive { get; internal set; } = true;
+
+    /// <summary>True while held prisoner; they eat, but do not act or talk freely.</summary>
+    public bool IsImprisoned { get; internal set; }
+
+    /// <summary>Short visible state for interfaces; empty when ordinary.</summary>
+    public string StateLabelFa => !IsAlive ? "مرده" : IsImprisoned ? "زندانی" : LeftVillage ? "رفته از روستا" : "";
+
     /// <summary>
     /// Progress toward personal goals, by stable goal id: Arman's church
     /// cross savings, Michael's supporters, Mina's savings, pressure on

@@ -256,6 +256,8 @@ internal sealed class DialogueContent
         "قیمت-نان", "قیمت-آهن", "گندم-روستا", "روز", "مهلت",
         "افزایش-رابطه", "عنوان-تعهد", "پیشرفت", "هدف", "جایزه",
         "حال", "برآورد-پول", "مکان", "آش", "قیمت-آش",
+        "اتفاق-تازه", "حرف-قبلی", "دانش-تازه", "وضعیت-سیاست",
+        "کالای-کمیاب", "قیمت-کالای-کمیاب", "حمایت-نادر", "وضعیت-آرمان",
     };
 
     private static readonly Regex PlaceholderPattern = new(@"\{([^{}]+)\}", RegexOptions.Compiled);
@@ -385,6 +387,8 @@ internal sealed class DialogueContent
                              or "دیدار-اول" or "دیدار-تکراری" or "امروز-حرف-زدیم"
                              or "قول-شکسته-تازه" or "قول-انجام‌شده-تازه"
                              or "تنوع-الف" or "تنوع-ب"
+                             or "اتفاق-تازه" or "بحران-قدرت" or "حرف-قبلی"
+                             or "سیاست-می‌داند"
                          || alt.StartsWith("انجام‌شده ") || alt.StartsWith("انجام‌نشده ")
                          || ComparisonPattern.IsMatch(alt);
             if (!known)
@@ -416,13 +420,24 @@ internal sealed class DialogueContent
                 throw Unknown();
             return new DialogueEffect("تصمیم", decision, 0, "", source);
         }
+        if (text.StartsWith("نادر:"))
+        {
+            string key = text["نادر:".Length..].Trim();
+            if (key is not ("حمایت-مایکل" or "حمایت-فرهاد" or "حمایت-هیچ‌کدام" or "حمایت-بازیکن"
+                or "اتحاد-بهرام" or "شکستن-اتحاد-بهرام" or "تحریم" or "مزدور"
+                or "لو-دادن-فساد" or "انکار-فساد" or "سوزاندن-مدرک" or "تهدید-وکیل"
+                or "انتقام" or "تخفیف" or "اعتراض-قیمت"
+                or "علم-کردن-آرمان" or "حمله-مزدور" or "هشدار-آرمان"))
+                throw Unknown();
+            return new DialogueEffect("نادر", key, 0, "", source);
+        }
         if (text.StartsWith("انجام‌شده:"))
         {
             string key = text["انجام‌شده:".Length..].Trim();
             if (key.Length == 0 || key.Contains(' ')) throw Unknown();
             return new DialogueEffect("انجام‌شده", key, 0, "", source);
         }
-        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول" or "کشف-پول")
+        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول" or "کشف-پول" or "قول-پرداخت")
             return new DialogueEffect(text, "", 0, "", source);
 
         string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);

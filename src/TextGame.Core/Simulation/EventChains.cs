@@ -71,6 +71,9 @@ public sealed partial class Simulation
                 case "cellar-rumor": CellarRumor(pending, day, events); break;
                 case "betrayal-news": BetrayalNews(pending, day, events); break;
                 case "loyalty-news": LoyaltyNews(pending, day, events); break;
+                case "politics-rumor": PoliticsRumor(pending, day, events); break;
+                case "farhad-fate": FarhadFate(pending, day, events); break;
+                case "poison-investigation": PoisonInvestigation(pending, day, events); break;
             }
         }
     }
@@ -113,7 +116,7 @@ public sealed partial class Simulation
     {
         Person rostam = _byId["rostam"];
         Person kaveh = _byId["kaveh"];
-        Person farhad = _byId["farhad"];
+        Person farhad = RulingChief;
         double confidence = EventSystem.ConfidenceOf(rostam, "tool-theft");
         double score = DecisionSystem.Utility(rostam,
             pride: 0.5, strictness: 0.6, caution: -0.3, loyalty: -0.3,
@@ -244,7 +247,7 @@ public sealed partial class Simulation
     private void CellarRumor(PendingReaction pending, int day, List<string> events)
     {
         Person bahram = _byId["bahram"];
-        Person farhad = _byId["farhad"];
+        Person farhad = RulingChief;
         if (bahram.CellarDiscovered) return;
 
         IReadOnlyList<Person> learned = EventSystem.SpreadRumor(
@@ -397,7 +400,7 @@ public sealed partial class Simulation
     private void EveningRumors(int day, bool drought)
     {
         AssignLocations(day, drought, DayPart.Evening);
-        foreach (string factId in new[] { "tool-theft", "bahram-cellar", "soldier-betrayal" })
+        foreach (string factId in new[] { "tool-theft", "bahram-cellar", "soldier-betrayal", "michael-plot", "arman-preaching", "nader-arman-funding", "village-raid" })
         {
             if (EventSystem.Knowers(_people, factId).Count == 0) continue;
             // A silent victim and the thief himself do not spread the
@@ -405,17 +408,32 @@ public sealed partial class Simulation
             if (factId == "tool-theft"
                 && !Events.Events.Any(e => e.KindId == "tool-accusation"))
                 continue;
+            // Who paid for Arman stays secret while Nader is still his
+            // hidden patron; it only becomes talk after a split, a
+            // refusal reported to Farhad, or a corruption exposure.
+            if (factId == "nader-arman-funding"
+                && ArmanStance == 1
+                && Nader.ProgressOf("nader-evidence") < 1)
+                continue;
             EventSystem.SpreadRumor(_people, factId,
                 factId switch
                 {
                     "tool-theft" => "می‌گویند کاوه ابزار رستم را دزدیده است.",
                     "bahram-cellar" => "می‌گویند بهرام گندم را زیر خانه‌اش پنهان کرده است.",
+                    "michael-plot" => "می‌گویند مایکل برای گرفتن قدرت از پدرش آدم جمع می‌کند.",
+                    "arman-preaching" => "می‌گویند آرمان دارد حکومت دینی راه می‌اندازد و پیرو جمع می‌کند.",
+                    "nader-arman-funding" => "می‌گویند پول علم شدن آرمان از نادر آمده است.",
+                    "village-raid" => "می‌گویند حمله مزدورها کار پول یکی از داخل روستا بوده است.",
                     _ => "می‌گویند یک سرباز مایکل او را ترک کرده است.",
                 },
                 factId switch
                 {
                     "tool-theft" => "شایعه است که کاوه ابزار همه معدن را دزدیده است.",
                     "bahram-cellar" => "شایعه است که بهرام انبار گندم مخفی دارد و نصف روستا را گرسنه نگه داشته است.",
+                    "michael-plot" => "شایعه است که مایکل همین شب‌ها پدرش را می‌کشد و کدخدا می‌شود.",
+                    "arman-preaching" => "شایعه است که «بندگان خدا»ی آرمان هر که را بی‌دین بدانند از روستا می‌رانند.",
+                    "nader-arman-funding" => "شایعه است که نادر آرمان را خریده تا روستا را به اسم دین بچاپد.",
+                    "village-raid" => "شایعه است که مزدورها دوباره برمی‌گردند و این بار همه روستا را می‌گیرند.",
                     _ => "شایعه است که سربازهای مایکل یکی‌یکی دارند از او جدا می‌شوند.",
                 },
                 day, Uniform01);
@@ -439,7 +457,7 @@ public sealed partial class Simulation
         Person? player = playerIntervenes
             ? new Person("player", "بازیکن", 30, Job.Worker, new Traits(50, 50, 50, 50, 50))
             : null;
-        var sim = new Simulation(true, seed, player);
+        var sim = new Simulation(true, seed, player) { PoliticsEnabled = false };
         if (player is not null) Pay(player, sim._byId["farhad"], 20); // 60 -> 40, ledger-safe
         for (int day = 1; day <= 37; day++) sim.StepDay();
 
@@ -460,9 +478,22 @@ public sealed partial class Simulation
             "گندم بهرام از جایی آمد که معلوم نیست.");
         sim.Events.Schedule(39, "cellar-rumor", 0, "bahram", "yusuf");
         PopulationGroup soldiers = sim.Population.Group("michael-soldiers");
-        soldiers.LoyaltyMichael = Math.Min(soldiers.LoyaltyMichael, 50);
-        soldiers.Satisfaction = Math.Min(soldiers.Satisfaction, 40);
+        soldiers.LoyaltyMichael = Math.Clamp(soldiers.LoyaltyMichael, 52, 68);
+        soldiers.Satisfaction = Math.Min(soldiers.Satisfaction, 45);
+        // Political pressure fixture: Michael already has a circle and
+        // backers, Amirhossein is poor enough to be worth buying, and
+        // Farhad's soldiers still stand behind him. Who wins, and how,
+        // is decided by the politics chain, not by this setup.
+        Person michael = sim._byId["michael"];
+        Person amir = sim._byId["amirhossein"];
+        michael.GoalProgressMutable["supporters"] =
+            Math.Max(michael.ProgressOf("supporters"), 2.8);
+        Pay(amir, sim._byId["sara"], Math.Max(0, amir.Money - 5));
+        amir.Satisfaction = Math.Min(amir.Satisfaction, 44);
+        sim.Population.Group("farhad-soldiers").LoyaltyFarhad =
+            Math.Clamp(sim.Population.Group("farhad-soldiers").LoyaltyFarhad, 68, 84);
 
+        sim.PoliticsEnabled = true;
         var lines = new List<string>
         {
             playerIntervenes
@@ -473,8 +504,8 @@ public sealed partial class Simulation
         {
             lines.Add(sim.TryPlayerPayGroup("michael-soldiers", 15, 38).Message);
             sim.PersuadeBahramToSellMore();
-            sim.CalmMichaelUntil(45);
-            lines.Add("بازیکن بهرام را راضی کرد در خشکسالی کمتر احتکار کند و مایکل را آرام کرد.");
+            lines.Add(sim.TryPlayerPoliticsChoice("warn", 38).Message);
+            lines.Add("بازیکن بهرام را راضی کرد در خشکسالی کمتر احتکار کند و به فرهاد هشدار داد.");
         }
         for (int day = 38; day <= 44; day++)
         {
@@ -484,7 +515,7 @@ public sealed partial class Simulation
             foreach (string scene in report.Scenes) lines.Add($"  صحنه: {scene}");
         }
         lines.Add("چه کسی چه می‌داند:");
-        foreach (string fact in new[] { "tool-theft", "bahram-cellar", "soldier-betrayal" })
+        foreach (string fact in new[] { "tool-theft", "bahram-cellar", "soldier-betrayal", "michael-plot", "arman-preaching", "nader-arman-funding", "village-raid" })
         {
             IReadOnlyList<Person> knowers = EventSystem.Knowers(sim._people, fact);
             lines.Add($"  {fact}: " + (knowers.Count == 0
@@ -492,6 +523,8 @@ public sealed partial class Simulation
                 : string.Join("، ", knowers.Select(p =>
                     $"{p.Name} ({p.Knowledge[fact].Source}, {p.Knowledge[fact].Confidence:0.0})"))));
         }
+        lines.Add("سیاست: " + sim.PoliticsStatusFa());
+        lines.Add("نادر و آرمان: " + sim.NaderArmanStatusFa());
         lines.Add($"پایان هفته: سرباز مایکل {soldiers.Count} نفر، وفاداری به مایکل {soldiers.LoyaltyMichael:0}، "
                   + $"گندم پنهان بهرام {bahram.HiddenWheat:0.0}، ابزار کاوه {kaveh.ToolHealth:0}، ابزار رستم {rostam.ToolHealth:0}، "
                   + $"حلقه مایکل {sim._byId["michael"].ProgressOf("supporters"):0.0}");

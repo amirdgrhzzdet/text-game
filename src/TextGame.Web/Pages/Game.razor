@@ -11,7 +11,7 @@
             <div class="stats">
                 روز <b>@Fa(_session.CurrentDay)</b> (@_session.PhaseLabel) |
                 وقت: <b>@_session.CurrentPartLabel</b> |
-                جمعیت روستا: <b>@Fa(_session.VillagePopulation)</b> نفر |
+                جمعیت: <b>@Fa(_session.VillagePopulation)</b> نفر |
                 مکان: <b>@_session.PlayerLocation.Name</b> |
                 پول: <b>@Fa(_session.Player.Money, "0.00")</b> سکه |
                 نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
@@ -21,14 +21,8 @@
         }
     </header>
 
-    @if (_error is not null)
-    {
-        <div class="error">@_error</div>
-    }
-    @if (_notice is not null)
-    {
-        <div class="notice">@_notice</div>
-    }
+    @if (_error is not null) { <div class="error">@_error</div> }
+    @if (_notice is not null) { <div class="notice">@_notice</div> }
 
     <div class="toolbar">
         <button class="primary" @onclick="NewGame">بازی تازه</button>
@@ -44,29 +38,34 @@
     @if (_session is null)
     {
         <div class="panel">
-            <p>به آذرکوه خوش آمدی. برای شروع «بازی تازه» را بزن
-               @(_hasSave ? "، یا بازی ذخیره‌شده‌ات را ادامه بده." : ".")</p>
+            <p>به آذرکوه خوش آمدی. برای شروع «بازی تازه» را بزن@(_hasSave ? "، یا بازی ذخیره‌شده‌ات را ادامه بده." : ".")</p>
         </div>
     }
     else
     {
         @if (_session.PlayerDown)
         {
-            <div class="error">بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد.
-                بازی تازه شروع کن یا بازی ذخیره‌شده را ادامه بده.</div>
+            <div class="error">بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد. بازی تازه شروع کن یا بازی ذخیره‌شده را ادامه بده.</div>
         }
 
-        <div class="grid">
+        <nav class="tabs" aria-label="بخش‌های بازی">
+            <button class="@(_tab == "map" ? "active" : "")" @onclick='() => _tab = "map"'>نقشه و مکان</button>
+            <button class="@(_tab == "people" ? "active" : "")" @onclick='() => _tab = "people"'>آدم‌های حاضر و گفتگو</button>
+            <button class="@(_tab == "events" ? "active" : "")" @onclick='() => _tab = "events"'>اتفاق و سیاست</button>
+            <button class="@(_tab == "village" ? "active" : "")" @onclick='() => _tab = "village"'>وضعیت روستا</button>
+            <button class="@(_tab == "diary" ? "active" : "")" @onclick='() => _tab = "diary"'>دفتر</button>
+        </nav>
+
+        @if (_tab == "map")
+        {
             <section class="panel">
-                <h2>نقشه روستا</h2>
+                <h2>نقشه روستا — الان در @_session.PlayerLocation.Name هستی</h2>
                 <div class="map">
                     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                         @foreach ((string a, string b) in Roads)
                         {
                             <line x1="@X(a)" y1="@Y(a)" x2="@X(b)" y2="@Y(b)" />
                         }
-                        @* Village entrance: a dirt road from the bottom
-                           of the map to the square; not a place itself. *@
                         <line class="entrance" x1="50" y1="100" x2="@X("square")" y2="@Y("square")" />
                     </svg>
                     @foreach (Location place in Locations.All)
@@ -78,9 +77,7 @@
                                 disabled="@(here || !reachable || _session.PlayerDown || _scene is not null)"
                                 @onclick="() => Travel(place.Id)">
                             @Icon(place.Id) @place.Name
-                            <span class="who">
-                                @(here ? "اینجایی" : $"{Fa(_session.PresentCountAt(place.Id))} نفر آنجاست")
-                            </span>
+                            <span class="who">@(here ? "اینجایی" : $"{Fa(_session.PresentCountAt(place.Id))} نفر آنجاست")</span>
                         </button>
                     }
                 </div>
@@ -88,93 +85,8 @@
                 <p>@_session.LocationInfo()</p>
             </section>
 
-            <section class="panel narrative-panel">
-                <h2>روایت</h2>
-                <div class="narrative">
-                    @foreach (string entry in _narrative)
-                    {
-                        <div class="entry">@entry</div>
-                    }
-                </div>
-            </section>
-
             <section class="panel">
-                <h2>آدم‌های حاضر در @_session.PlayerLocation.Name</h2>
-                @if (_scene is not null)
-                {
-                    <p><b>@_scene.Npc.Name</b> (@Dialogue.JobLabel(_scene.Npc.Job))</p>
-                    <p>@_scene.Opening</p>
-                    @if (_dialogueResult is not null)
-                    {
-                        <p>@_dialogueResult</p>
-                        <div class="choices">
-                            <button @onclick="CloseDialogue">تمام کردن گفتگو</button>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="choices">
-                            @foreach (DialogueChoice choice in _scene.Choices)
-                            {
-                                <button @onclick="() => Choose(choice.Id)">@choice.Text</button>
-                            }
-                        </div>
-                    }
-                }
-                else if (_session.PeopleHere.Count == 0)
-                {
-                    <p class="muted">کسی اینجا نیست؛ از جاده به مکان دیگری برو.</p>
-                }
-                else
-                {
-                    <div class="people">
-                        @foreach (Person person in _session.PeopleHere)
-                        {
-                            <button class="person" disabled="@_session.PlayerDown"
-                                    @onclick="() => Talk(person.Id)">
-                                گفتگو با @person.Name
-                                <small>@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله |
-                                    رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))</small>
-                            </button>
-                        }
-                    </div>
-                }
-            </section>
-
-            <section class="panel">
-                <h2>مردم حاضر و دستکاری جمعیت</h2>
-                @if (_session.GroupsHere.Count == 0)
-                {
-                    <p class="muted">از گروه‌های مردم کسی اینجا نیست؛ وقت روز را جلو ببر یا به مکان دیگری برو.</p>
-                }
-                else
-                {
-                    @foreach (PopulationGroup group in _session.GroupsHere)
-                    {
-                        <div class="row">
-                            <span>
-                                <b>@group.NameFa</b> (@Fa(group.Count) نفر) — @group.RoleFa |
-                                رضایت: @Fa(group.Satisfaction, "0") |
-                                حمایت از تو: @Fa(group.SupportPlayer, "0") |
-                                وفاداری به فرهاد: @Fa(group.LoyaltyFarhad, "0") |
-                                وفاداری به مایکل: @Fa(group.LoyaltyMichael, "0")
-                            </span>
-                        </div>
-                        <div class="row">
-                            <button disabled="@_session.PlayerDown" @onclick="() => GiveFood(group.Id)">
-                                پخش ۵ نان بین @group.NameFa
-                            </button>
-                            <button disabled="@_session.PlayerDown" @onclick="() => PayGroup(group.Id)">
-                                @(group.Id.Contains("soldiers") ? "خرید وفاداری با ۵ سکه" : "استخدام با ۵ سکه")
-                            </button>
-                        </div>
-                    }
-                }
-                <p class="muted">غذا از نان خودت کم می‌شود و پول از جیبت؛ پیامدش در رضایت و وفاداری و خاطره گروه می‌ماند.</p>
-            </section>
-
-            <section class="panel">
-                <h2>کارهای امروز</h2>
+                <h2>کارهای امروز در @_session.PlayerLocation.Name</h2>
                 @if (_session.PlayerLocationId == "bakery")
                 {
                     <div class="row">
@@ -193,7 +105,7 @@
                 }
                 <div class="row">
                     <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work">
-                        کار روزانه اینجا@(_session.WorkedToday ? " (امروز کار کرده‌ای)" : "")
+                        کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : "")
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="AdvancePart">
                         جلو بردن وقت روز (@_session.CurrentPartLabel)
@@ -202,14 +114,128 @@
                         خوابیدن و جلو بردن یک روز
                     </button>
                 </div>
-                <p class="muted">
+            </section>
+        }
+        else if (_tab == "people")
+        {
+            <section class="panel">
+                <h2>آدم‌های حاضر در @_session.PlayerLocation.Name</h2>
+                @if (_scene is not null)
+                {
+                    <p><b>@_scene.Npc.Name</b> (@Dialogue.JobLabel(_scene.Npc.Job)) — رفت‌وبرگشت @Fa(_scene.Turn)</p>
+                    @foreach (string line in _dialogueHistory)
+                    {
+                        <p class="dialogue-line">@line</p>
+                    }
+                    <p>@_scene.Opening</p>
+                    <div class="choices">
+                        @foreach (DialogueChoice choice in _scene.Choices)
+                        {
+                            <button disabled="@(!choice.Enabled)" @onclick="() => Choose(choice.Id)">
+                                @choice.Text
+                                @if (!choice.Enabled)
+                                {
+                                    <small>بسته است: @choice.DisabledReason</small>
+                                }
+                            </button>
+                        }
+                        <button @onclick="CloseDialogue">تمام کردن گفتگو</button>
+                    </div>
+                }
+                else if (_session.PeopleHere.Count == 0)
+                {
+                    <p class="muted">کسی اینجا نیست؛ از تب نقشه به مکان دیگری برو.</p>
+                }
+                else
+                {
+                    <div class="people">
+                        @foreach (Person person in _session.PeopleHere)
+                        {
+                            <button class="person" disabled="@_session.PlayerDown" @onclick="() => Talk(person.Id)">
+                                گفتگو با @person.Name
+                                <small>@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله | رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))</small>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="panel">
+                <h2>مردم حاضر و دستکاری جمعیت</h2>
+                @if (_session.GroupsHere.Count == 0)
+                {
+                    <p class="muted">از گروه‌های مردم کسی اینجا نیست؛ وقت روز را جلو ببر یا به مکان دیگری برو.</p>
+                }
+                else
+                {
+                    @foreach (PopulationGroup group in _session.GroupsHere)
+                    {
+                        bool foodSpent = group.LastPlayerFoodDay == _session.CurrentDay;
+                        bool paySpent = group.LastPlayerPayDay == _session.CurrentDay;
+                        <div class="row">
+                            <span>
+                                <b>@group.NameFa</b> (@Fa(group.Count) نفر) — @group.RoleFa |
+                                رضایت: @Fa(group.Satisfaction, "0") |
+                                حمایت از تو: @Fa(group.SupportPlayer, "0") |
+                                وفاداری به فرهاد: @Fa(group.LoyaltyFarhad, "0") |
+                                وفاداری به مایکل: @Fa(group.LoyaltyMichael, "0")
+                            </span>
+                        </div>
+                        <div class="row">
+                            <button disabled="@(_session.PlayerDown || foodSpent)" @onclick="() => GiveFood(group.Id)">
+                                پخش ۵ نان بین @group.NameFa@(foodSpent ? " — امروز انجام شده" : "")
+                            </button>
+                            <button disabled="@(_session.PlayerDown || paySpent)" @onclick="() => PayGroup(group.Id)">
+                                @(group.Id.Contains("soldiers") ? "خرید وفاداری با ۵ سکه" : "استخدام با ۵ سکه")@(paySpent ? " — امروز انجام شده" : "")
+                            </button>
+                        </div>
+                    }
+                }
+                <p class="muted">هر گروه روزی یک بار نان و یک بار پول می‌گیرد؛ تکرار همان دکمه در همان روز بسته است. پیامد در رضایت، وفاداری و خاطره گروه می‌ماند.</p>
+            </section>
+        }
+        else if (_tab == "events")
+        {
+            <section class="panel">
+                <h2>سیاست روستا</h2>
+                <p>@_session.PoliticsStatusFa</p>
+                <div class="choices">
+                    @foreach (PoliticsChoice choice in _session.PoliticsChoices)
+                    {
+                        <button disabled="@(!choice.Enabled || _session.PlayerDown)" @onclick="() => ChoosePolitics(choice.Id)">
+                            @choice.Text
+                            @if (!choice.Enabled)
+                            {
+                                <small>بسته است: @choice.DisabledReason</small>
+                            }
+                        </button>
+                    }
+                </div>
+                <p class="muted">در هر بحران قدرت فقط یک موضع می‌گیری: هشدار، حمایت، میانجی‌گری یا سکوت. هر چهار تا پیامد واقعی دارند.</p>
+            </section>
+
+            <section class="panel narrative-panel">
+                <h2>اتفاق‌ها و صحنه‌ها</h2>
+                <div class="narrative">
+                    @foreach (string entry in _narrative)
+                    {
+                        <div class="entry">@entry</div>
+                    }
+                </div>
+            </section>
+        }
+        else if (_tab == "village")
+        {
+            <section class="panel">
+                <h2>وضعیت روستا</h2>
+                <p>
                     قیمت‌ها: گندم @Fa(_session.Prices[Good.Wheat], "0.00") |
                     نان @Fa(_session.Prices[Good.Bread], "0.00") |
                     آش @Fa(_session.Prices[Good.Porridge], "0.00") |
                     آهن @Fa(_session.Prices[Good.Iron], "0.00") |
                     ابزار @Fa(_session.Prices[Good.Tools], "0.00") سکه
                 </p>
-                <p class="muted">
+                <p>
                     موجودی روستا: گندم @Fa(_session.Stock(Good.Wheat), "0.0") |
                     نان @Fa(_session.Stock(Good.Bread), "0.0") |
                     آش @Fa(_session.Stock(Good.Porridge), "0.0") |
@@ -217,10 +243,10 @@
                     ابزار @Fa(_session.Stock(Good.Tools), "0.0") |
                     رضایت میانگین: @Fa(_session.MeanSatisfaction, "0.0") از ۱۰۰
                 </p>
+                <p>سیاست: @_session.PoliticsStatusFa</p>
                 @if (_session.Commitment is { Status: CommitmentStatus.Active } commitment)
                 {
-                    <p>تعهد تو: @commitment.Title — پیشرفت @Fa(commitment.Progress, "0.0")
-                       از @Fa(commitment.Target, "0.0")، تا پایان روز @Fa(commitment.DeadlineDay).</p>
+                    <p>تعهد تو: @commitment.Title — پیشرفت @Fa(commitment.Progress, "0.0") از @Fa(commitment.Target, "0.0")، تا پایان روز @Fa(commitment.DeadlineDay).</p>
                 }
             </section>
 
@@ -232,6 +258,7 @@
                     <p>
                         @person.Name (@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله) |
                         @Locations.ById(person.LocationId).Name |
+                        @(person.StateLabelFa.Length > 0 ? person.StateLabelFa + " | " : "")
                         حال: @Mood(person) | سلامت: @HealthLabel(person) |
                         پول: @_session.MoneyEstimateFor(person) |
                         رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
@@ -257,7 +284,9 @@
                     </p>
                 }
             </section>
-
+        }
+        else
+        {
             <section class="panel">
                 <h2>دفتر اقدامات و خاطره‌ها</h2>
                 @if (_session.Commitment is null)
@@ -275,14 +304,16 @@
                     <p class="muted">خاطره‌های @person.Name از تو: @string.Join("؛ ", person.Memory)</p>
                 }
             </section>
-        </div>
+        }
     }
 </div>
 
 @code {
     private GameSession? _session;
     private DialogueScene? _scene;
-    private string? _dialogueResult;
+    private string _tab = "map";
+    private readonly List<string> _usedChoices = new();
+    private readonly List<string> _dialogueHistory = new();
     private string? _error;
     private string? _notice;
     private bool _hasSave;
@@ -367,7 +398,8 @@
     {
         _session = GameSession.NewGame();
         _scene = null;
-        _dialogueResult = null;
+        _usedChoices.Clear();
+        _dialogueHistory.Clear();
         _narrative.Clear();
         Say(Dialogue.StoryText(_session, "آغاز"));
         Say(_session.LocationInfo());
@@ -399,7 +431,8 @@
         GameSession loaded = SaveGame.FromJson(json, sourceName);
         _session = loaded;
         _scene = null;
-        _dialogueResult = null;
+        _usedChoices.Clear();
+        _dialogueHistory.Clear();
         _narrative.Clear();
         Say($"بازی ذخیره‌شده ادامه پیدا کرد: روز {Fa(loaded.CurrentDay)}، {loaded.PlayerLocation.Name}.");
         Say(loaded.LocationInfo());
@@ -465,7 +498,8 @@
         Guard(() =>
         {
             _scene = Dialogue.Start(_session, npcId);
-            _dialogueResult = null;
+            _usedChoices.Clear();
+            _dialogueHistory.Clear();
         });
     }
 
@@ -474,15 +508,37 @@
         if (_session is null || _scene is null) return;
         Guard(() =>
         {
-            _dialogueResult = Dialogue.Choose(_session, _scene.Npc.Id, choiceId);
-            Say($"{_scene.Npc.Name}: {_dialogueResult}");
+            DialogueChoice? picked = _scene.Choices.FirstOrDefault(c => c.Id == choiceId);
+            DialogueTurn turn = Dialogue.ChooseTurn(
+                _session, _scene.Npc.Id, choiceId, _usedChoices, _scene.Turn);
+            if (picked is not null)
+                _dialogueHistory.Add($"تو: {picked.Text}");
+            _dialogueHistory.Add($"{_scene.Npc.Name}: {turn.Result}");
+            Say($"{_scene.Npc.Name}: {turn.Result}");
+            if (turn.Next is null)
+            {
+                _scene = null;
+                _usedChoices.Clear();
+            }
+            else
+            {
+                _usedChoices.Add(choiceId);
+                _scene = turn.Next;
+            }
         });
     }
 
     private void CloseDialogue()
     {
         _scene = null;
-        _dialogueResult = null;
+        _usedChoices.Clear();
+        _dialogueHistory.Clear();
+    }
+
+    private void ChoosePolitics(string choiceId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.ChoosePolitics(choiceId)));
     }
 
     private void BuyBread()
@@ -509,7 +565,8 @@
         Guard(() =>
         {
             _scene = null;
-            _dialogueResult = null;
+            _usedChoices.Clear();
+            _dialogueHistory.Clear();
             Say(_session.AdvancePart());
             Say(_session.LocationInfo());
         });
@@ -532,6 +589,9 @@
         if (_session is null) return;
         Guard(() =>
         {
+            _scene = null;
+            _usedChoices.Clear();
+            _dialogueHistory.Clear();
             (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
             foreach (string note in notes) Say(note);
             foreach (string scene in report.Scenes) Say(scene);

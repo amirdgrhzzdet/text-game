@@ -44,6 +44,11 @@ public sealed class PopulationGroup
     /// <summary>Extra wheat the group will produce tomorrow because the player hired them.</summary>
     public double HiredBonusWheat { get; internal set; }
 
+    /// <summary>Cooldowns so player manipulation cannot be farmed by
+    /// pressing the same group button again and again in one day.</summary>
+    public int LastPlayerFoodDay { get; internal set; }
+    public int LastPlayerPayDay { get; internal set; }
+
     private readonly Dictionary<Good, double> _inventory = new();
     public IReadOnlyDictionary<Good, double> Inventory => _inventory;
     internal Dictionary<Good, double> InventoryMutable => _inventory;

@@ -84,7 +84,17 @@ public sealed partial class Simulation
 
     /// <summary>Everyone who eats the village ration: named villagers plus groups.</summary>
     public int VillagePopulation =>
-        _people.Count(p => !p.LeftVillage) + Population.TotalCount;
+        _people.Count(p => !p.LeftVillage && p.IsAlive) + Population.TotalCount;
+
+    /// <summary>Who actually rules now: Farhad, unless dead or imprisoned,
+    /// in which case Michael holds the chief's house and treasury duties.</summary>
+    public Person RulingChief =>
+        _byId["farhad"].IsAlive && !_byId["farhad"].IsImprisoned
+            ? _byId["farhad"]
+            : _byId["michael"].IsAlive && !_byId["michael"].IsImprisoned
+                ? _byId["michael"]
+                : _people.FirstOrDefault(p => p.IsAlive && !p.IsImprisoned && !p.LeftVillage)
+                  ?? _byId["farhad"];
 
     /// <summary>Last completed day; 0 before the first day runs.</summary>
     public int Day => _day;
@@ -299,7 +309,9 @@ public sealed partial class Simulation
     public void AssignLocations(int day, bool drought, DayPart part = DayPart.Morning)
     {
         foreach (Person person in _people)
-            person.LocationId = DailySchedule.LocationFor(person, day, drought, part);
+            person.LocationId = !person.IsAlive || person.IsImprisoned
+                ? "chief-house"
+                : DailySchedule.LocationFor(person, day, drought, part);
         Population.AssignLocations(day, part);
     }
 
@@ -335,7 +347,9 @@ public sealed partial class Simulation
         failure = "";
         if (Player is null) { failure = "بازیکنی در این شبیه‌سازی نیست."; return false; }
         Person trader = _byId["nader"];
-        double price = ComputePrices()[Good.Porridge];
+        if (NaderEmbargoActive)
+        { failure = "نادر بازار را تحریم کرده و آش نمی‌فروشد؛ دکانش بسته است."; return false; }
+        double price = ComputePrices()[Good.Porridge] * (NaderDiscountActive ? 0.9 : 1.0);
         cost = quantity * price;
         if (quantity <= 0) { failure = "مقدار خرید باید بیشتر از صفر باشد."; return false; }
         if (trader.InventoryMutable[Good.Porridge] < quantity)
@@ -441,8 +455,11 @@ public sealed partial class Simulation
         if (!Population.TryGroup(groupId, out PopulationGroup group))
             return (false, "چنین گروهی در روستا نیست.");
         if (quantity <= 0) return (false, "مقدار غذا باید بیشتر از صفر باشد.");
+        if (group.LastPlayerFoodDay == day)
+            return (false, $"امروز قبلاً به {group.NameFa} نان داده‌ای؛ فردا دوباره می‌توانی.");
         if (Player.InventoryMutable[Good.Bread] < quantity)
             return (false, $"فقط {Player.InventoryMutable[Good.Bread]:0.0} نان داری و نمی‌توانی {quantity:0.0} نان بدهی.");
+        group.LastPlayerFoodDay = day;
         Player.InventoryMutable[Good.Bread] -= quantity;
         group.InventoryMutable[Good.Bread] += quantity;
         double perPerson = quantity / group.Count;
@@ -464,8 +481,11 @@ public sealed partial class Simulation
         if (!Population.TryGroup(groupId, out PopulationGroup group))
             return (false, "چنین گروهی در روستا نیست.");
         if (amount <= 0) return (false, "مبلغ باید بیشتر از صفر باشد.");
+        if (group.LastPlayerPayDay == day)
+            return (false, $"امروز قبلاً به {group.NameFa} پول داده‌ای؛ خرید وفاداری و استخدام هر گروه روزی یک بار است.");
         if (Player.Money < amount)
             return (false, $"پولت کافی نیست؛ {amount:0.00} سکه لازم است و تو {Player.Money:0.00} سکه داری.");
+        group.LastPlayerPayDay = day;
         Player.Money -= amount;
         group.Money += amount;
         group.SupportPlayer = Clamp(group.SupportPlayer + Math.Min(12, amount * 1.2), 0, 100);
@@ -569,7 +589,7 @@ public sealed partial class Simulation
         // Less efficient than bread, so it is the fallback, not the staple.
         Person trader = _byId["nader"];
         double porridgeNeed = Math.Max(0, 35 - trader.InventoryMutable[Good.Porridge]);
-        double cooked = Math.Min(trader.InventoryMutable[Good.Wheat], porridgeNeed);
+        double cooked = NaderEmbargoActive ? 0 : Math.Min(trader.InventoryMutable[Good.Wheat], porridgeNeed);
         trader.InventoryMutable[Good.Wheat] -= cooked;
         trader.InventoryMutable[Good.Porridge] += cooked;
         _convertedIn[Good.Wheat] += cooked;
@@ -608,7 +628,7 @@ public sealed partial class Simulation
         Person baker = _byId["yusuf"];
         Person smith = _byId["davud"];
         Person trader = _byId["nader"];
-        Person chief = _byId["farhad"];
+        Person chief = RulingChief;
 
         // Baker buys wheat for tomorrow from each farmer personally (fix 2).
         // Each farmer keeps a personal reserve; Bahram hoards in a drought.
@@ -757,14 +777,16 @@ public sealed partial class Simulation
 
         // Taxes fund the chief; farmers pay land tax (fix 3).
         foreach (Person person in _people)
-            if (person.Id != "farhad")
-                Pay(person, chief, person.Job == Job.Farmer ? 0.05 : 0.05);
+            if (person.Id != chief.Id && person.IsAlive && !person.IsImprisoned)
+                Pay(person, chief, 0.05);
 
         // Wages and allowances: every job has a defined daily income (fix 3).
         Pay(chief, _byId["mina"], 0.25);
         Pay(chief, _byId["esmail"], 0.25);
-        Pay(chief, _byId["michael"], 5.6);       // allowance: pampered, spends it
-        if (!_byId["amirhossein"].LeftVillage)
+        if (chief.Id == "farhad" && _byId["michael"].IsAlive && !_byId["michael"].IsImprisoned)
+            Pay(chief, _byId["michael"], 5.6);       // allowance: pampered, spends it
+        if (!_byId["amirhossein"].LeftVillage && _byId["amirhossein"].IsAlive
+            && !_byId["amirhossein"].IsImprisoned)
             Pay(chief, _byId["amirhossein"], 0.85);  // public-works wage: his real income
         foreach (Person farmer in Farmers) Pay(farmer, _byId["mina"], 0.05);
         foreach (Person user in ToolUsers)
@@ -789,7 +811,9 @@ public sealed partial class Simulation
         farhadSoldiers.Money += farhadWage;
         PopulationGroup michaelSoldiers = Population.Group("michael-soldiers");
         Person michaelPerson = _byId["michael"];
-        double michaelWage = Math.Min(michaelPerson.Money, michaelSoldiers.Count * 0.65);
+        double michaelWage = michaelPerson.IsAlive && !michaelPerson.IsImprisoned
+            ? Math.Min(michaelPerson.Money, michaelSoldiers.Count * 0.65)
+            : 0;
         michaelPerson.Money -= michaelWage;
         michaelSoldiers.Money += michaelWage;
         if (michaelWage < michaelSoldiers.Count * 0.2)
@@ -804,7 +828,7 @@ public sealed partial class Simulation
         Pay(baker, _byId["mina"], breadRevenueEstimate * 0.006);
         Pay(baker, _byId["esmail"], breadRevenueEstimate * 0.007);
         Pay(baker, chief, breadRevenueEstimate * 0.12);
-        if (!_byId["amirhossein"].LeftVillage)
+        if (!_byId["amirhossein"].LeftVillage && _byId["amirhossein"].IsAlive)
             Pay(baker, _byId["amirhossein"], breadRevenueEstimate * 0.003);
         // The bakery employs and buys from the background village;
         // without this recirculation group money would drain into it.
@@ -824,10 +848,11 @@ public sealed partial class Simulation
 
         // Non-food living costs at the trader's shop; most of it is restocked
         // from outside, so that money leaves the village.
-        Pay(_byId["michael"], trader, drought ? 0.16 : 0.30); // pampered spending; in a crisis he hoards for power
+        if (_byId["michael"].IsAlive && !_byId["michael"].IsImprisoned)
+            Pay(_byId["michael"], trader, drought ? 0.16 : 0.30); // pampered spending; in a crisis he hoards for power
         double shopRevenue = 0;
         foreach (Person person in _people)
-            if (person.Id != "nader")
+            if (person.Id != "nader" && person.IsAlive && !person.IsImprisoned)
                 shopRevenue += Pay(person, trader, 0.08);
         foreach (PopulationGroup group in Population.Groups)
         {
@@ -879,6 +904,8 @@ public sealed partial class Simulation
         KavehDecides(prices, day, events);
         NaderDecides(drought, day, events);
         MichaelDecides(drought, day, events);
+        PoliticsDecides(drought, day, events);
+        NaderArmanDecides(day, drought, events);
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);
         SoldierBetrayalDecides(day, events);
@@ -953,6 +980,7 @@ public sealed partial class Simulation
     private void BahramDecides(Dictionary<Good, double> prices, bool drought, int day, List<string> events)
     {
         Person bahram = _byId["bahram"];
+        if (!bahram.IsAlive || bahram.IsImprisoned) return;
         Person baker = _byId["yusuf"];
         Person farhad = _byId["farhad"];
 
@@ -1008,7 +1036,9 @@ public sealed partial class Simulation
         // His money backs people or moves against them — in a crisis he
         // quietly funds Michael. Theft and killing are not his way;
         // there is deliberately no such action anywhere in his scoring.
-        if (drought && day % 10 == 0 && bahram.Money > 42)
+        if (drought && day % 10 == 0 && bahram.Money > 42
+            && _byId["michael"].IsAlive && !_byId["michael"].IsImprisoned
+            && RulingChief.Id != "michael")
         {
             double score = DecisionSystem.Utility(bahram,
                 greed: 0.4, ambition: 0.6, risk: 0.3,
@@ -1073,12 +1103,13 @@ public sealed partial class Simulation
     private void NaderDecides(bool drought, int day, List<string> events)
     {
         Person nader = _byId["nader"];
+        if (!nader.IsAlive || nader.IsImprisoned) return;
         Person michael = _byId["michael"];
         Person farhad = _byId["farhad"];
 
         // Contacts in other villages and towns: he returns with wheat
         // bought outside — at his price, of course.
-        if (day % 21 == 0 && nader.Money > 25 * BasePrice[Good.Wheat] * 1.5 + 15)
+        if (!NaderEmbargoActive && day % 21 == 0 && nader.Money > 25 * BasePrice[Good.Wheat] * 1.5 + 15)
         {
             double qty = 25.0;
             double cost = qty * BasePrice[Good.Wheat] * 1.5;
@@ -1091,14 +1122,15 @@ public sealed partial class Simulation
 
         // Funding Michael is an investment: a rent-giving chief's son
         // repays in monopoly and favours.
-        if (day % 7 == 3 && nader.Money > 35 && (drought || day > 20))
+        if (NaderStance is 0 or 1 && day % 7 == 3 && nader.Money > 35 && (drought || day > 20)
+            && michael.IsAlive && !michael.IsImprisoned && RulingChief.Id != "michael")
         {
             double score = DecisionSystem.Utility(nader,
                 greed: 0.7, ambition: 0.7, corruptibility: 0.5,
                 relationship: RelationshipSystem.Get(nader, "michael"));
             if (score > 1.0)
             {
-                double amount = Math.Min(14.0, nader.Money * 0.05);
+                double amount = Math.Min(14.0, nader.Money * 0.05) * (NaderStance == 1 ? 0.5 + NaderSupportLevel * 0.5 : 1.0);
                 Pay(nader, michael, amount);
                 michael.GoalProgressMutable["supporters"] =
                     Math.Min(16, michael.ProgressOf("supporters") + 0.25);
@@ -1117,7 +1149,7 @@ public sealed partial class Simulation
 
         // The bribe Farhad always refuses — and the refusal itself
         // tightens the squeeze on him.
-        if (day % 28 == 0 && nader.Money > 30)
+        if (NaderStance != 2 && day % 28 == 0 && nader.Money > 30 && farhad.IsAlive && !farhad.IsImprisoned)
         {
             double refusal = DecisionSystem.Utility(farhad,
                 faith: 0.8, strictness: 0.7, idealism: 0.6, corruptibility: -0.9);
@@ -1137,6 +1169,7 @@ public sealed partial class Simulation
     private void MichaelDecides(bool drought, int day, List<string> events)
     {
         Person michael = _byId["michael"];
+        if (!michael.IsAlive || michael.IsImprisoned || RulingChief.Id == "michael") return;
         // Supporters grow out of crisis and grievance, and Sara's
         // talking blunts his smearing. Recruiting costs real money
         // paid to real people who remember it.
@@ -1175,7 +1208,7 @@ public sealed partial class Simulation
     private void AmirhosseinDecides(int day, List<string> events)
     {
         Person amir = _byId["amirhossein"];
-        if (amir.LeftVillage) return;
+        if (amir.LeftVillage || !amir.IsAlive || amir.IsImprisoned) return;
         Person sara = _byId["sara"];
 
         // Learning by shadowing Sara at the farm. One-sided admiration
@@ -1258,7 +1291,7 @@ public sealed partial class Simulation
         Person baker = _byId["yusuf"];
         Person trader = _byId["nader"];
         // Someone who left the village no longer eats its ration.
-        List<Person> active = _people.Where(p => !p.LeftVillage).ToList();
+        List<Person> active = _people.Where(p => !p.LeftVillage && p.IsAlive).ToList();
         int mouths = active.Count + Population.TotalCount;
         double ration = Clamp(baker.InventoryMutable[Good.Bread] / mouths, 0, 1);
         double eatenBread = ration * mouths;
@@ -1371,7 +1404,7 @@ public sealed partial class Simulation
     private void Satisfy(
         Dictionary<Good, double> prices, double ration, bool drought, int day, List<string> events)
     {
-        foreach (Person person in _people)
+        foreach (Person person in _people.Where(p => p.IsAlive))
         {
             double delta = -(1 - ration) * 5
                            - Math.Max(0, prices[Good.Bread] - BasePrice[Good.Bread]) * 1.6;
@@ -1408,25 +1441,26 @@ public sealed partial class Simulation
         // Michael is reported only when he does something that matters:
         // blaming his father in the crisis, courting followers, hoarding.
         Person michael = _byId["michael"];
-        if (drought && day % 10 == 0 && day > _michaelCalmedUntilDay)
+        bool michaelActs = michael.IsAlive && !michael.IsImprisoned && RulingChief.Id != "michael";
+        if (michaelActs && drought && day % 10 == 0 && day > _michaelCalmedUntilDay)
         {
             events.Add("مایکل در میدان، گناه بحران را گردن پدرش انداخت و از مدیریت او انتقاد کرد");
             michael.MemoryMutable.Add($"روز {day}: گناه بحران را گردن پدرم انداختم");
             AdjustRelationship("michael", "farhad", -2);
         }
-        if (day == 45 && day > _michaelCalmedUntilDay)
+        if (michaelActs && day == 45 && day > _michaelCalmedUntilDay)
         {
             events.Add("مایکل دور خودش آدم جمع می‌کند و از «مدیریت تازه» حرف می‌زند؛ فرهاد بی‌سروصدا مراقب اوست");
             michael.MemoryMutable.Add($"روز {day}: دنبال آدم و پشتیبان گشتم");
         }
-        if (drought && ration < 0.8 && day % 7 == 0 && day > _michaelCalmedUntilDay)
+        if (michaelActs && drought && ration < 0.8 && day % 7 == 0 && day > _michaelCalmedUntilDay)
         {
             events.Add("مایکل بحران را شدیدتر از آنچه هست جلوه داد تا مردم از پدرش ناامید شوند");
             AdjustRelationship("michael", "farhad", -1);
         }
         if (ration < 0.8)
             foreach (Person person in _people)
-                if (person.Id != "farhad")
+                if (person.Id != "farhad" && person.IsAlive && _byId["farhad"].IsAlive)
                     AdjustRelationship(person.Id, "farhad", -0.2);
     }
 
