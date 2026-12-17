@@ -1,0 +1,498 @@
+@page "/"
+@inject IJSRuntime JS
+
+<PageTitle>بازی متنی: روستای آذرکوه</PageTitle>
+
+<div class="wrap">
+    <header class="top">
+        <h1>روستای آذرکوه</h1>
+        @if (_session is not null)
+        {
+            <div class="stats">
+                روز <b>@Fa(_session.CurrentDay)</b> (@_session.PhaseLabel) |
+                مکان: <b>@_session.PlayerLocation.Name</b> |
+                پول: <b>@Fa(_session.Player.Money, "0.00")</b> سکه |
+                نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
+                آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.0")</b> |
+                سلامت: <b>@Fa(_session.Player.Health, "0")</b>
+            </div>
+        }
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="error">@_error</div>
+    }
+    @if (_notice is not null)
+    {
+        <div class="notice">@_notice</div>
+    }
+
+    <div class="toolbar">
+        <button class="primary" @onclick="NewGame">بازی تازه</button>
+        <button @onclick="ContinueSaved" disabled="@(!_hasSave)">ادامه بازی ذخیره‌شده</button>
+        <button @onclick="Save" disabled="@(_session is null)">ذخیره در مرورگر</button>
+        <button @onclick="DownloadSave" disabled="@(_session is null)">دانلود فایل ذخیره</button>
+        <label class="file">
+            <span class="muted">بارگذاری فایل ذخیره:</span>
+            <InputFile OnChange="UploadSave" accept=".json" />
+        </label>
+    </div>
+
+    @if (_session is null)
+    {
+        <div class="panel">
+            <p>به آذرکوه خوش آمدی. برای شروع «بازی تازه» را بزن
+               @(_hasSave ? "، یا بازی ذخیره‌شده‌ات را ادامه بده." : ".")</p>
+        </div>
+    }
+    else
+    {
+        @if (_session.PlayerDown)
+        {
+            <div class="error">بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد.
+                بازی تازه شروع کن یا بازی ذخیره‌شده را ادامه بده.</div>
+        }
+
+        <div class="grid">
+            <section class="panel">
+                <h2>نقشه روستا</h2>
+                <div class="map">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                        @foreach ((string a, string b) in Roads)
+                        {
+                            <line x1="@X(a)" y1="@Y(a)" x2="@X(b)" y2="@Y(b)" />
+                        }
+                        @* Village entrance: a dirt road from the bottom
+                           of the map to the square; not a place itself. *@
+                        <line class="entrance" x1="50" y1="100" x2="@X("square")" y2="@Y("square")" />
+                    </svg>
+                    @foreach (Location place in Locations.All)
+                    {
+                        bool here = place.Id == _session.PlayerLocationId;
+                        bool reachable = Locations.AreConnected(_session.PlayerLocationId, place.Id);
+                        <button class="place @(here ? "here" : reachable ? "reachable" : "")"
+                                style="right:@(Right(place.Id))%; top:@(Top(place.Id))%"
+                                disabled="@(here || !reachable || _session.PlayerDown || _scene is not null)"
+                                @onclick="() => Travel(place.Id)">
+                            @Icon(place.Id) @place.Name
+                            <span class="who">
+                                @(here ? "اینجایی" : $"{Fa(_session.PeopleAt(place.Id).Count)} نفر آنجاست")
+                            </span>
+                        </button>
+                    }
+                </div>
+                <p class="muted">فقط مکان‌هایی که از اینجا جاده مستقیم دارند فعال‌اند. جاده پایین نقشه ورودی روستاست.</p>
+                <p>@_session.LocationInfo()</p>
+            </section>
+
+            <section class="panel narrative-panel">
+                <h2>روایت</h2>
+                <div class="narrative">
+                    @foreach (string entry in _narrative)
+                    {
+                        <div class="entry">@entry</div>
+                    }
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>آدم‌های حاضر در @_session.PlayerLocation.Name</h2>
+                @if (_scene is not null)
+                {
+                    <p><b>@_scene.Npc.Name</b> (@Dialogue.JobLabel(_scene.Npc.Job))</p>
+                    <p>@_scene.Opening</p>
+                    @if (_dialogueResult is not null)
+                    {
+                        <p>@_dialogueResult</p>
+                        <div class="choices">
+                            <button @onclick="CloseDialogue">تمام کردن گفتگو</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="choices">
+                            @foreach (DialogueChoice choice in _scene.Choices)
+                            {
+                                <button @onclick="() => Choose(choice.Id)">@choice.Text</button>
+                            }
+                        </div>
+                    }
+                }
+                else if (_session.PeopleHere.Count == 0)
+                {
+                    <p class="muted">کسی اینجا نیست؛ از جاده به مکان دیگری برو.</p>
+                }
+                else
+                {
+                    <div class="people">
+                        @foreach (Person person in _session.PeopleHere)
+                        {
+                            <button class="person" disabled="@_session.PlayerDown"
+                                    @onclick="() => Talk(person.Id)">
+                                گفتگو با @person.Name
+                                <small>@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله |
+                                    رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))</small>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="panel">
+                <h2>کارهای امروز</h2>
+                @if (_session.PlayerLocationId == "bakery")
+                {
+                    <div class="row">
+                        <span>خرید نان (هر نان @Fa(_session.Prices[Good.Bread], "0.00") سکه):</span>
+                        <input type="number" min="1" max="30" step="1" @bind="_breadCount" />
+                        <button disabled="@_session.PlayerDown" @onclick="BuyBread">بخر</button>
+                    </div>
+                }
+                @if (_session.PlayerLocationId == "market")
+                {
+                    <div class="row">
+                        <span>خرید آش گندم (هر واحد @Fa(_session.Prices[Good.Porridge], "0.00") سکه):</span>
+                        <input type="number" min="1" max="30" step="1" @bind="_porridgeCount" />
+                        <button disabled="@_session.PlayerDown" @onclick="BuyPorridge">بخر</button>
+                    </div>
+                }
+                <div class="row">
+                    <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work">
+                        کار روزانه اینجا@(_session.WorkedToday ? " (امروز کار کرده‌ای)" : "")
+                    </button>
+                    <button class="primary" disabled="@_session.PlayerDown" @onclick="AdvanceDay">
+                        جلو بردن یک روز
+                    </button>
+                </div>
+                <p class="muted">
+                    قیمت‌ها: گندم @Fa(_session.Prices[Good.Wheat], "0.00") |
+                    نان @Fa(_session.Prices[Good.Bread], "0.00") |
+                    آش @Fa(_session.Prices[Good.Porridge], "0.00") |
+                    آهن @Fa(_session.Prices[Good.Iron], "0.00") |
+                    ابزار @Fa(_session.Prices[Good.Tools], "0.00") سکه
+                </p>
+                <p class="muted">
+                    موجودی روستا: گندم @Fa(_session.Stock(Good.Wheat), "0.0") |
+                    نان @Fa(_session.Stock(Good.Bread), "0.0") |
+                    آش @Fa(_session.Stock(Good.Porridge), "0.0") |
+                    آهن @Fa(_session.Stock(Good.Iron), "0.0") |
+                    ابزار @Fa(_session.Stock(Good.Tools), "0.0") |
+                    رضایت میانگین: @Fa(_session.MeanSatisfaction, "0.0") از ۱۰۰
+                </p>
+                @if (_session.Commitment is { Status: CommitmentStatus.Active } commitment)
+                {
+                    <p>تعهد تو: @commitment.Title — پیشرفت @Fa(commitment.Progress, "0.0")
+                       از @Fa(commitment.Target, "0.0")، تا پایان روز @Fa(commitment.DeadlineDay).</p>
+                }
+            </section>
+
+            <section class="panel">
+                <h2>مردم روستا</h2>
+                <p class="muted">پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود.</p>
+                @foreach (Person person in _session.People)
+                {
+                    <p>
+                        @person.Name (@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله) |
+                        @Locations.ById(person.LocationId).Name |
+                        حال: @Mood(person) | سلامت: @HealthLabel(person) |
+                        پول: @_session.MoneyEstimateFor(person) |
+                        رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
+                    </p>
+                }
+            </section>
+
+            <section class="panel">
+                <h2>دفتر اقدامات و خاطره‌ها</h2>
+                @if (_session.Commitment is null)
+                {
+                    <p>@Dialogue.StoryText(_session, "بدون-تعهد")</p>
+                }
+                <ul class="diary">
+                    @foreach (string entry in _session.ActionLog.AsEnumerable().Reverse())
+                    {
+                        <li>@entry</li>
+                    }
+                </ul>
+                @foreach (Person person in _session.People.Where(p => p.Memory.Count > 0))
+                {
+                    <p class="muted">خاطره‌های @person.Name از تو: @string.Join("؛ ", person.Memory)</p>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private GameSession? _session;
+    private DialogueScene? _scene;
+    private string? _dialogueResult;
+    private string? _error;
+    private string? _notice;
+    private bool _hasSave;
+    private int _breadCount = 1;
+    private int _porridgeCount = 1;
+    private readonly List<string> _narrative = new();
+
+    // Map layout is presentation only; places and roads come from the core.
+    // Layout (Right = distance from the right edge, so a high value is
+    // the west/left side): square in the middle, bakery west of it,
+    // market east, chief's house north-east past the market, farm
+    // south, mine south-east past the farm, smithy east/south-east of
+    // the square on the road to the mine.
+    private static readonly Dictionary<string, (int Right, int Top)> MapPos = new()
+    {
+        ["square"] = (50, 48),
+        ["bakery"] = (84, 42),
+        ["market"] = (20, 42),
+        ["chief-house"] = (10, 14),
+        ["farm"] = (50, 84),
+        ["mine"] = (14, 86),
+        ["smithy"] = (26, 68),
+    };
+
+    private static readonly (string, string)[] Roads =
+    [
+        ("square", "bakery"), ("square", "farm"), ("square", "smithy"),
+        ("square", "market"), ("farm", "mine"), ("mine", "smithy"),
+        ("market", "chief-house"),
+    ];
+
+    private static string Icon(string id) => id switch
+    {
+        "square" => "⚑",
+        "bakery" => "🍞",
+        "market" => "🛒",
+        "chief-house" => "🏠",
+        "farm" => "🌾",
+        "mine" => "⛏",
+        "smithy" => "🔨",
+        _ => "•",
+    };
+
+    private static int Right(string id) => MapPos[id].Right;
+    private static int Top(string id) => MapPos[id].Top;
+    private static int X(string id) => 100 - MapPos[id].Right;
+    private static int Y(string id) => MapPos[id].Top;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _hasSave = await JS.InvokeAsync<string?>("textGameSave.get") is not null;
+        }
+        catch (JSException)
+        {
+            _hasSave = false;
+        }
+    }
+
+    private void Say(string text)
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+            _narrative.Insert(0, text.Trim());
+    }
+
+    private void Guard(Action action)
+    {
+        _error = null;
+        _notice = null;
+        try
+        {
+            action();
+        }
+        catch (Exception ex) when (ex is DialogueContentException or SaveGameException)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void NewGame() => Guard(() =>
+    {
+        _session = GameSession.NewGame();
+        _scene = null;
+        _dialogueResult = null;
+        _narrative.Clear();
+        Say(Dialogue.StoryText(_session, "آغاز"));
+        Say(_session.LocationInfo());
+    });
+
+    private async Task ContinueSaved()
+    {
+        _error = null;
+        _notice = null;
+        try
+        {
+            string? json = await JS.InvokeAsync<string?>("textGameSave.get");
+            if (json is null)
+            {
+                _hasSave = false;
+                _error = "در این مرورگر ذخیره‌ای نیست؛ اول بازی را ذخیره کن، بعد ادامه بده.";
+                return;
+            }
+            LoadFromJson(json, "ذخیره مرورگر");
+        }
+        catch (JSException ex)
+        {
+            _error = $"خواندن ذخیره از مرورگر انجام نشد: {ex.Message}";
+        }
+    }
+
+    private void LoadFromJson(string json, string sourceName) => Guard(() =>
+    {
+        GameSession loaded = SaveGame.FromJson(json, sourceName);
+        _session = loaded;
+        _scene = null;
+        _dialogueResult = null;
+        _narrative.Clear();
+        Say($"بازی ذخیره‌شده ادامه پیدا کرد: روز {Fa(loaded.CurrentDay)}، {loaded.PlayerLocation.Name}.");
+        Say(loaded.LocationInfo());
+    });
+
+    private async Task Save()
+    {
+        if (_session is null) return;
+        _error = null;
+        _notice = null;
+        try
+        {
+            await JS.InvokeVoidAsync("textGameSave.set", SaveGame.ToJson(_session));
+            _hasSave = true;
+            _notice = $"بازی در مرورگر ذخیره شد؛ روز {Fa(_session.CurrentDay)}، {_session.PlayerLocation.Name}. " +
+                      "همین ذخیره را می‌توانی با دکمه دانلود به‌صورت فایل savegame.json هم بگیری.";
+        }
+        catch (JSException ex)
+        {
+            _error = $"ذخیره در مرورگر انجام نشد: {ex.Message}";
+        }
+    }
+
+    private async Task DownloadSave()
+    {
+        if (_session is null) return;
+        _error = null;
+        try
+        {
+            await JS.InvokeVoidAsync("textGameSave.download", SaveGame.ToJson(_session));
+        }
+        catch (JSException ex)
+        {
+            _error = $"دانلود فایل ذخیره انجام نشد: {ex.Message}";
+        }
+    }
+
+    private async Task UploadSave(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        _notice = null;
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024));
+            string json = await reader.ReadToEndAsync();
+            LoadFromJson(json, $"فایل ذخیره {e.File.Name}");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            _error = $"فایل ذخیره خوانده نشد: {ex.Message}";
+        }
+    }
+
+    private void Travel(string locationId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.Travel(locationId)));
+    }
+
+    private void Talk(string npcId)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _scene = Dialogue.Start(_session, npcId);
+            _dialogueResult = null;
+        });
+    }
+
+    private void Choose(string choiceId)
+    {
+        if (_session is null || _scene is null) return;
+        Guard(() =>
+        {
+            _dialogueResult = Dialogue.Choose(_session, _scene.Npc.Id, choiceId);
+            Say($"{_scene.Npc.Name}: {_dialogueResult}");
+        });
+    }
+
+    private void CloseDialogue()
+    {
+        _scene = null;
+        _dialogueResult = null;
+    }
+
+    private void BuyBread()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.BuyBread(Math.Clamp(_breadCount, 1, 30))));
+    }
+
+    private void BuyPorridge()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.BuyPorridge(Math.Clamp(_porridgeCount, 1, 30))));
+    }
+
+    private void Work()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.Work()));
+    }
+
+    private void AdvanceDay()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
+            foreach (string note in notes) Say(note);
+            string events = report.Events.Count > 0
+                ? "اتفاق‌های روز: " + string.Join("؛ ", report.Events)
+                : "اتفاق خاصی نیفتاد.";
+            Say($"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
+                $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
+                $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد.\n{events}");
+            Say(_session.LocationInfo());
+        });
+    }
+
+    private static string Mood(Person person) => person.Satisfaction switch
+    {
+        >= 75 => "سرحال",
+        >= 60 => "معمولی",
+        >= 45 => "خسته و نگران",
+        >= 30 => "ناراضی",
+        _ => "خیلی ناراضی",
+    };
+
+    private static string HealthLabel(Person person) => person.Health switch
+    {
+        >= 80 => "سالم",
+        >= 55 => "کمی خسته",
+        >= 30 => "ضعیف",
+        _ => "خیلی ضعیف",
+    };
+
+    // Persian digits for display; the core's numbers stay untouched.
+    private static string Fa(double value, string format = "0") =>
+        Fa(value.ToString(format, System.Globalization.CultureInfo.InvariantCulture));
+
+    private static string Fa(string text)
+    {
+        char[] chars = text.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] is >= '0' and <= '9')
+                chars[i] = (char)('۰' + chars[i] - '0');
+            else if (chars[i] == '.')
+                chars[i] = '٫';
+        return new string(chars);
+    }
+}

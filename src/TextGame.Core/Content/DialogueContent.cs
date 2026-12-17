@@ -75,6 +75,36 @@ internal sealed class DialogueContent
     /// <summary>Test hook: forget the cached copy so edits are re-read.</summary>
     internal static void ResetCache() => _cached = null;
 
+    /// <summary>
+    /// Supplies the narrative texts directly, for front-ends with no
+    /// file system (the browser). The texts still come from the same
+    /// editable content/ files in the repository; the web build embeds
+    /// them, so editing those files and rebuilding is all it takes.
+    /// Keys are character ids plus "common".
+    /// </summary>
+    internal static void UseTexts(IReadOnlyDictionary<string, string> dialogueTexts, string storyText)
+    {
+        if (!dialogueTexts.TryGetValue("common", out string? commonText))
+            throw new DialogueContentException(
+                "فایل متن‌های عمومی (content/dialogues/common.txt) در محتوای برنامه نیست.");
+        var people = new Dictionary<string, DialogueFile>();
+        foreach ((string id, string text) in dialogueTexts)
+        {
+            if (id == "common") continue;
+            people[id] = ParseText(id, $"content/dialogues/{id}.txt", text);
+        }
+        var content = new DialogueContent
+        {
+            DirectoryPath = "محتوای تعبیه‌شده در برنامه",
+            Common = ParseText("common", "content/dialogues/common.txt", commonText),
+            People = people,
+            Story = ParseText("intro", "content/story/intro.txt", storyText),
+        };
+        content.ValidateCommon();
+        content.ValidateStory();
+        _cached = content;
+    }
+
     private static DialogueContent LoadFresh()
     {
         string dir = FindDirectory();
@@ -233,18 +263,21 @@ internal sealed class DialogueContent
         @"^(رابطه|رضایت|اجتماعی|طمع|احتیاط|جاه‌طلبی|غرور|ریسک|سلامت|دیدارها|گرسنگی|پول|روز)\s*(>=|<=|>|<|=)\s*(-?[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹]+)?)$",
         RegexOptions.Compiled);
 
-    private static DialogueFile ParseFile(string id, string path)
+    private static DialogueFile ParseFile(string id, string path) =>
+        ParseText(id, path, File.ReadAllText(path));
+
+    private static DialogueFile ParseText(string id, string pathLabel, string text)
     {
-        var file = new DialogueFile { Id = id, Path = path };
+        var file = new DialogueFile { Id = id, Path = pathLabel };
         DialogueSection? section = null;
         DialogueChoiceDef? lastChoice = null;
-        string[] lines = File.ReadAllLines(path);
+        string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
         for (int i = 0; i < lines.Length; i++)
         {
             string raw = lines[i];
             string line = raw.Trim();
-            string source = $"{Path.GetFileName(path)} خط {i + 1}";
+            string source = $"{Path.GetFileName(pathLabel)} خط {i + 1}";
             if (line.Length == 0 || line.StartsWith('#')) continue;
 
             if (line.StartsWith('[') && line.EndsWith(']'))

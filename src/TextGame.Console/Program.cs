@@ -142,7 +142,7 @@ static void SaveSession(GameSession session)
     try
     {
         SaveGame.Save(session);
-        WriteLine($"بازی در فایل {SaveGame.DefaultFileName} ذخیره شد؛ روز {session.CurrentDay}، {session.PlayerLocation.Name}.");
+        WriteLine($"بازی در فایل {SaveGame.DefaultPath} ذخیره شد؛ روز {session.CurrentDay}، {session.PlayerLocation.Name}.");
     }
     catch (SaveGameException ex)
     {

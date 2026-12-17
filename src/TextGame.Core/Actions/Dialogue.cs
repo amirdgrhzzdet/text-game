@@ -37,6 +37,16 @@ public static class Dialogue
         _ => "بازیکن",
     };
 
+    /// <summary>
+    /// For front-ends without a file system (the web window): hand the
+    /// core the narrative texts directly. They still come from the same
+    /// editable content/ files; the front-end only carries them in.
+    /// Keys are character ids plus "common"; story is intro.txt's text.
+    /// </summary>
+    public static void UseContentTexts(
+        IReadOnlyDictionary<string, string> dialogueTexts, string storyText) =>
+        DialogueContent.UseTexts(dialogueTexts, storyText);
+
     /// <summary>Loads and checks every dialogue file; called at game start.</summary>
     internal static void ValidateContent(GameSession session) =>
         DialogueContent.Load().ValidatePeople(session.People);
@@ -55,9 +65,34 @@ public static class Dialogue
         return ApplySection(session, session.Player, content.Story, section);
     }
 
+    /// <summary>
+    /// Why a conversation cannot happen right now, or null when it can.
+    /// Talking is only possible face to face: the core enforces this
+    /// itself, so no front-end (console, web, desktop) can talk to a
+    /// villager who is somewhere else. A refused talk counts for
+    /// nothing: no memory, no relationship, no investigation.
+    /// </summary>
+    private static string? TalkRefusal(GameSession session, Person npc)
+    {
+        if (session.PlayerDown)
+            return "بیهوشی و نمی‌توانی با کسی حرف بزنی.";
+        if (npc.LocationId == session.PlayerLocationId)
+            return null;
+        string where = Locations.All.FirstOrDefault(l => l.Id == npc.LocationId)?.Name
+                       ?? "جای دیگری";
+        return $"{npc.Name} اینجا نیست؛ الان در {where} است. " +
+               "برای حرف زدن باید از جاده به همان مکان بروی.";
+    }
+
+    private static Person FindNpc(GameSession session, string npcId) =>
+        session.People.FirstOrDefault(p => p.Id == npcId)
+        ?? throw new ArgumentException($"شخصیت ناشناخته: {npcId}");
+
     public static DialogueScene Start(GameSession session, string npcId)
     {
-        Person npc = session.PersonById(npcId);
+        Person npc = FindNpc(session, npcId);
+        if (TalkRefusal(session, npc) is { } refusal)
+            return new DialogueScene(npc, refusal, [new DialogueChoice("leave", "برگشت")]);
         DialogueContent content = DialogueContent.Load();
         DialogueFile file = PersonFile(content, npc);
 
@@ -84,7 +119,9 @@ public static class Dialogue
 
     public static string Choose(GameSession session, string npcId, string choiceId)
     {
-        Person npc = session.PersonById(npcId);
+        Person npc = FindNpc(session, npcId);
+        if (TalkRefusal(session, npc) is { } refusal)
+            return refusal;
         DialogueContent content = DialogueContent.Load();
         DialogueFile file = PersonFile(content, npc);
 

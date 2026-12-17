@@ -149,10 +149,13 @@ public sealed class GameSession
     public string Travel(string locationId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی حرکت کنی.";
-        Location target = Locations.ById(locationId);
+        Location? target = Locations.All.FirstOrDefault(l => l.Id == locationId);
+        if (target is null)
+            return "چنین مکانی در روستا نیست؛ از جاده‌های همین مکان یکی را انتخاب کن.";
         if (!Locations.AreConnected(PlayerLocationId, locationId))
             return $"از {PlayerLocation.Name} جاده مستقیمی به {target.Name} نیست.";
         PlayerLocationId = locationId;
+        Player.LocationId = locationId;
         Log($"به {target.Name} رفتی.");
         return $"از جاده به {target.Name} رسیدی. {target.Description}";
     }
@@ -208,6 +211,12 @@ public sealed class GameSession
     /// <summary>Buys porridge at the market; the second food.</summary>
     public string BuyPorridge(double quantity)
     {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی خرید کنی.";
+        if (PlayerLocationId != "market")
+        {
+            Log($"خواستی آش گندم بخری، ولی در {PlayerLocation.Name} آش نمی‌فروشند.");
+            return "آش گندم فقط در بازار فروخته می‌شود؛ اول از جاده به بازار برو.";
+        }
         if (!_simulation.TryPlayerBuyPorridge(quantity, out double cost, out string failure))
         {
             Log($"خواستی {quantity:0.0} واحد آش گندم بخری، نشد: {failure}");
@@ -222,6 +231,12 @@ public sealed class GameSession
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی خرید کنی.";
+        if (PlayerLocationId != "bakery")
+        {
+            Log($"خواستی نان بخری، ولی در {PlayerLocation.Name} نان نمی‌فروشند.");
+            return "نان فقط در نانوایی یوسف فروخته می‌شود؛ اول از جاده به نانوایی برو.";
+        }
         if (!_simulation.TryPlayerBuyBread(quantity, out double cost, out string failure))
         {
             Log($"خواستی {quantity:0.0} نان بخری، نشد: {failure}");
@@ -295,6 +310,12 @@ public sealed class GameSession
 
         DayReport report = _simulation.StepDay();
         LastReport = report;
+
+        // StepDay placed everyone for the day that just ran; the player
+        // now wakes into the next morning, so place everyone for the
+        // new day too — otherwise the daily rhythm lags one day behind
+        // what the player sees (Mina would still be at yesterday's place).
+        _simulation.AssignLocations(CurrentDay, drought: CurrentDay is >= 31 and <= 60);
 
         if (Commitment is { Status: CommitmentStatus.Active } commitment &&
             report.Day >= commitment.DeadlineDay)

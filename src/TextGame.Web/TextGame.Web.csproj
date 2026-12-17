@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- The web window of the game. All rules live in TextGame.Core;
+       this project only shows them and takes clicks. The same core can
+       later drive a desktop or Unity window without changing a rule. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.3" PrivateAssets="all" />
+    <!-- Newer than the copy pulled in transitively, which has a known
+         vulnerability warning (NU1903); keeps the build warning-free. -->
+    <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../TextGame.Core/TextGame.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The writer's narrative files, embedded from the same content/
+       folder the console reads. Editing content/dialogues/*.txt or
+       content/story/intro.txt and rebuilding is all it takes for the
+       new words to appear in the browser; there is no second copy. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../content/dialogues/*.txt"
+                      LogicalName="content/dialogues/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../content/story/intro.txt"
+                      LogicalName="content/story/intro.txt" />
+  </ItemGroup>
+
+</Project>

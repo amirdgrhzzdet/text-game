@@ -17,6 +17,24 @@ public static class SaveGame
     public const int FormatVersion = 1;
     public const string DefaultFileName = "savegame.json";
 
+    /// <summary>
+    /// Where the default save lives: the project root above the program
+    /// (the folder with TextGame.slnx), or next to the program in a
+    /// published copy. Deliberately NOT the working directory, so saving
+    /// under Visual Studio F5 and loading with `dotnet run` (or the other
+    /// way round) find the same file instead of "save not found".
+    /// </summary>
+    public static string DefaultPath
+    {
+        get
+        {
+            for (DirectoryInfo? d = new(AppContext.BaseDirectory); d is not null; d = d.Parent)
+                if (File.Exists(Path.Combine(d.FullName, "TextGame.slnx")))
+                    return Path.Combine(d.FullName, DefaultFileName);
+            return Path.Combine(AppContext.BaseDirectory, DefaultFileName);
+        }
+    }
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -89,6 +107,22 @@ public static class SaveGame
         public List<string> ActionLog { get; set; } = new();
         public List<string> DoneOnce { get; set; } = new();
         public Dictionary<string, KnownMoneyDto> KnownMoney { get; set; } = new();
+        // Optional so saves written before this field existed still load.
+        public DayReportDto? LastReport { get; set; }
+    }
+
+    private sealed class DayReportDto
+    {
+        public int Day { get; set; }
+        public bool Drought { get; set; }
+        public Dictionary<Good, double> Prices { get; set; } = new();
+        public Dictionary<Good, double> TotalStocks { get; set; } = new();
+        public double BreadRation { get; set; }
+        public double PorridgeRation { get; set; }
+        public int HungryCount { get; set; }
+        public double MeanSatisfaction { get; set; }
+        public double MichaelSatisfaction { get; set; }
+        public List<string> Events { get; set; } = new();
     }
 
     private sealed class KnownMoneyDto
@@ -136,8 +170,14 @@ public static class SaveGame
         person.Memory.AddRange(dto.Memory);
     }
 
-    public static void Save(GameSession session, string path = DefaultFileName)
+    /// <summary>
+    /// The whole save as JSON text — the same open format as
+    /// savegame.json. Front-ends without files (the browser) keep this
+    /// text in local storage or hand it to the player as a download.
+    /// </summary>
+    public static string ToJson(GameSession session)
     {
+        session.Player.LocationId = session.PlayerLocationId;
         Simulation.Snapshot snapshot = session.Simulation.Capture();
         var dto = new SaveDto
         {
@@ -186,41 +226,99 @@ public static class SaveGame
             KnownMoney = session.KnownMoney.ToDictionary(
                 kv => kv.Key,
                 kv => new KnownMoneyDto { Estimate = kv.Value.Estimate, Day = kv.Value.Day }),
+            LastReport = session.LastReport is { } report
+                ? new DayReportDto
+                {
+                    Day = report.Day,
+                    Drought = report.Drought,
+                    Prices = new Dictionary<Good, double>(report.Prices),
+                    TotalStocks = new Dictionary<Good, double>(report.TotalStocks),
+                    BreadRation = report.BreadRation,
+                    PorridgeRation = report.PorridgeRation,
+                    HungryCount = report.HungryCount,
+                    MeanSatisfaction = report.MeanSatisfaction,
+                    MichaelSatisfaction = report.MichaelSatisfaction,
+                    Events = new List<string>(report.Events),
+                }
+                : null,
         };
+        return JsonSerializer.Serialize(dto, Options);
+    }
+
+    public static void Save(GameSession session, string? path = null)
+    {
+        path ??= DefaultPath;
         try
         {
-            File.WriteAllText(path, JsonSerializer.Serialize(dto, Options), Encoding.UTF8);
+            // Write beside the target, then swap in one move: a crash or
+            // power cut mid-save must not destroy the previous save.
+            string tempPath = path + ".tmp";
+            // No BOM: the open JSON should open cleanly in any editor/tool.
+            File.WriteAllText(tempPath, ToJson(session),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, path, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             throw new SaveGameException($"ذخیره بازی در فایل {path} انجام نشد: {ex.Message}");
         }
     }
 
-    public static GameSession Load(string path = DefaultFileName)
+    public static GameSession Load(string? path = null)
     {
+        if (path is null)
+        {
+            path = DefaultPath;
+            if (!File.Exists(path))
+            {
+                // Saves from before the fixed location sat in the working
+                // directory; keep finding those instead of orphaning them.
+                string legacy = Path.Combine(Directory.GetCurrentDirectory(), DefaultFileName);
+                if (File.Exists(legacy)) path = legacy;
+            }
+        }
         if (!File.Exists(path))
             throw new SaveGameException(
-                $"فایل ذخیره پیدا نشد: {path} — اول یک بازی را ذخیره کن، بعد ادامه بده.");
+                $"فایل ذخیره پیدا نشد: {path} — اول یک بازی را از منو ذخیره کن، بعد ادامه بده.");
+        string json;
+        try
+        {
+            json = File.ReadAllText(path, Encoding.UTF8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new SaveGameException($"فایل ذخیره {path} خوانده نشد: {ex.Message}");
+        }
+        return FromJson(json, path);
+    }
+
+    /// <summary>
+    /// Loads a save from JSON text (browser local storage, an uploaded
+    /// savegame.json). Same format and same checks as the file route;
+    /// <paramref name="sourceName"/> only names the source in messages.
+    /// </summary>
+    public static GameSession FromJson(string json, string sourceName = "ذخیره بازی")
+    {
         SaveDto dto;
         try
         {
-            dto = JsonSerializer.Deserialize<SaveDto>(File.ReadAllText(path, Encoding.UTF8), Options)
-                  ?? throw new SaveGameException($"فایل ذخیره {path} خالی یا خراب است.");
+            dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
+                  ?? throw new SaveGameException($"{sourceName} خالی یا خراب است.");
         }
         catch (JsonException ex)
         {
             throw new SaveGameException(
-                $"فایل ذخیره {path} خراب است و خوانده نشد ({ex.Message}). " +
+                $"{sourceName} خراب است و خوانده نشد ({ex.Message}). " +
                 "اگر دستی ویرایشش کرده‌ای، قالب JSON را بررسی کن یا بازی تازه شروع کن.");
         }
         if (dto.FormatVersion != FormatVersion)
             throw new SaveGameException(
-                $"نسخه قالب فایل ذخیره {dto.FormatVersion} است و این نسخه بازی قالب {FormatVersion} را می‌خواند.");
+                $"نسخه قالب ذخیره {dto.FormatVersion} است و این نسخه بازی قالب {FormatVersion} را می‌خواند.");
 
         var player = new Person("player", "تو", 25, Job.Player, new Traits(50, 30, 60, 50, 50));
-        ApplyDto(player, dto.Player);
         var simulation = new Simulation(droughtScenario: true, player: player);
+        Validate(dto, sourceName, simulation);
+        ApplyDto(player, dto.Player);
         foreach (PersonDto personDto in dto.People)
         {
             Person? person = simulation.People.FirstOrDefault(p => p.Id == personDto.Id);
@@ -253,7 +351,13 @@ public static class SaveGame
 
         GameSession session = GameSession.Restore(simulation, player);
         session.PlayerLocationId = dto.PlayerLocationId;
+        player.LocationId = dto.PlayerLocationId;
         session.PlayerDown = dto.PlayerDown;
+        if (dto.LastReport is { } r)
+            session.LastReport = new DayReport(
+                r.Day, r.Drought, r.Prices, r.TotalStocks, r.BreadRation,
+                r.PorridgeRation, r.HungryCount, r.MeanSatisfaction,
+                r.MichaelSatisfaction, r.Events);
         session.WorkedOnDay = dto.WorkedOnDay;
         if (dto.Commitment is { } c)
         {
@@ -276,5 +380,123 @@ public static class SaveGame
         Dialogue.ValidateContent(session);
         session.Log("بازی ذخیره‌شده ادامه پیدا کرد.");
         return session;
+    }
+
+    /// <summary>
+    /// A hand-edited or half-written save must fail here with a plain
+    /// Persian explanation, not load as a half-empty world and crash
+    /// later (unknown place, missing villager, broken ledger...).
+    /// Only structure and sanity are checked; the numbers themselves
+    /// stay the player's to edit in the open JSON.
+    /// </summary>
+    private static void Validate(SaveDto dto, string path, Simulation simulation)
+    {
+        SaveGameException Bad(string reason) => new(
+            $"فایل ذخیره {path} خراب است: {reason}. " +
+            "اگر دستی ویرایشش کرده‌ای، آن را اصلاح کن یا بازی تازه شروع کن.");
+        void Require(bool ok, string reason)
+        {
+            if (!ok) throw Bad(reason);
+        }
+        bool GoodsComplete(Dictionary<Good, double>? dict) =>
+            dict is not null && Enum.GetValues<Good>().All(dict.ContainsKey)
+            && dict.Values.All(double.IsFinite);
+        bool KnownLocation(string? id) => Locations.All.Any(l => l.Id == id);
+
+        SimulationDto sim = dto.Simulation ?? throw Bad("بخش Simulation نیست");
+        PersonDto playerDto = dto.Player ?? throw Bad("بخش Player نیست");
+        List<PersonDto> people = dto.People ?? throw Bad("بخش People نیست");
+        Require(dto.ActionLog is not null && dto.ActionLog.All(e => e is not null),
+            "بخش ActionLog نیست یا خالیِ خراب دارد");
+        Require(dto.DoneOnce is not null && dto.DoneOnce.All(e => e is not null),
+            "بخش DoneOnce نیست یا خالیِ خراب دارد");
+        Dictionary<string, KnownMoneyDto> knownMoney =
+            dto.KnownMoney ?? throw Bad("بخش KnownMoney نیست");
+        Require(dto.SavedOnDay >= 1, "روز ذخیره (SavedOnDay) درست نیست");
+        Require(sim.Day >= 0 && dto.SavedOnDay == sim.Day + 1,
+            "روز شبیه‌سازی با روز ذخیره نمی‌خواند");
+        Require(dto.WorkedOnDay >= 0 && dto.WorkedOnDay <= dto.SavedOnDay,
+            "روز کار روزانه (WorkedOnDay) درست نیست");
+        Require(KnownLocation(dto.PlayerLocationId),
+            $"مکان بازیکن («{dto.PlayerLocationId}») در روستا نیست");
+        Require(GoodsComplete(sim.InitialStock) && GoodsComplete(sim.Produced)
+                && GoodsComplete(sim.ConvertedIn) && GoodsComplete(sim.ConvertedOut)
+                && GoodsComplete(sim.Consumed) && GoodsComplete(sim.Exported)
+                && GoodsComplete(sim.Imported),
+            "دفتر کالای شبیه‌سازی کامل نیست");
+        Require(double.IsFinite(sim.BahramReserve) && double.IsFinite(sim.CrisisThreshold)
+                && double.IsFinite(sim.InitialMoney) && double.IsFinite(sim.ExternalIn)
+                && double.IsFinite(sim.ExternalOut) && double.IsFinite(sim.CrisisImported)
+                && double.IsFinite(sim.PlayerBreadBoughtToday) && sim.PlayerBreadBoughtToday >= 0
+                && sim.MichaelCalmedUntilDay >= 0,
+            "عددهای شبیه‌سازی درست نیستند");
+
+        var peopleIds = simulation.People.Select(p => p.Id).ToHashSet();
+        var knownIds = new HashSet<string>(peopleIds) { "player" };
+
+        void ValidatePerson(PersonDto? person, string who)
+        {
+            if (person is null) throw Bad($"اطلاعات {who} نیست");
+            Require(KnownLocation(person.LocationId),
+                $"مکان {who} («{person.LocationId}») در روستا نیست");
+            Require(double.IsFinite(person.Money) && person.Money >= -1e-9
+                    && double.IsFinite(person.Satisfaction) && double.IsFinite(person.Health)
+                    && double.IsFinite(person.ToolHealth),
+                $"عددهای {who} (پول/رضایت/سلامت) درست نیستند");
+            Require(person.HungerDays >= 0 && person.HungerStreak >= 0
+                    && person.TalkCount >= 0 && person.TalksToday >= 0
+                    && person.LastTalkDay >= 0 && person.LastTalkDay <= dto.SavedOnDay,
+                $"شمارنده‌های {who} (گرسنگی/گفتگو) درست نیستند");
+            Require(GoodsComplete(person.Inventory)
+                    && person.Inventory.Values.All(v => v >= -1e-9),
+                $"موجودی کالای {who} کامل نیست یا منفی است");
+            Require(person.Relationships is not null
+                    && person.Relationships.All(kv => knownIds.Contains(kv.Key)
+                                                       && double.IsFinite(kv.Value)),
+                $"رابطه‌های {who} درست نیستند");
+            Require(person.Memory is not null && person.Memory.All(m => m is not null),
+                $"خاطره‌های {who} درست نیستند");
+        }
+
+        Require(playerDto.Id == "player", "شناسه بازیکن (Player.Id) باید player باشد");
+        ValidatePerson(playerDto, "بازیکن");
+
+        Require(people.All(p => p is not null), "در فهرست مردم جای خالی هست");
+        Require(people.Count == peopleIds.Count
+                && people.Select(p => p.Id).ToHashSet().SetEquals(peopleIds),
+            "فهرست مردم کامل نیست؛ هر ۱۳ شخصیت باید دقیقاً یک بار باشند");
+        foreach (PersonDto person in people)
+            ValidatePerson(person, $"شخصیت {person.Id}");
+
+        if (dto.Commitment is { } commitment)
+        {
+            Require(peopleIds.Contains(commitment.GiverId),
+                $"تعهددهنده («{commitment.GiverId}») در این نسخه بازی نیست");
+            Require(Enum.IsDefined(commitment.Status), "وضعیت تعهد (Status) شناخته نشد");
+            Require(double.IsFinite(commitment.Target) && commitment.Target > 0
+                    && double.IsFinite(commitment.Progress) && commitment.Progress >= 0
+                    && commitment.DeadlineDay >= 1,
+                "عددهای تعهد (هدف/پیشرفت/مهلت) درست نیستند");
+            Require(commitment.Title is not null && commitment.Description is not null,
+                "عنوان یا توضیح تعهد نیست");
+        }
+
+        foreach ((string id, KnownMoneyDto known) in knownMoney)
+        {
+            if (known is null || !peopleIds.Contains(id)
+                || string.IsNullOrEmpty(known.Estimate)
+                || known.Day < 1 || known.Day > dto.SavedOnDay)
+                throw Bad($"تحقیق پول برای «{id}» درست نیست");
+        }
+
+        if (dto.LastReport is { } report)
+            Require(report.Day >= 1 && report.Day <= sim.Day
+                    && GoodsComplete(report.Prices) && GoodsComplete(report.TotalStocks)
+                    && report.Events is not null && report.Events.All(e => e is not null)
+                    && report.HungryCount >= 0
+                    && double.IsFinite(report.BreadRation) && double.IsFinite(report.PorridgeRation)
+                    && double.IsFinite(report.MeanSatisfaction)
+                    && double.IsFinite(report.MichaelSatisfaction),
+                "گزارش روز قبل (LastReport) درست نیست");
     }
 }
