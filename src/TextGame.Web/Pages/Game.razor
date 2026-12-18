@@ -29,6 +29,8 @@
     @if (_notice is not null) { <div class="notice">@_notice</div> }
 
     <div class="toolbar">
+        <button class="@(_girl ? "primary" : "")" @onclick="() => _girl = true">شخصیت دختر</button>
+        <button class="@(!_girl ? "primary" : "")" @onclick="() => _girl = false">شخصیت پسر</button>
         <button class="primary" @onclick="() => NewGame(GameMode.Normal)">بازی تازه عادی</button>
         <button @onclick="() => NewGame(GameMode.Developer)">بازی تازه توسعه‌دهنده</button>
         <button @onclick="() => ContinueSaved(GameMode.Normal)" disabled="@(!_hasNormalSave)">ادامه ذخیره عادی</button>
@@ -394,6 +396,19 @@
                 }
             </section>
 
+            <section class="panel">
+                <h2>دین تازه: بندگان خدا</h2>
+                <p>@_session.ReligionStatusFa</p>
+                <p class="muted">شخصیت تو: @_session.PlayerGenderFa — @_session.AppearanceFa. آرمان و پیروانش روی ظاهر و گشتن در روستا، مخصوصاً برای زن‌ها، فشار می‌آورند.</p>
+                <div class="choices">
+                    <button disabled="@(_session.PlayerDown || _session.Player.Money < 5)" @onclick='() => PlayerReligion("donate")'>پنج سکه به صندوق خیریه بده</button>
+                    <button disabled="@_session.PlayerDown" @onclick='() => PlayerReligion("attend")'>در موعظه آرمان بنشین</button>
+                    <button disabled="@_session.PlayerDown" @onclick='() => PlayerReligion("oppose")'>در میدان علیه‌شان حرف بزن</button>
+                    <button disabled="@_session.PlayerDown" @onclick="() => PlayerAppearance(true)">ظاهر سخت‌گیرانه آرمان را بپذیر</button>
+                    <button disabled="@_session.PlayerDown" @onclick="() => PlayerAppearance(false)">ظاهر آزاد خودت را نگه دار</button>
+                </div>
+            </section>
+
             <section class="panel narrative-panel">
                 <h2>اتفاق‌ها و صحنه‌ها</h2>
                 <div class="narrative">
@@ -634,7 +649,7 @@
 
     private void NewGame(GameMode mode) => Guard(() =>
     {
-        _session = GameSession.NewGame(mode);
+        _session = GameSession.NewGame(mode, _girl);
         _scene = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
@@ -801,6 +816,20 @@
     {
         if (_session is null) return;
         Guard(() => Say(_session.BattleRound(order)));
+    }
+
+    private bool _girl;
+
+    private void PlayerAppearance(bool strict)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.PlayerAppearance(strict)));
+    }
+
+    private void PlayerReligion(string action)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.PlayerReligion(action)));
     }
 
     private void AcceptQuest(string questId)

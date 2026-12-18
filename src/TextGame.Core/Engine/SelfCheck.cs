@@ -326,6 +326,17 @@ public static class SelfCheck
                    && round.Contains("دور") && retreat.Length > 2;
         });
 
+        Check("دین تازه: کمک، موعظه و مخالفت بازیکن", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            string donate = s.PlayerReligion("donate");
+            string attend = s.PlayerReligion("attend");
+            string oppose = s.PlayerReligion("oppose");
+            return donate.Contains("صندوق") && attend.Contains("موعظه")
+                   && oppose.Contains("میدان")
+                   && s.ReligionStatusFa.Length > 10;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

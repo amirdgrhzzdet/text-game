@@ -205,3 +205,4 @@ Console ──┘
 - بیماری، درمان و پیامد مرگ در `Simulation/HealthChains.cs` است؛ گرسنگی دیگر کف مصنوعی سلامت ندارد.
 - مأموریت روزانه و خرید/استفاده آیتم در `Simulation/QuestChains.cs` و کاتالوگ آیتم در `World/Items.cs` است.
 - جنگ، ارتش، فرمانده و نبرد نوبتی در `Simulation/WarChains.cs` است؛ همان موتور برای نبرد بازیکن و برخورد لشکرهای NPC کار می‌کند.
+- دین تازه، ایمان، عشر، خیریه و خانه نماز در `Simulation/ReligionChains.cs` است.

@@ -199,13 +199,17 @@ public sealed class GameSession
     public static GameSession NewGame(GameMode mode) =>
         NewGame(Random.Shared.Next(1, int.MaxValue), mode);
 
+    public static GameSession NewGame(GameMode mode, bool girl) =>
+        NewGame(Random.Shared.Next(1, int.MaxValue), mode, girl);
+
     /// <summary>
     /// Starts a new game from a known world seed, for reproducing a
     /// reported world. The drought scenario timeline is used (calm,
     /// drought on days 31-60, recovery), so the player can see the
     /// village change and feel the effect of earlier decisions.
     /// </summary>
-    public static GameSession NewGame(int worldSeed, GameMode mode = GameMode.Normal)
+    public static GameSession NewGame(
+        int worldSeed, GameMode mode = GameMode.Normal, bool girl = false)
     {
         if (worldSeed <= 0)
             throw new ArgumentOutOfRangeException(nameof(worldSeed),
@@ -216,6 +220,7 @@ public sealed class GameSession
             Satisfaction = 70,
         };
         player.InventoryMutable[Good.Bread] = 2;
+        player.GoalProgressMutable["gender"] = girl ? 1 : 0;
         var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
         simulation.AssignLocations(day: 1, drought: false, DayPart.Morning);
         var session = new GameSession(simulation, player, mode);
@@ -336,6 +341,24 @@ public sealed class GameSession
     public string BattleRound(string order)
     {
         (bool ok, string message) = _simulation.BattleRound(order, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+
+    public string ReligionStatusFa => _simulation.ReligionStatusFa();
+    public string PlayerGenderFa => _simulation.PlayerGenderFa;
+    public string AppearanceFa => _simulation.AppearanceFa;
+    public string PlayerAppearance(bool strict)
+    {
+        (bool ok, string message) =
+            _simulation.PlayerAppearance(strict, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public string PlayerReligion(string action)
+    {
+        (bool ok, string message) =
+            _simulation.PlayerReligion(action, CurrentDay);
         if (ok) Log(message);
         return message;
     }
