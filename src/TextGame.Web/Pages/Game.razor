@@ -28,26 +28,42 @@
     @if (_error is not null) { <div class="error">@_error</div> }
     @if (_notice is not null) { <div class="notice">@_notice</div> }
 
-    <div class="toolbar">
-        <button class="@(_girl ? "primary" : "")" @onclick="() => _girl = true">شخصیت دختر</button>
-        <button class="@(!_girl ? "primary" : "")" @onclick="() => _girl = false">شخصیت پسر</button>
-        <button class="primary" @onclick="() => NewGame(GameMode.Normal)">بازی تازه عادی</button>
-        <button @onclick="() => NewGame(GameMode.Developer)">بازی تازه توسعه‌دهنده</button>
-        <button @onclick="() => ContinueSaved(GameMode.Normal)" disabled="@(!_hasNormalSave)">ادامه ذخیره عادی</button>
-        <button @onclick="() => ContinueSaved(GameMode.Developer)" disabled="@(!_hasDeveloperSave)">ادامه ذخیره توسعه‌دهنده</button>
-        <button @onclick="Save" disabled="@(_session is null)">ذخیره در مرورگر</button>
-        <button @onclick="DownloadSave" disabled="@(_session is null)">دانلود فایل ذخیره</button>
-        <label class="file">
-            <span class="muted">بارگذاری فایل ذخیره:</span>
-            <InputFile OnChange="UploadSave" accept=".json" />
-        </label>
-    </div>
+    @if (_session is not null)
+    {
+        <div class="toolbar">
+            <button @onclick="Save">ذخیره در مرورگر</button>
+            <button @onclick="DownloadSave">دانلود فایل ذخیره</button>
+            <label class="file">
+                <span class="muted">بارگذاری فایل ذخیره:</span>
+                <InputFile OnChange="UploadSave" accept=".json" />
+            </label>
+            <button @onclick="() => NewGame(GameMode.Normal)">بازی تازه</button>
+        </div>
+    }
 
     @if (_session is null)
     {
-        <div class="panel">
-            <p>به آذرکوه خوش آمدی. «بازی تازه عادی» بازی واقعی با دانش تدریجی است؛ «بازی تازه توسعه‌دهنده» برای تست است و همه انتخاب‌ها و عددها را نشان می‌دهد.</p>
-        </div>
+        <section class="hero">
+            <p class="hero-kicker">روستایی زنده، خشکسالی در راه، و آدم‌هایی که بدون تو هم نقشه می‌کشند</p>
+            <h2>به آذرکوه خوش آمدی</h2>
+            <p class="hero-text">
+                تو غریبه‌ای با چهل سکه و دو نان. کدخدا پیر شده، پسرش تشنه قدرت است،
+                تاجر روستا را در مشتش گرفته و کشاورز سخت‌گیر از ایمانش لشکر می‌سازد.
+                کار کن، دوست پیدا کن، رازها را یاد بگیر و وقتی خشکسالی رسید، انتخاب کن کنار چه کسی می‌ایستی.
+                هیچ پایان از پیش نوشته‌ای نیست؛ روستا با تصمیم‌های تو و آن‌ها زندگی می‌کند.
+            </p>
+            <div class="hero-choices">
+                <button class="@(_girl ? "primary" : "")" @onclick="() => _girl = true">با شخصیت دختر شروع کن</button>
+                <button class="@(!_girl ? "primary" : "")" @onclick="() => _girl = false">با شخصیت پسر شروع کن</button>
+            </div>
+            <button class="primary start" @onclick="() => NewGame(GameMode.Normal)">ورود به آذرکوه</button>
+            <div class="hero-links">
+                <button disabled="@(!_hasNormalSave)" @onclick="() => ContinueSaved(GameMode.Normal)">ادامه بازی ذخیره‌شده</button>
+                <button @onclick="() => NewGame(GameMode.Developer)">حالت توسعه‌دهنده برای تست</button>
+                <button disabled="@(!_hasDeveloperSave)" @onclick="() => ContinueSaved(GameMode.Developer)">ادامه ذخیره توسعه‌دهنده</button>
+            </div>
+            <p class="muted">هر روز صبح، ظهر، عصر و شب دارد. نان و پولت را نگه دار، با آدم‌ها حرف بزن و شب بخواب تا روستا یک روز جلو برود.</p>
+        </section>
     }
     else
     {
@@ -63,6 +79,10 @@
             <button class="@(_tab == "village" ? "active" : "")" @onclick='() => _tab = "village"'>وضعیت روستا</button>
             <button class="@(_tab == "diary" ? "active" : "")" @onclick='() => _tab = "diary"'>دفتر</button>
         </nav>
+
+        <section class="objective">
+            <b>هدف امروز:</b> @ObjectiveFa
+        </section>
 
         @if (_tab == "map")
         {
@@ -819,6 +839,15 @@
     }
 
     private bool _girl;
+
+    private string ObjectiveFa => _session is null ? "" : _session.CurrentDay switch
+    {
+        <= 3 => "روستا را بشناس؛ با سه نفر حرف بزن، یک کار پیدا کن و برای فردا نان داشته باش.",
+        <= 15 => "جای خودت را پیدا کن؛ پول دربیار، دوست و دشمن را بشناس و بفهم قدرت دست چه کسی است.",
+        <= 30 => "خشکسالی نزدیک است؛ نان و پول ذخیره کن و بدان در بحران کنار چه کسی می‌ایستی.",
+        <= 60 => "خشکسالی رسیده است؛ زنده بمان، به گرسنه‌ها کمک کن یا از بحران سود ببر، ولی پیامدش را بپذیر.",
+        _ => "روستا از بحران گذشته و با تصمیم‌های تو عوض شده است؛ حالا آینده‌اش را بساز.",
+    };
 
     private void PlayerAppearance(bool strict)
     {
