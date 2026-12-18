@@ -1,0 +1,206 @@
+@namespace TextGame.Web.Components
+@using System.Text.Json
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="village-map-shell">
+    <div @ref="_host" class="village-map-host" role="img"
+         aria-label="نقشه دوبعدی روستای آذرکوه؛ مکان‌های دارای جاده مستقیم روشن‌اند و با کلیک روی آن‌ها شخصیت در جاده راه می‌رود."></div>
+    @if (_failed)
+    {
+        <p class="map-fallback-message">
+            نقشه دوبعدی در این مرورگر روشن نشد؛ نگران نباش، با دکمه‌های مکان‌ها در پایین نقشه هم می‌توانی در روستا حرکت کنی.
+        </p>
+    }
+    @if (_hint is not null)
+    {
+        <p class="map-hint" role="status">@_hint</p>
+    }
+</div>
+
+@code {
+    /// <summary>The live session. This component only reads presentation
+    /// state from it; every rule (roads, who is visible, travel) stays
+    /// in TextGame.Core.</summary>
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+
+    /// <summary>False while the player is down or mid-dialogue, matching
+    /// the fallback buttons in the page.</summary>
+    [Parameter] public bool CanMove { get; set; } = true;
+    [Parameter] public string CanMoveReasonFa { get; set; } = "";
+
+    /// <summary>Raised when the player clicks a reachable place. The
+    /// page performs the real travel through GameSession.Travel.</summary>
+    [Parameter] public EventCallback<string> OnTravel { get; set; }
+
+    private ElementReference _host;
+    private DotNetObjectReference<VillageMap>? _dotNetRef;
+    private bool _ready;
+    private bool _failed;
+    private bool _disposed;
+    private string? _lastJson;
+    private string? _hint;
+
+    // Presentation layout only, in percent of the canvas. West is the
+    // left of the canvas: bakery west, market east, chief's house
+    // north-east past the market, farm south, mine south-east past the
+    // farm, smithy east/south-east, forest road and forest south-west.
+    // Places and roads themselves come from the core.
+    private static readonly Dictionary<string, (int X, int Y)> Layout = new()
+    {
+        ["square"] = (50, 48),
+        ["bakery"] = (16, 42),
+        ["market"] = (80, 42),
+        ["chief-house"] = (90, 14),
+        ["farm"] = (50, 84),
+        ["mine"] = (86, 86),
+        ["smithy"] = (74, 68),
+        ["forest-road"] = (28, 72),
+        ["forest"] = (12, 90),
+    };
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    private string StateJson()
+    {
+        var roads = new List<RoadState>();
+        var seen = new HashSet<string>();
+        foreach (Location place in Locations.All)
+        {
+            foreach (string other in place.Roads)
+            {
+                string key = string.CompareOrdinal(place.Id, other) < 0
+                    ? $"{place.Id}|{other}" : $"{other}|{place.Id}";
+                if (seen.Add(key))
+                    roads.Add(new RoadState(place.Id, other));
+            }
+        }
+
+        var state = new MapState(
+            Session.PlayerLocationId,
+            Session.CurrentPart.ToString(),
+            Session.PlayerGenderFa,
+            CanMove,
+            CanMoveReasonFa,
+            Locations.All.Select(place => new PlaceState(
+                place.Id,
+                place.Name,
+                Layout[place.Id].X,
+                Layout[place.Id].Y,
+                place.Id == Session.PlayerLocationId,
+                Locations.AreConnected(Session.PlayerLocationId, place.Id),
+                // Gradual knowledge: exact counts only where the core
+                // allows the player to know them (here, or developer
+                // mode). Everywhere else this stays null and the map
+                // shows no people at all.
+                Session.VisiblePresentCountAt(place.Id))).ToList(),
+            roads);
+        return JsonSerializer.Serialize(state, JsonOptions);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _failed)
+            return;
+        string json = StateJson();
+        try
+        {
+            if (firstRender)
+            {
+                _dotNetRef = DotNetObjectReference.Create(this);
+                await JS.InvokeAsync<bool>(
+                    "textGameVillageMap.create", _host, _dotNetRef, json);
+                if (_disposed)
+                {
+                    // The tab changed while PixiJS was loading.
+                    await JS.InvokeVoidAsync(
+                        "textGameVillageMap.destroy", _host);
+                    return;
+                }
+                _ready = true;
+                _lastJson = json;
+                // The session may have moved on while PixiJS loaded.
+                string latest = StateJson();
+                if (!_disposed && latest != _lastJson)
+                {
+                    await JS.InvokeVoidAsync(
+                        "textGameVillageMap.update", _host, latest);
+                    _lastJson = latest;
+                }
+            }
+            else if (_ready && json != _lastJson)
+            {
+                await JS.InvokeVoidAsync(
+                    "textGameVillageMap.update", _host, json);
+                _lastJson = json;
+            }
+        }
+        catch (JSException)
+        {
+            // WebGL or the vendored script failed: keep the page alive
+            // and let the accessible button list below carry movement.
+            _failed = true;
+            _ready = false;
+            if (!_disposed)
+                await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public async Task RequestTravel(string locationId)
+    {
+        _hint = null;
+        await OnTravel.InvokeAsync(locationId);
+    }
+
+    [JSInvokable]
+    public async Task MapHint(string message)
+    {
+        _hint = message;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_ready)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("textGameVillageMap.destroy", _host);
+            }
+            catch (JSException)
+            {
+                // The browser side is already gone; nothing to clean.
+            }
+            catch (InvalidOperationException)
+            {
+                // JS interop is unavailable during teardown.
+            }
+        }
+        _dotNetRef?.Dispose();
+    }
+
+    private sealed record MapState(
+        string CurrentId,
+        string DayPart,
+        string PlayerGenderFa,
+        bool CanMove,
+        string CanMoveReasonFa,
+        List<PlaceState> Locations,
+        List<RoadState> Roads);
+
+    private sealed record PlaceState(
+        string Id,
+        string Name,
+        int X,
+        int Y,
+        bool Current,
+        bool Reachable,
+        int? PresentCount);
+
+    private sealed record RoadState(string A, string B);
+}

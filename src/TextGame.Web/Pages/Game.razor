@@ -88,20 +88,16 @@
         {
             <section class="panel">
                 <h2>نقشه روستا — الان در @_session.PlayerLocation.Name هستی</h2>
-                <div class="map">
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                        @foreach ((string a, string b) in Roads)
-                        {
-                            <line x1="@X(a)" y1="@Y(a)" x2="@X(b)" y2="@Y(b)" />
-                        }
-                        <line class="entrance" x1="50" y1="100" x2="@X("square")" y2="@Y("square")" />
-                    </svg>
+                <VillageMap @key="_session" Session="_session"
+                            CanMove="@(!_session.PlayerDown && _scene is null)"
+                            CanMoveReasonFa="@(_session.PlayerDown ? "بیهوشی و نمی‌توانی حرکت کنی." : _scene is not null ? "وسط گفتگو هستی؛ اول گفتگو را تمام کن یا ببند، بعد در روستا حرکت کن." : "")"
+                            OnTravel="Travel" />
+                <div class="map-actions" aria-label="دکمه‌های حرکت در روستا">
                     @foreach (Location place in Locations.All)
                     {
                         bool here = place.Id == _session.PlayerLocationId;
                         bool reachable = Locations.AreConnected(_session.PlayerLocationId, place.Id);
                         <button class="place @(here ? "here" : reachable ? "reachable" : "")"
-                                style="right:@(Right(place.Id))%; top:@(Top(place.Id))%"
                                 disabled="@(here || !reachable || _session.PlayerDown || _scene is not null)"
                                 @onclick="() => Travel(place.Id)">
                             @Icon(place.Id) @place.Name
@@ -591,33 +587,6 @@
     private int _porridgeCount = 1;
     private readonly List<string> _narrative = new();
 
-    // Map layout is presentation only; places and roads come from the core.
-    // Layout (Right = distance from the right edge, so a high value is
-    // the west/left side): square in the middle, bakery west of it,
-    // market east, chief's house north-east past the market, farm
-    // south, mine south-east past the farm, smithy east/south-east of
-    // the square on the road to the mine.
-    private static readonly Dictionary<string, (int Right, int Top)> MapPos = new()
-    {
-        ["square"] = (50, 48),
-        ["bakery"] = (84, 42),
-        ["market"] = (20, 42),
-        ["chief-house"] = (10, 14),
-        ["farm"] = (50, 84),
-        ["mine"] = (14, 86),
-        ["smithy"] = (26, 68),
-        ["forest-road"] = (72, 72),
-        ["forest"] = (88, 90),
-    };
-
-    private static readonly (string, string)[] Roads =
-    [
-        ("square", "bakery"), ("square", "farm"), ("square", "smithy"),
-        ("square", "market"), ("farm", "mine"), ("mine", "smithy"),
-        ("market", "chief-house"), ("square", "forest-road"),
-        ("forest-road", "forest"),
-    ];
-
     private static string Icon(string id) => id switch
     {
         "square" => "⚑",
@@ -631,11 +600,6 @@
         "forest" => "🌲",
         _ => "•",
     };
-
-    private static int Right(string id) => MapPos[id].Right;
-    private static int Top(string id) => MapPos[id].Top;
-    private static int X(string id) => 100 - MapPos[id].Right;
-    private static int Y(string id) => MapPos[id].Top;
 
     protected override async Task OnInitializedAsync()
     {
