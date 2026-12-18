@@ -16,6 +16,9 @@ public static class SaveGame
 {
     public const int FormatVersion = 1;
     public const string DefaultFileName = "savegame.json";
+    public const string DeveloperFileName = "savegame-developer.json";
+    public static string FileNameFor(GameMode mode) =>
+        mode == GameMode.Developer ? DeveloperFileName : DefaultFileName;
 
     /// <summary>
     /// Where the default save lives: the project root above the program
@@ -24,15 +27,15 @@ public static class SaveGame
     /// under Visual Studio F5 and loading with `dotnet run` (or the other
     /// way round) find the same file instead of "save not found".
     /// </summary>
-    public static string DefaultPath
+    public static string DefaultPath => PathFor(GameMode.Normal);
+
+    public static string PathFor(GameMode mode)
     {
-        get
-        {
-            for (DirectoryInfo? d = new(AppContext.BaseDirectory); d is not null; d = d.Parent)
-                if (File.Exists(Path.Combine(d.FullName, "TextGame.slnx")))
-                    return Path.Combine(d.FullName, DefaultFileName);
-            return Path.Combine(AppContext.BaseDirectory, DefaultFileName);
-        }
+        string fileName = FileNameFor(mode);
+        for (DirectoryInfo? d = new(AppContext.BaseDirectory); d is not null; d = d.Parent)
+            if (File.Exists(Path.Combine(d.FullName, "TextGame.slnx")))
+                return Path.Combine(d.FullName, fileName);
+        return Path.Combine(AppContext.BaseDirectory, fileName);
     }
 
     private static readonly JsonSerializerOptions Options = new()
@@ -144,6 +147,10 @@ public static class SaveGame
         // Optional: saves from before random world seeds have no value
         // here and load as the old fixed seed 42.
         public int WorldSeed { get; set; }
+        // Optional: saves from before modes existed were played with
+        // every choice/dashboard open, so they load as developer saves.
+        public GameMode? Mode { get; set; }
+        public List<string>? MetPeople { get; set; }
         public int SavedOnDay { get; set; }
         public SimulationDto Simulation { get; set; } = new();
         public PersonDto Player { get; set; } = new();
@@ -292,6 +299,8 @@ public static class SaveGame
         {
             FormatVersion = FormatVersion,
             WorldSeed = session.WorldSeed,
+            Mode = session.Mode,
+            MetPeople = session.MetPeople.ToList(),
             SavedOnDay = session.CurrentDay,
             Simulation = new SimulationDto
             {
@@ -393,7 +402,7 @@ public static class SaveGame
 
     public static void Save(GameSession session, string? path = null)
     {
-        path ??= DefaultPath;
+        path ??= PathFor(session.Mode);
         try
         {
             // Write beside the target, then swap in one move: a crash or
@@ -410,17 +419,22 @@ public static class SaveGame
         }
     }
 
-    public static GameSession Load(string? path = null)
+    public static GameSession Load(GameMode mode = GameMode.Normal, string? path = null)
     {
         if (path is null)
         {
-            path = DefaultPath;
+            path = PathFor(mode);
             if (!File.Exists(path))
             {
                 // Saves from before the fixed location sat in the working
                 // directory; keep finding those instead of orphaning them.
-                string legacy = Path.Combine(Directory.GetCurrentDirectory(), DefaultFileName);
+                // A pre-mode savegame.json is a developer save, so only
+                // the developer slot falls back to it.
+                string legacy = Path.Combine(Directory.GetCurrentDirectory(),
+                    mode == GameMode.Developer ? DefaultFileName : FileNameFor(mode));
                 if (File.Exists(legacy)) path = legacy;
+                else if (mode == GameMode.Developer && File.Exists(DefaultPath))
+                    path = DefaultPath;
             }
         }
         if (!File.Exists(path))
@@ -548,7 +562,19 @@ public static class SaveGame
             },
         });
 
-        GameSession session = GameSession.Restore(simulation, player);
+        GameMode mode = dto.Mode ?? GameMode.Developer;
+        GameSession session = GameSession.Restore(simulation, player, mode);
+        if (dto.MetPeople is null)
+        {
+            foreach (Person person in session.People)
+                session.MetPeopleMutable.Add(person.Id);
+        }
+        else
+        {
+            foreach (string id in dto.MetPeople)
+                if (session.People.Any(p => p.Id == id))
+                    session.MetPeopleMutable.Add(id);
+        }
         session.PlayerLocationId = dto.PlayerLocationId;
         session.CurrentPart = dto.CurrentPart;
         simulation.AssignLocations(session.CurrentDay,
@@ -624,6 +650,10 @@ public static class SaveGame
         Dictionary<string, KnownMoneyDto> knownMoney =
             dto.KnownMoney ?? throw Bad("بخش KnownMoney نیست");
         Require(dto.WorldSeed >= 0, "بذر جهان (WorldSeed) درست نیست");
+        Require(dto.Mode is null || Enum.IsDefined(dto.Mode.Value),
+            "حالت بازی (Mode) درست نیست");
+        Require(dto.MetPeople is null || dto.MetPeople.All(id => id is not null),
+            "فهرست آدم‌های دیده‌شده (MetPeople) درست نیست");
         Require(dto.SavedOnDay >= 1, "روز ذخیره (SavedOnDay) درست نیست");
         Require(sim.Day >= 0 && dto.SavedOnDay == sim.Day + 1,
             "روز شبیه‌سازی با روز ذخیره نمی‌خواند");

@@ -9,6 +9,7 @@
         @if (_session is not null)
         {
             <div class="stats">
+                <b>@_session.ModeLabelFa</b> |
                 روز <b>@Fa(_session.CurrentDay)</b> (@_session.PhaseLabel) |
                 وقت: <b>@_session.CurrentPartLabel</b> |
                 جمعیت: <b>@Fa(_session.VillagePopulation)</b> نفر |
@@ -25,8 +26,10 @@
     @if (_notice is not null) { <div class="notice">@_notice</div> }
 
     <div class="toolbar">
-        <button class="primary" @onclick="NewGame">بازی تازه</button>
-        <button @onclick="ContinueSaved" disabled="@(!_hasSave)">ادامه بازی ذخیره‌شده</button>
+        <button class="primary" @onclick="() => NewGame(GameMode.Normal)">بازی تازه عادی</button>
+        <button @onclick="() => NewGame(GameMode.Developer)">بازی تازه توسعه‌دهنده</button>
+        <button @onclick="() => ContinueSaved(GameMode.Normal)" disabled="@(!_hasNormalSave)">ادامه ذخیره عادی</button>
+        <button @onclick="() => ContinueSaved(GameMode.Developer)" disabled="@(!_hasDeveloperSave)">ادامه ذخیره توسعه‌دهنده</button>
         <button @onclick="Save" disabled="@(_session is null)">ذخیره در مرورگر</button>
         <button @onclick="DownloadSave" disabled="@(_session is null)">دانلود فایل ذخیره</button>
         <label class="file">
@@ -38,7 +41,7 @@
     @if (_session is null)
     {
         <div class="panel">
-            <p>به آذرکوه خوش آمدی. برای شروع «بازی تازه» را بزن@(_hasSave ? "، یا بازی ذخیره‌شده‌ات را ادامه بده." : ".")</p>
+            <p>به آذرکوه خوش آمدی. «بازی تازه عادی» بازی واقعی با دانش تدریجی است؛ «بازی تازه توسعه‌دهنده» برای تست است و همه انتخاب‌ها و عددها را نشان می‌دهد.</p>
         </div>
     }
     else
@@ -77,7 +80,7 @@
                                 disabled="@(here || !reachable || _session.PlayerDown || _scene is not null)"
                                 @onclick="() => Travel(place.Id)">
                             @Icon(place.Id) @place.Name
-                            <span class="who">@(here ? "اینجایی" : $"{Fa(_session.PresentCountAt(place.Id))} نفر آنجاست")</span>
+                            <span class="who">@(here ? "اینجایی" : _session.VisiblePresentCountAt(place.Id) is { } count ? $"{Fa(count)} نفر آنجاست" : "از حاضرینش خبر نداری")</span>
                         </button>
                     }
                 </div>
@@ -175,10 +178,14 @@
                         <div class="row">
                             <span>
                                 <b>@group.NameFa</b> (@Fa(group.Count) نفر) — @group.RoleFa |
-                                رضایت: @Fa(group.Satisfaction, "0") |
-                                حمایت از تو: @Fa(group.SupportPlayer, "0") |
-                                وفاداری به فرهاد: @Fa(group.LoyaltyFarhad, "0") |
-                                وفاداری به مایکل: @Fa(group.LoyaltyMichael, "0")
+                                @if (_session.IsDeveloperMode)
+                                {
+                                    <span>رضایت: @Fa(group.Satisfaction, "0") | حمایت از تو: @Fa(group.SupportPlayer, "0") | وفاداری به فرهاد: @Fa(group.LoyaltyFarhad, "0") | وفاداری به مایکل: @Fa(group.LoyaltyMichael, "0")</span>
+                                }
+                                else
+                                {
+                                    <span>حالشان: @GroupMood(group) | نگاهشان به تو: @SupportLabel(group.SupportPlayer)</span>
+                                }
                             </span>
                         </div>
                         <div class="row">
@@ -228,21 +235,30 @@
         {
             <section class="panel">
                 <h2>وضعیت روستا</h2>
-                <p>
-                    قیمت‌ها: گندم @Fa(_session.Prices[Good.Wheat], "0.00") |
-                    نان @Fa(_session.Prices[Good.Bread], "0.00") |
-                    آش @Fa(_session.Prices[Good.Porridge], "0.00") |
-                    آهن @Fa(_session.Prices[Good.Iron], "0.00") |
-                    ابزار @Fa(_session.Prices[Good.Tools], "0.00") سکه
-                </p>
-                <p>
-                    موجودی روستا: گندم @Fa(_session.Stock(Good.Wheat), "0.0") |
-                    نان @Fa(_session.Stock(Good.Bread), "0.0") |
-                    آش @Fa(_session.Stock(Good.Porridge), "0.0") |
-                    آهن @Fa(_session.Stock(Good.Iron), "0.0") |
-                    ابزار @Fa(_session.Stock(Good.Tools), "0.0") |
-                    رضایت میانگین: @Fa(_session.MeanSatisfaction, "0.0") از ۱۰۰
-                </p>
+                @if (_session.IsDeveloperMode)
+                {
+                    <p>
+                        قیمت‌ها: گندم @Fa(_session.Prices[Good.Wheat], "0.00") |
+                        نان @Fa(_session.Prices[Good.Bread], "0.00") |
+                        آش @Fa(_session.Prices[Good.Porridge], "0.00") |
+                        آهن @Fa(_session.Prices[Good.Iron], "0.00") |
+                        ابزار @Fa(_session.Prices[Good.Tools], "0.00") سکه
+                    </p>
+                    <p>
+                        موجودی روستا: گندم @Fa(_session.Stock(Good.Wheat), "0.0") |
+                        نان @Fa(_session.Stock(Good.Bread), "0.0") |
+                        آش @Fa(_session.Stock(Good.Porridge), "0.0") |
+                        آهن @Fa(_session.Stock(Good.Iron), "0.0") |
+                        ابزار @Fa(_session.Stock(Good.Tools), "0.0") |
+                        رضایت میانگین: @Fa(_session.MeanSatisfaction, "0.0") از ۱۰۰
+                    </p>
+                }
+                else
+                {
+                    <p>قیمت نان @Fa(_session.Prices[Good.Bread], "0.00") و آش @Fa(_session.Prices[Good.Porridge], "0.00") سکه است.</p>
+                    <p>@_session.VillageFoodLabelFa. @_session.VillageMoodLabelFa.</p>
+                    <p class="muted">موجودی دقیق روستا و رضایت عددی مردم را نمی‌دانی؛ از بازار، صف نان و حرف مردم می‌فهمی.</p>
+                }
                 <p>سیاست: @_session.PoliticsStatusFa</p>
                 @if (_session.Commitment is { Status: CommitmentStatus.Active } commitment)
                 {
@@ -251,14 +267,22 @@
             </section>
 
             <section class="panel">
-                <h2>مردم روستا</h2>
+                <h2>@(_session.IsDeveloperMode ? "مردم روستا" : "آدم‌هایی که دیده‌ای")</h2>
                 <p class="muted">پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود.</p>
-                @foreach (Person person in _session.People)
+                @foreach (Person person in _session.KnownPeople)
                 {
+                    bool here = person.LocationId == _session.PlayerLocationId;
                     <p>
                         @person.Name (@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله) |
-                        @Locations.ById(person.LocationId).Name |
-                        @(person.StateLabelFa.Length > 0 ? person.StateLabelFa + " | " : "")
+                        @if (_session.IsDeveloperMode || here)
+                        {
+                            <span>@Locations.ById(person.LocationId).Name |</span>
+                        }
+                        else
+                        {
+                            <span>الان کجاست نمی‌دانی |</span>
+                        }
+                        @(person.StateLabelFa.Length > 0 && (_session.IsDeveloperMode || here) ? person.StateLabelFa + " | " : "")
                         حال: @Mood(person) | سلامت: @HealthLabel(person) |
                         پول: @_session.MoneyEstimateFor(person) |
                         رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
@@ -268,20 +292,31 @@
 
             <section class="panel">
                 <h2>جمعیت روستا (@Fa(_session.VillagePopulation) نفر)</h2>
-                <p class="muted">۱۳ نفر اسم‌دار شخصیت کامل‌اند؛ بقیه گروه‌های زنده پس‌زمینه‌اند.</p>
-                @foreach (PopulationGroup group in _session.PopulationGroups)
+                @if (_session.IsDeveloperMode)
                 {
-                    <p>
-                        @group.NameFa (@Fa(group.Count) نفر) |
-                        @Locations.ById(group.LocationId).Name |
-                        رضایت: @Fa(group.Satisfaction, "0") |
-                        حمایت از تو: @Fa(group.SupportPlayer, "0") |
-                        وفاداری فرهاد/مایکل: @Fa(group.LoyaltyFarhad, "0")/@Fa(group.LoyaltyMichael, "0")
-                        @if (group.Memory.Count > 0)
-                        {
-                            <span class="muted">| خاطره: @group.Memory[^1]</span>
-                        }
-                    </p>
+                    <p class="muted">۱۳ نفر اسم‌دار شخصیت کامل‌اند؛ بقیه گروه‌های زنده پس‌زمینه‌اند.</p>
+                    @foreach (PopulationGroup group in _session.PopulationGroups)
+                    {
+                        <p>
+                            @group.NameFa (@Fa(group.Count) نفر) |
+                            @Locations.ById(group.LocationId).Name |
+                            رضایت: @Fa(group.Satisfaction, "0") |
+                            حمایت از تو: @Fa(group.SupportPlayer, "0") |
+                            وفاداری فرهاد/مایکل: @Fa(group.LoyaltyFarhad, "0")/@Fa(group.LoyaltyMichael, "0")
+                            @if (group.Memory.Count > 0)
+                            {
+                                <span class="muted">| خاطره: @group.Memory[^1]</span>
+                            }
+                        </p>
+                    }
+                }
+                else
+                {
+                    <p class="muted">گروه‌های مردم را وقتی می‌بینی که همان‌جا حاضر باشند؛ جای دقیق و وفاداری عددی‌شان را از دور نمی‌دانی.</p>
+                    @foreach (PopulationGroup group in _session.GroupsHere)
+                    {
+                        <p>@group.NameFa (@Fa(group.Count) نفر) اینجاست؛ حالشان @GroupMood(group) و نگاهشان به تو @SupportLabel(group.SupportPlayer) است.</p>
+                    }
                 }
             </section>
         }
@@ -289,7 +324,24 @@
         {
             <section class="panel">
                 <h2>دفتر اقدامات و خاطره‌ها</h2>
-                <p class="muted">بذر جهان این دور: @Fa(_session.WorldSeed) — اگر باگی دیدی، همین عدد را بفرست تا همان دنیا بررسی شود.</p>
+                @if (_session.IsDeveloperMode)
+                {
+                    <p class="muted">حالت توسعه‌دهنده — بذر جهان این دور: @Fa(_session.WorldSeed) — اگر باگی دیدی، همین عدد را بفرست تا همان دنیا بررسی شود.</p>
+                }
+                <h3>چیزهایی که یاد گرفته‌ای</h3>
+                @if (_session.PlayerKnowledge.Count == 0)
+                {
+                    <p class="muted">هنوز چیز مهمی از رازهای روستا نمی‌دانی؛ با مردم حرف بزن و تحقیق کن.</p>
+                }
+                else
+                {
+                    <ul class="diary">
+                        @foreach (KnowledgeEntry known in _session.PlayerKnowledge)
+                        {
+                            <li>روز @Fa(known.LearnedDay): @known.DetailFa <span class="muted">(@KnowledgeSourceLabel(known.Source))</span></li>
+                        }
+                    </ul>
+                }
                 @if (_session.Commitment is null)
                 {
                     <p>@Dialogue.StoryText(_session, "بدون-تعهد")</p>
@@ -300,9 +352,12 @@
                         <li>@entry</li>
                     }
                 </ul>
-                @foreach (Person person in _session.People.Where(p => p.Memory.Count > 0))
+                @if (_session.IsDeveloperMode)
                 {
-                    <p class="muted">خاطره‌های @person.Name از تو: @string.Join("؛ ", person.Memory)</p>
+                    @foreach (Person person in _session.People.Where(p => p.Memory.Count > 0))
+                    {
+                        <p class="muted">خاطره‌های @person.Name از تو: @string.Join("؛ ", person.Memory)</p>
+                    }
                 }
             </section>
         }
@@ -317,7 +372,8 @@
     private readonly List<string> _dialogueHistory = new();
     private string? _error;
     private string? _notice;
-    private bool _hasSave;
+    private bool _hasNormalSave;
+    private bool _hasDeveloperSave;
     private int _breadCount = 1;
     private int _porridgeCount = 1;
     private readonly List<string> _narrative = new();
@@ -367,11 +423,13 @@
     {
         try
         {
-            _hasSave = await JS.InvokeAsync<string?>("textGameSave.get") is not null;
+            _hasNormalSave = await JS.InvokeAsync<string?>("textGameSave.get", "normal") is not null;
+            _hasDeveloperSave = await JS.InvokeAsync<string?>("textGameSave.get", "developer") is not null;
         }
         catch (JSException)
         {
-            _hasSave = false;
+            _hasNormalSave = false;
+            _hasDeveloperSave = false;
         }
     }
 
@@ -395,9 +453,9 @@
         }
     }
 
-    private void NewGame() => Guard(() =>
+    private void NewGame(GameMode mode) => Guard(() =>
     {
-        _session = GameSession.NewGame();
+        _session = GameSession.NewGame(mode);
         _scene = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
@@ -406,20 +464,23 @@
         Say(_session.LocationInfo());
     });
 
-    private async Task ContinueSaved()
+    private async Task ContinueSaved(GameMode mode)
     {
         _error = null;
         _notice = null;
         try
         {
-            string? json = await JS.InvokeAsync<string?>("textGameSave.get");
+            string? json = await JS.InvokeAsync<string?>(
+                "textGameSave.get", ModeKey(mode));
             if (json is null)
             {
-                _hasSave = false;
-                _error = "در این مرورگر ذخیره‌ای نیست؛ اول بازی را ذخیره کن، بعد ادامه بده.";
+                if (mode == GameMode.Developer) _hasDeveloperSave = false;
+                else _hasNormalSave = false;
+                _error = "در این مرورگر ذخیره‌ای برای این حالت نیست؛ اول بازی را ذخیره کن، بعد ادامه بده.";
                 return;
             }
-            LoadFromJson(json, "ذخیره مرورگر");
+            LoadFromJson(json, mode == GameMode.Developer
+                ? "ذخیره توسعه‌دهنده مرورگر" : "ذخیره عادی مرورگر");
         }
         catch (JSException ex)
         {
@@ -446,10 +507,12 @@
         _notice = null;
         try
         {
-            await JS.InvokeVoidAsync("textGameSave.set", SaveGame.ToJson(_session));
-            _hasSave = true;
-            _notice = $"بازی در مرورگر ذخیره شد؛ روز {Fa(_session.CurrentDay)}، {_session.PlayerLocation.Name}. " +
-                      "همین ذخیره را می‌توانی با دکمه دانلود به‌صورت فایل savegame.json هم بگیری.";
+            await JS.InvokeVoidAsync("textGameSave.set",
+                ModeKey(_session.Mode), SaveGame.ToJson(_session));
+            if (_session.IsDeveloperMode) _hasDeveloperSave = true;
+            else _hasNormalSave = true;
+            _notice = $"{_session.ModeLabelFa} در مرورگر ذخیره شد؛ روز {Fa(_session.CurrentDay)}، {_session.PlayerLocation.Name}. " +
+                      $"همین ذخیره را می‌توانی با دکمه دانلود به‌صورت فایل {SaveGame.FileNameFor(_session.Mode)} هم بگیری.";
         }
         catch (JSException ex)
         {
@@ -463,7 +526,8 @@
         _error = null;
         try
         {
-            await JS.InvokeVoidAsync("textGameSave.download", SaveGame.ToJson(_session));
+            await JS.InvokeVoidAsync("textGameSave.download",
+                ModeKey(_session.Mode), SaveGame.ToJson(_session));
         }
         catch (JSException ex)
         {
@@ -596,12 +660,44 @@
             (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
             foreach (string note in notes) Say(note);
             foreach (string scene in report.Scenes) Say(scene);
-            Say($"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
-                $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
-                $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد.");
+            Say(_session.IsDeveloperMode
+                ? $"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
+                  $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
+                  $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد."
+                : $"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
+                  $"{_session.VillageFoodLabelFa} و {_session.VillageMoodLabelFa}.");
             Say(_session.LocationInfo());
         });
     }
+
+    private static string ModeKey(GameMode mode) =>
+        mode == GameMode.Developer ? "developer" : "normal";
+
+    private static string GroupMood(PopulationGroup group) => group.Satisfaction switch
+    {
+        >= 75 => "سرحال",
+        >= 60 => "معمولی",
+        >= 45 => "خسته و نگران",
+        >= 30 => "ناراضی",
+        _ => "خیلی ناراضی",
+    };
+
+    private static string SupportLabel(double support) => support switch
+    {
+        >= 65 => "هوادار تو",
+        >= 50 => "مثبت",
+        >= 35 => "بی‌طرف",
+        >= 20 => "بدبین",
+        _ => "دشمن",
+    };
+
+    private static string KnowledgeSourceLabel(KnowledgeSource source) => source switch
+    {
+        KnowledgeSource.Witnessed => "خودت دیدی",
+        KnowledgeSource.Told => "به تو گفتند",
+        KnowledgeSource.Rumor => "شایعه",
+        _ => "بدگمانی",
+    };
 
     private static string Mood(Person person) => person.Satisfaction switch
     {

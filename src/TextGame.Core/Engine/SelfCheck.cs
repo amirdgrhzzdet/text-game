@@ -1,0 +1,138 @@
+using System.Text.Json.Nodes;
+
+namespace TextGame.Core;
+
+/// <summary>
+/// Ready-to-run checks for the player-knowledge stage. Ali runs this
+/// once on his own computer with `dotnet run --project
+/// src/TextGame.Console -- --check`; it prints one line per check and
+/// changes no save file. It is a small hand-run checklist, not the
+/// full automated-test stage planned later.
+/// </summary>
+public static class SelfCheck
+{
+    public static (bool Ok, IReadOnlyList<string> Lines) Run()
+    {
+        var lines = new List<string>();
+        bool ok = true;
+
+        void Check(string name, Func<bool> body)
+        {
+            try
+            {
+                bool passed = body();
+                ok &= passed;
+                lines.Add($"{(passed ? "PASS" : "FAIL")} — {name}");
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                lines.Add($"FAIL — {name}: {ex.Message}");
+            }
+        }
+
+        static GameSession SessionWith(GameMode mode, string npcId)
+        {
+            GameSession session = GameSession.NewGame(42, mode);
+            Person npc = session.PersonById(npcId);
+            session.PlayerLocationId = npc.LocationId;
+            session.Player.LocationId = npc.LocationId;
+            session.MarkPeopleHereSeen();
+            return session;
+        }
+
+        static bool HasChoice(GameSession session, string npcId, string choiceId) =>
+            Dialogue.Start(session, npcId).Choices.Any(c => c.Id == choiceId);
+
+        Check("حالت عادی روز اول: انتخاب‌های مخفی نادر بسته‌اند", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "nader");
+            return !HasChoice(s, "nader", "expose")
+                   && !HasChoice(s, "nader", "raise-arman")
+                   && !HasChoice(s, "nader", "back-michael");
+        });
+
+        Check("حالت توسعه‌دهنده روز اول: همان انتخاب‌ها بازند", () =>
+        {
+            GameSession s = SessionWith(GameMode.Developer, "nader");
+            return HasChoice(s, "nader", "expose")
+                   && HasChoice(s, "nader", "raise-arman")
+                   && HasChoice(s, "nader", "back-michael");
+        });
+
+        Check("حالت عادی روز اول: هشدار آرمان و حمایت از مایکل بسته‌اند", () =>
+        {
+            GameSession arman = SessionWith(GameMode.Normal, "arman");
+            GameSession michael = SessionWith(GameMode.Normal, "michael");
+            return !HasChoice(arman, "arman", "warn-nader")
+                   && !HasChoice(michael, "michael", "support");
+        });
+
+        Check("بعد از یاد گرفتن، هشدار آرمان باز می‌شود", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "arman");
+            s.TeachPlayer("arman-preaching", KnowledgeSource.Rumor, 0.6,
+                "آرمان علنی از حکومت دینی گفت.");
+            s.TeachPlayer("nader-rent-seeking", KnowledgeSource.Suspected, 0.65,
+                "نادر دنبال رانت خودش است.");
+            return HasChoice(s, "arman", "warn-nader");
+        });
+
+        Check("تحقیق درباره نادر، رانت‌جویی او را یاد می‌دهد", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "nader");
+            Dialogue.Start(s, "nader");
+            Dialogue.ChooseTurn(s, "nader", "investigate", []);
+            return s.PlayerKnows("nader-rent-seeking");
+        });
+
+        Check("اجرای مستقیم انتخاب قفل‌شده در حالت عادی رد می‌شود", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "nader");
+            double moneyBefore = s.Player.Money;
+            Dialogue.Start(s, "nader");
+            DialogueTurn turn = Dialogue.ChooseTurn(s, "nader", "expose", []);
+            return turn.Result.Contains("نمی‌دانی")
+                   && s.Player.Money == moneyBefore;
+        });
+
+        Check("ذخیره عادی و توسعه‌دهنده حالت و بذر را جدا نگه می‌دارند", () =>
+        {
+            GameSession normal = GameSession.NewGame(123, GameMode.Normal);
+            GameSession developer = GameSession.NewGame(456, GameMode.Developer);
+            GameSession loadedNormal = SaveGame.FromJson(
+                SaveGame.ToJson(normal), "تست ذخیره عادی");
+            GameSession loadedDeveloper = SaveGame.FromJson(
+                SaveGame.ToJson(developer), "تست ذخیره توسعه‌دهنده");
+            return loadedNormal.Mode == GameMode.Normal
+                   && loadedNormal.WorldSeed == 123
+                   && loadedDeveloper.Mode == GameMode.Developer
+                   && loadedDeveloper.WorldSeed == 456;
+        });
+
+        Check("ذخیره قدیمی بدون حالت، توسعه‌دهنده بار می‌شود", () =>
+        {
+            GameSession developer = GameSession.NewGame(42, GameMode.Developer);
+            JsonNode node = JsonNode.Parse(SaveGame.ToJson(developer))!;
+            node.AsObject().Remove("Mode");
+            node.AsObject().Remove("MetPeople");
+            GameSession loaded = SaveGame.FromJson(node.ToJsonString(), "تست ذخیره قدیمی");
+            return loaded.Mode == GameMode.Developer;
+        });
+
+        Check("حالت عادی ذخیره کدخدا را لو نمی‌دهد، توسعه‌دهنده نشان می‌دهد", () =>
+        {
+            GameSession normal = GameSession.NewGame(42, GameMode.Normal);
+            normal.PlayerLocationId = "chief-house";
+            GameSession developer = GameSession.NewGame(42, GameMode.Developer);
+            developer.PlayerLocationId = "chief-house";
+            return normal.LocationInfo().Contains("خبر دقیقی نداری")
+                   && developer.LocationInfo().Contains("ذخیره اضطراری");
+        });
+
+        lines.Add(ok
+            ? "همه بررسی‌های مرحله ۱ سبز شدند."
+            : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
+        return (ok, lines);
+    }
+}

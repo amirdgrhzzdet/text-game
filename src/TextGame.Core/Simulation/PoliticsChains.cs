@@ -65,7 +65,7 @@ public sealed partial class Simulation
             || Michael.ProgressOf("supporters") >= 3);
 
     /// <summary>What an observer may honestly say about power in the village.</summary>
-    public string PoliticsStatusFa(bool playerView = false)
+    public string PoliticsStatusFa(bool playerView = false, bool developerView = false)
     {
         if (!Farhad.IsAlive)
             return Michael.IsAlive
@@ -77,7 +77,26 @@ public sealed partial class Simulation
             return "مایکل زندانی است و فرهاد قدرت را نگه داشته، ولی سربازها و حامیان پسرش ساکت نشده‌اند.";
         bool playerKnows = Player is not null
                            && EventSystem.Knows(Player, "michael-plot", 0.3);
-        if (Michael.ProgressOf("plot-stage") == 1 && (!playerView || playerKnows))
+        bool playerKnowsAmbition = Player is not null
+            && EventSystem.Knows(Player, "michael-ambition", 0.3);
+        if (playerView && !developerView)
+        {
+            if (Michael.ProgressOf("plot-stage") == 1 && playerKnows)
+            {
+                double diff = MichaelPower() - FarhadPower();
+                string balance = diff > 2 ? "مایکل دست بالا را دارد"
+                    : diff < -2 ? "فرهاد هنوز دست بالا را دارد"
+                    : "قدرت دو طرف نزدیک است";
+                return $"از نقشه مایکل برای گرفتن قدرت خبر داری؛ {balance}، ولی از جزئیات و آدم‌های داخل نقشه خبر دقیقی نداری.";
+            }
+            if (Michael.ProgressOf("plot-outcome") > 0)
+                return $"آخرین بحران قدرت علنی: {PlotOutcomeFa((int)Michael.ProgressOf("plot-outcome"))}. " +
+                       "حلقه و سربازهای مایکل هنوز در روستا دیده می‌شوند، ولی عدد و وفاداری دقیقشان را نمی‌دانی.";
+            return playerKnowsAmbition
+                ? "فرهاد کدخداست و می‌دانی مایکل چشمش به جای پدر است؛ از نقشه و حلقه دقیقش خبر روشنی نداری."
+                : "فرهاد کدخداست و مایکل پسر اوست؛ از دعوای قدرت خبر روشنی نداری.";
+        }
+        if (Michael.ProgressOf("plot-stage") == 1 && (!playerView || playerKnows || developerView))
             return $"مایکل برای گرفتن قدرت نقشه می‌کشد؛ قدرتش حدود {MichaelPower():0.0} و قدرت دفاع فرهاد حدود {FarhadPower():0.0} است. " +
                    AmirStanceFa();
         if (Michael.ProgressOf("plot-outcome") > 0)
@@ -109,13 +128,19 @@ public sealed partial class Simulation
 
     /// <summary>The player's one stance in this crisis, with honest reasons
     /// when a choice is already spent or there is no crisis to enter.</summary>
-    public IReadOnlyList<PoliticsChoice> PlayerPoliticsChoices(int day)
+    public IReadOnlyList<PoliticsChoice> PlayerPoliticsChoices(
+        int day, bool developerView = false)
     {
         bool drought = _droughtScenario && day is >= 31 and <= 60;
-        bool visible = PoliticalTensionVisible(day, drought);
+        bool tension = PoliticalTensionVisible(day, drought);
         int stance = (int)Michael.ProgressOf("player-stance");
         bool playerKnows = Player is not null
                            && EventSystem.Knows(Player, "michael-plot", 0.3);
+        bool playerKnowsAmbition = Player is not null
+            && EventSystem.Knows(Player, "michael-ambition", 0.3);
+        bool publicCrisis = drought && Michael.ProgressOf("supporters") >= 3;
+        bool visible = tension
+            && (developerView || playerKnows || playerKnowsAmbition || publicCrisis);
         string spent = stance switch
         {
             1 => "در این بحران قبلاً به فرهاد هشدار داده‌ای.",
@@ -124,9 +149,11 @@ public sealed partial class Simulation
             4 => "در این بحران قبلاً سکوت را انتخاب کرده‌ای.",
             _ => "",
         };
-        string unavailable = !visible
+        string unavailable = !tension
             ? "هنوز بحران قدرت آشکاری نیست که واردش شوی."
-            : spent;
+            : !visible
+                ? "از دعوای قدرت خبر روشنی نداری؛ اول از مردم و شایعه‌ها بفهم چه خبر است."
+                : spent;
         bool enabled = visible && stance == 0;
         return
         [
@@ -141,10 +168,11 @@ public sealed partial class Simulation
     }
 
     /// <summary>Applies the player's stance once; repeating it changes nothing.</summary>
-    public (bool Ok, string Message) TryPlayerPoliticsChoice(string choiceId, int day)
+    public (bool Ok, string Message) TryPlayerPoliticsChoice(
+        string choiceId, int day, bool developerView = false)
     {
         if (Player is null) return (false, "بازیکنی در این شبیه‌سازی نیست.");
-        PoliticsChoice? choice = PlayerPoliticsChoices(day)
+        PoliticsChoice? choice = PlayerPoliticsChoices(day, developerView)
             .FirstOrDefault(c => c.Id == choiceId);
         if (choice is null) return (false, "چنین انتخاب سیاسی‌ای نیست.");
         if (!choice.Enabled) return (false, choice.DisabledReason);

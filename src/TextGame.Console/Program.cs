@@ -8,6 +8,8 @@ using static TextGame.ConsoleApp.PersianTerminal;
 //
 //   dotnet run --project src/TextGame.Console              -> play the game
 //   dotnet run --project src/TextGame.Console -- --simulate -> 100-day experiment
+//   dotnet run --project src/TextGame.Console -- --dev      -> developer mode
+//   dotnet run --project src/TextGame.Console -- --check    -> ready-made checks
 
 // Persian text needs UTF-8 on both sides of the console. On Windows the
 // legacy console also has its own code page, so set that to 65001 (UTF-8)
@@ -33,6 +35,12 @@ static extern bool SetConsoleCP(uint codePage);
 
 try
 {
+    if (args.Contains("--check"))
+    {
+        (bool ok, IReadOnlyList<string> lines) = SelfCheck.Run();
+        foreach (string line in lines) WriteLine(line);
+        return ok ? 0 : 1;
+    }
     if (args.Contains("--simulate"))
         return RunExperiment();
     if (args.Contains("--week"))
@@ -45,7 +53,7 @@ try
         foreach (string line in Simulation.RunWeekScenario(true, seed)) WriteLine(line);
         return 0;
     }
-    return PlayGame();
+    return PlayGame(args.Contains("--dev") ? GameMode.Developer : GameMode.Normal);
 }
 catch (InvariantException ex)
 {
@@ -65,16 +73,16 @@ catch (SaveGameException ex)
 
 // ------------------------------------------------------------------- game
 
-static int PlayGame()
+static int PlayGame(GameMode mode)
 {
-    GameSession session = GameSession.NewGame();
+    GameSession session = GameSession.NewGame(mode);
     // Opening narrative lives in content/story/intro.txt, owned by the writer.
     WriteLine(Dialogue.StoryText(session, "آغاز"));
 
     while (true)
     {
         WriteLine();
-        WriteLine($"--- روز {session.CurrentDay} ({session.PhaseLabel}) | {session.CurrentPartLabel} | جمعیت {session.VillagePopulation} نفر | {session.PlayerLocation.Name} | " +
+        WriteLine($"--- {session.ModeLabelFa} | روز {session.CurrentDay} ({session.PhaseLabel}) | {session.CurrentPartLabel} | جمعیت {session.VillagePopulation} نفر | {session.PlayerLocation.Name} | " +
                           $"پول: {session.Player.Money:0.00} سکه | نان: {session.Player.Inventory[Good.Bread]:0.0} | " +
                           $"آش: {session.Player.Inventory[Good.Porridge]:0.0} | سلامت: {session.Player.Health:0} ---");
         if (session.PlayerDown)
@@ -112,7 +120,7 @@ static int PlayGame()
             switch (choice)
             {
                 case "1":
-                    session = GameSession.NewGame();
+                    session = GameSession.NewGame(session.Mode);
                     WriteLine(Dialogue.StoryText(session, "آغاز"));
                     break;
                 case "2":
@@ -161,7 +169,7 @@ static void SaveSession(GameSession session)
     try
     {
         SaveGame.Save(session);
-        WriteLine($"بازی در فایل {SaveGame.DefaultPath} ذخیره شد؛ روز {session.CurrentDay}، {session.PlayerLocation.Name}.");
+        WriteLine($"{session.ModeLabelFa} در فایل {SaveGame.PathFor(session.Mode)} ذخیره شد؛ روز {session.CurrentDay}، {session.PlayerLocation.Name}.");
     }
     catch (SaveGameException ex)
     {
@@ -173,8 +181,8 @@ static GameSession LoadSession(GameSession current)
 {
     try
     {
-        GameSession loaded = SaveGame.Load();
-        WriteLine($"بازی ذخیره‌شده ادامه پیدا کرد: روز {loaded.CurrentDay}، {loaded.PlayerLocation.Name}.");
+        GameSession loaded = SaveGame.Load(current.Mode);
+        WriteLine($"{loaded.ModeLabelFa} ادامه پیدا کرد: روز {loaded.CurrentDay}، {loaded.PlayerLocation.Name}.");
         return loaded;
     }
     catch (SaveGameException ex)
@@ -192,8 +200,10 @@ static void Travel(GameSession session)
     for (int i = 0; i < roads.Count; i++)
     {
         Location target = Locations.ById(roads[i]);
-        int present = session.PresentCountAt(target.Id);
-        WriteLine($"{i + 1}) {target.Name} ({present} نفر آنجاست)");
+        int? present = session.VisiblePresentCountAt(target.Id);
+        WriteLine(present is { } count
+            ? $"{i + 1}) {target.Name} ({count} نفر آنجاست)"
+            : $"{i + 1}) {target.Name} (از حاضرینش خبر نداری)");
     }
     WriteLine("۰) برگشت");
     Write("انتخاب تو: ");
@@ -213,18 +223,29 @@ static void ShowWorld(GameSession session)
 {
     WriteLine();
     WriteLine($"وضعیت جهان در صبح روز {session.CurrentDay} ({session.PhaseLabel}):");
-    WriteLine($"قیمت‌ها: گندم {session.Prices[Good.Wheat]:0.00} | نان {session.Prices[Good.Bread]:0.00} | " +
-                      $"آش گندم {session.Prices[Good.Porridge]:0.00} | آهن {session.Prices[Good.Iron]:0.00} | " +
-                      $"ابزار {session.Prices[Good.Tools]:0.00} سکه");
-    WriteLine($"موجودی روستا: گندم {session.Stock(Good.Wheat):0.0} | نان {session.Stock(Good.Bread):0.0} | " +
-                      $"آش گندم {session.Stock(Good.Porridge):0.0} | آهن {session.Stock(Good.Iron):0.0} | " +
-                      $"ابزار {session.Stock(Good.Tools):0.0}");
-    WriteLine($"رضایت میانگین مردم: {session.MeanSatisfaction:0.0} از ۱۰۰");
+    if (session.IsDeveloperMode)
+    {
+        WriteLine($"قیمت‌ها: گندم {session.Prices[Good.Wheat]:0.00} | نان {session.Prices[Good.Bread]:0.00} | " +
+                          $"آش گندم {session.Prices[Good.Porridge]:0.00} | آهن {session.Prices[Good.Iron]:0.00} | " +
+                          $"ابزار {session.Prices[Good.Tools]:0.00} سکه");
+        WriteLine($"موجودی روستا: گندم {session.Stock(Good.Wheat):0.0} | نان {session.Stock(Good.Bread):0.0} | " +
+                          $"آش گندم {session.Stock(Good.Porridge):0.0} | آهن {session.Stock(Good.Iron):0.0} | " +
+                          $"ابزار {session.Stock(Good.Tools):0.0}");
+        WriteLine($"رضایت میانگین مردم: {session.MeanSatisfaction:0.0} از ۱۰۰");
+    }
+    else
+    {
+        WriteLine($"قیمت نان {session.Prices[Good.Bread]:0.00} و آش {session.Prices[Good.Porridge]:0.00} سکه است.");
+        WriteLine($"{session.VillageFoodLabelFa}. {session.VillageMoodLabelFa}.");
+    }
     WriteLine($"سیاست: {session.PoliticsStatusFa}");
     if (session.LastReport is { } last)
     {
-        WriteLine($"دیروز (روز {last.Day}): سهمیه نان هر نفر {last.BreadRation:0.00}، آش {last.PorridgeRation:0.00}، " +
-                          $"{last.HungryCount} نفر گرسنه ماندند و رضایت میانگین {last.MeanSatisfaction:0.0} بود.");
+        if (session.IsDeveloperMode)
+            WriteLine($"دیروز (روز {last.Day}): سهمیه نان هر نفر {last.BreadRation:0.00}، آش {last.PorridgeRation:0.00}، " +
+                              $"{last.HungryCount} نفر گرسنه ماندند و رضایت میانگین {last.MeanSatisfaction:0.0} بود.");
+        else
+            WriteLine($"دیروز (روز {last.Day}) گذشت؛ {session.VillageFoodLabelFa} و {session.VillageMoodLabelFa}.");
         foreach (string scene in last.Scenes)
             WriteLine(scene);
     }
@@ -237,8 +258,10 @@ static void ShowWorld(GameSession session)
 static void ShowPeople(GameSession session)
 {
     WriteLine();
-    WriteLine("مردم روستا (پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود):");
-    foreach (Person person in session.People)
+    WriteLine(session.IsDeveloperMode
+        ? "مردم روستا (پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود):"
+        : "آدم‌هایی که دیده‌ای (پول دقیقشان را نمی‌دانی؛ با تحقیق در گفتگو معلوم می‌شود):");
+    foreach (Person person in session.KnownPeople)
     {
         double relationship = RelationshipSystem.Get(session.Player, person.Id);
         string mood = person.Satisfaction switch
@@ -256,23 +279,41 @@ static void ShowPeople(GameSession session)
             >= 30 => "ضعیف",
             _ => "خیلی ضعیف",
         };
-        string goal = person.StateLabelFa.Length > 0
+        bool here = person.LocationId == session.PlayerLocationId;
+        string place = session.IsDeveloperMode || here
+            ? Locations.ById(person.LocationId).Name
+            : "الان کجاست نمی‌دانی";
+        string goal = !session.IsDeveloperMode && !here
+            ? "نامعلوم"
+            : person.StateLabelFa.Length > 0
             ? person.StateLabelFa
             : person.LeftVillage
             ? "روستا را ترک کرده"
-            : person.GoalIds.Count > 0
+            : session.IsDeveloperMode && person.GoalIds.Count > 0
                 ? CharacterProfiles.GoalLabelFa(person.GoalIds[0])
-                : "-";
-        WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | {Locations.ById(person.LocationId).Name} | " +
-                          $"هدف: {goal} | حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
-                          $"رابطه با تو: {RelationshipSystem.Label(relationship)} ({relationship:0})");
+                : "نامعلوم";
+        string relation = session.IsDeveloperMode
+            ? $"{RelationshipSystem.Label(relationship)} ({relationship:0})"
+            : RelationshipSystem.Label(relationship);
+        WriteLine($"- {person.Name} ({Dialogue.JobLabel(person.Job)}، {person.Age} ساله) | {place} | " +
+                          $"وضعیت: {goal} | حال: {mood} | سلامت: {health} | پول: {session.MoneyEstimateFor(person)} | " +
+                          $"رابطه با تو: {relation}");
     }
     WriteLine();
-    WriteLine($"جمعیت پس‌زمینه روستا ({session.VillagePopulation} نفر با شخصیت‌های اسم‌دار):");
-    foreach (PopulationGroup group in session.PopulationGroups)
-        WriteLine($"- {group.NameFa} ({group.Count} نفر) | {Locations.ById(group.LocationId).Name} | " +
-                          $"رضایت {group.Satisfaction:0} | حمایت از تو {group.SupportPlayer:0} | " +
-                          $"وفاداری فرهاد/مایکل {group.LoyaltyFarhad:0}/{group.LoyaltyMichael:0}");
+    if (session.IsDeveloperMode)
+    {
+        WriteLine($"جمعیت پس‌زمینه روستا ({session.VillagePopulation} نفر با شخصیت‌های اسم‌دار):");
+        foreach (PopulationGroup group in session.PopulationGroups)
+            WriteLine($"- {group.NameFa} ({group.Count} نفر) | {Locations.ById(group.LocationId).Name} | " +
+                              $"رضایت {group.Satisfaction:0} | حمایت از تو {group.SupportPlayer:0} | " +
+                              $"وفاداری فرهاد/مایکل {group.LoyaltyFarhad:0}/{group.LoyaltyMichael:0}");
+    }
+    else
+    {
+        WriteLine($"جمعیت روستا حدود {session.VillagePopulation} نفر است؛ گروه‌ها را وقتی می‌بینی که همان‌جا حاضر باشند.");
+        foreach (PopulationGroup group in session.GroupsHere)
+            WriteLine($"- {group.NameFa} ({group.Count} نفر) اینجاست.");
+    }
 }
 
 static void PopulationActions(GameSession session)
@@ -287,7 +328,9 @@ static void PopulationActions(GameSession session)
     for (int i = 0; i < groups.Count; i++)
     {
         PopulationGroup g = groups[i];
-        WriteLine($"{i + 1}) {g.NameFa} ({g.Count} نفر) | رضایت {g.Satisfaction:0} | حمایت از تو {g.SupportPlayer:0} | وفاداری فرهاد/مایکل {g.LoyaltyFarhad:0}/{g.LoyaltyMichael:0}");
+        WriteLine(session.IsDeveloperMode
+            ? $"{i + 1}) {g.NameFa} ({g.Count} نفر) | رضایت {g.Satisfaction:0} | حمایت از تو {g.SupportPlayer:0} | وفاداری فرهاد/مایکل {g.LoyaltyFarhad:0}/{g.LoyaltyMichael:0}"
+            : $"{i + 1}) {g.NameFa} ({g.Count} نفر) اینجاست.");
     }
     WriteLine("۰) برگشت");
     Write("کدام گروه؟ ");
@@ -412,7 +455,9 @@ static void BuyFood(GameSession session)
     double stock = bread
         ? session.PersonById("yusuf").Inventory[Good.Bread]
         : session.PersonById("nader").Inventory[Good.Porridge];
-    WriteLine($"قیمت هر {foodName} {price:0.00} سکه است، {stock:0.0} واحد موجود است و تو {session.Player.Money:0.00} سکه داری.");
+    WriteLine(session.IsDeveloperMode
+        ? $"قیمت هر {foodName} {price:0.00} سکه است، {stock:0.0} واحد موجود است و تو {session.Player.Money:0.00} سکه داری."
+        : $"قیمت هر {foodName} {price:0.00} سکه است و تو {session.Player.Money:0.00} سکه داری.");
     if (bread)
         WriteLine("یادآوری: سهمیه روزانه مردم از همین نان است؛ اگر همه را بخری، مردم گرسنه می‌مانند و یادشان می‌ماند.");
     Write($"چند {foodName} می‌خری؟ ");
@@ -453,15 +498,25 @@ static void ShowDiary(GameSession session)
     }
 
     WriteLine();
-    WriteLine("خاطره‌هایی که مردم از تو دارند:");
-    bool any = false;
-    foreach (Person person in session.People)
-        foreach (string memory in person.Memory)
-        {
-            WriteLine($"- {person.Name}: {memory}");
-            any = true;
-        }
-    if (!any) WriteLine("- هنوز هیچ‌کس خاطره‌ای از تو ندارد.");
+    WriteLine("چیزهایی که یاد گرفته‌ای:");
+    if (session.PlayerKnowledge.Count == 0)
+        WriteLine("- هنوز چیز مهمی از رازهای روستا نمی‌دانی؛ با مردم حرف بزن و تحقیق کن.");
+    foreach (KnowledgeEntry known in session.PlayerKnowledge)
+        WriteLine($"- روز {known.LearnedDay}: {known.DetailFa}");
+    if (session.IsDeveloperMode)
+    {
+        WriteLine();
+        WriteLine($"بذر جهان: {session.WorldSeed}");
+        WriteLine("خاطره‌هایی که مردم از تو دارند:");
+        bool any = false;
+        foreach (Person person in session.People)
+            foreach (string memory in person.Memory)
+            {
+                WriteLine($"- {person.Name}: {memory}");
+                any = true;
+            }
+        if (!any) WriteLine("- هنوز هیچ‌کس خاطره‌ای از تو ندارد.");
+    }
 }
 
 static void Advance(GameSession session)
@@ -473,9 +528,12 @@ static void Advance(GameSession session)
         WriteLine($"- {note}");
     foreach (string scene in report.Scenes)
         WriteLine(scene);
-    WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه | سهمیه نان هر نفر {report.BreadRation:0.00} | " +
-                      $"آش هر نفر {report.PorridgeRation:0.00} | {report.HungryCount} نفر گرسنه ماندند | " +
-                      $"رضایت میانگین {report.MeanSatisfaction:0.0}");
+    if (session.IsDeveloperMode)
+        WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه | سهمیه نان هر نفر {report.BreadRation:0.00} | " +
+                          $"آش هر نفر {report.PorridgeRation:0.00} | {report.HungryCount} نفر گرسنه ماندند | " +
+                          $"رضایت میانگین {report.MeanSatisfaction:0.0}");
+    else
+        WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه است؛ {session.VillageFoodLabelFa} و {session.VillageMoodLabelFa}.");
 }
 
 // ------------------------------------------------------------- experiment

@@ -1,5 +1,15 @@
 namespace TextGame.Core;
 
+/// <summary>Normal play is gated by what the player has actually
+/// learned. Developer mode is the same game and same rules, but every
+/// choice and exact world number is visible for testing; its saves are
+/// marked and kept apart from normal saves.</summary>
+public enum GameMode
+{
+    Normal,
+    Developer,
+}
+
 public enum CommitmentStatus
 {
     Active,
@@ -36,13 +46,17 @@ public sealed class GameSession
 {
     private readonly Simulation _simulation;
 
-    private GameSession(Simulation simulation, Person player)
+    private GameSession(Simulation simulation, Person player, GameMode mode)
     {
         _simulation = simulation;
         Player = player;
+        Mode = mode;
     }
 
     public Person Player { get; }
+    public GameMode Mode { get; }
+    public bool IsDeveloperMode => Mode == GameMode.Developer;
+    public string ModeLabelFa => IsDeveloperMode ? "حالت توسعه‌دهنده" : "حالت عادی";
 
     /// <summary>Seed this world started from, kept for bug reports.</summary>
     public int WorldSeed => _simulation.Seed;
@@ -104,8 +118,42 @@ public sealed class GameSession
 
     internal Simulation Simulation => _simulation;
 
-    internal static GameSession Restore(Simulation simulation, Person player) =>
-        new(simulation, player);
+    internal static GameSession Restore(
+        Simulation simulation, Person player, GameMode mode) =>
+        new(simulation, player, mode);
+
+    // People the player has actually stood with. Normal mode does not
+    // present the whole cast, their places and their state on day one.
+    private readonly HashSet<string> _metPeople = new();
+    public IReadOnlyCollection<string> MetPeople => _metPeople;
+    internal HashSet<string> MetPeopleMutable => _metPeople;
+    public bool HasMet(Person person) => IsDeveloperMode || _metPeople.Contains(person.Id);
+    public IReadOnlyList<Person> KnownPeople =>
+        People.Where(HasMet).ToList();
+    internal void MarkPeopleHereSeen()
+    {
+        foreach (Person person in PeopleHere) _metPeople.Add(person.Id);
+    }
+
+    /// <summary>What the player character honestly knows, separate from
+    /// the true world state and from what any NPC knows.</summary>
+    public IReadOnlyList<KnowledgeEntry> PlayerKnowledge =>
+        Player.Knowledge.Values
+            .OrderByDescending(k => k.LearnedDay)
+            .ThenByDescending(k => k.Confidence)
+            .ToList();
+    public bool PlayerKnows(string factId, double minConfidence = 0.3) =>
+        EventSystem.Knows(Player, factId, minConfidence);
+
+    internal void TeachPlayer(string factId, KnowledgeSource source,
+        double confidence, string detailFa, int? learnedDay = null)
+    {
+        bool isNew = !Player.Knowledge.ContainsKey(factId);
+        EventSystem.Teach(Player, factId, source, confidence,
+            learnedDay ?? CurrentDay, detailFa);
+        if (isNew && Player.Knowledge.ContainsKey(factId))
+            Log($"یاد گرفتی: {detailFa}");
+    }
 
     // One-time decisions (supporting Michael, compensating Bahram, funding
     // the crisis reserve) cannot be farmed by repeating the same talk.
@@ -129,8 +177,10 @@ public sealed class GameSession
     /// so repeating the same opening does not guarantee the same world.
     /// Automated tests do not use this path; they pass a fixed seed.
     /// </summary>
-    public static GameSession NewGame() =>
-        NewGame(Random.Shared.Next(1, int.MaxValue));
+    public static GameSession NewGame() => NewGame(GameMode.Normal);
+
+    public static GameSession NewGame(GameMode mode) =>
+        NewGame(Random.Shared.Next(1, int.MaxValue), mode);
 
     /// <summary>
     /// Starts a new game from a known world seed, for reproducing a
@@ -138,7 +188,7 @@ public sealed class GameSession
     /// drought on days 31-60, recovery), so the player can see the
     /// village change and feel the effect of earlier decisions.
     /// </summary>
-    public static GameSession NewGame(int worldSeed)
+    public static GameSession NewGame(int worldSeed, GameMode mode = GameMode.Normal)
     {
         if (worldSeed <= 0)
             throw new ArgumentOutOfRangeException(nameof(worldSeed),
@@ -151,8 +201,11 @@ public sealed class GameSession
         player.InventoryMutable[Good.Bread] = 2;
         var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
         simulation.AssignLocations(day: 1, drought: false, DayPart.Morning);
-        var session = new GameSession(simulation, player);
-        session.Log($"بازی تازه با بذر جهان {worldSeed} شروع شد.");
+        var session = new GameSession(simulation, player, mode);
+        session.MarkPeopleHereSeen();
+        session.Log(mode == GameMode.Developer
+            ? $"بازی تازه در حالت توسعه‌دهنده با بذر جهان {worldSeed} شروع شد."
+            : "بازی تازه شروع شد.");
         // Fail early, with a clear Persian message, if a dialogue file
         // is missing or broken — not halfway through a conversation.
         Dialogue.ValidateContent(session);
@@ -189,16 +242,18 @@ public sealed class GameSession
                           && p.IsAlive && !p.IsImprisoned).ToList();
 
     /// <summary>Power in the village as the player can honestly see it.</summary>
-    public string PoliticsStatusFa => _simulation.PoliticsStatusFa(playerView: true);
+    public string PoliticsStatusFa => _simulation.PoliticsStatusFa(
+        playerView: !IsDeveloperMode, developerView: IsDeveloperMode);
     public Person RulingChief => _simulation.RulingChief;
     public IReadOnlyList<PoliticsChoice> PoliticsChoices =>
-        _simulation.PlayerPoliticsChoices(CurrentDay);
+        _simulation.PlayerPoliticsChoices(CurrentDay, IsDeveloperMode);
 
     /// <summary>Warn, support, mediate or stay silent — once per crisis.</summary>
     public string ChoosePolitics(string choiceId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی وارد دعوای قدرت شوی.";
-        (bool ok, string message) = _simulation.TryPlayerPoliticsChoice(choiceId, CurrentDay);
+        (bool ok, string message) = _simulation.TryPlayerPoliticsChoice(
+            choiceId, CurrentDay, IsDeveloperMode);
         if (ok) Log(message);
         return message;
     }
@@ -214,6 +269,37 @@ public sealed class GameSession
     public int PresentCountAt(string locationId) =>
         PeopleAt(locationId).Count + _simulation.Population.CountAt(locationId);
 
+    /// <summary>Exact headcount only where the player stands (or in
+    /// developer mode); elsewhere normal play honestly does not know.</summary>
+    public int? VisiblePresentCountAt(string locationId) =>
+        IsDeveloperMode || locationId == PlayerLocationId
+            ? PresentCountAt(locationId)
+            : null;
+
+    public string VillageMoodLabelFa => MeanSatisfaction switch
+    {
+        >= 75 => "مردم سرحال و راضی به نظر می‌رسند",
+        >= 60 => "حال مردم معمولی است",
+        >= 45 => "مردم خسته و نگران به نظر می‌رسند",
+        >= 30 => "نارضایتی مردم آشکار است",
+        _ => "مردم خیلی ناراضی و زیر فشارند",
+    };
+
+    public string VillageFoodLabelFa
+    {
+        get
+        {
+            double breadPerPerson = Stock(Good.Bread) / Math.Max(1, VillagePopulation);
+            return breadPerPerson switch
+            {
+                >= 1.2 => "نان برای امروز کافی به نظر می‌رسد",
+                >= 0.8 => "نان امروز تنگ است",
+                >= 0.45 => "نان کم است و سهمیه به همه نمی‌رسد",
+                _ => "نان بسیار کم است و گرسنگی آشکار است",
+            };
+        }
+    }
+
     /// <summary>
     /// Moves morning to midday to evening to night without advancing
     /// the day: people and groups go to their next place, and dialogue
@@ -228,6 +314,7 @@ public sealed class GameSession
         CurrentPart = next.Value;
         _simulation.AssignLocations(CurrentDay,
             drought: CurrentDay is >= 31 and <= 60, CurrentPart);
+        MarkPeopleHereSeen();
         string present = PeopleHere.Count > 0
             ? string.Join("، ", PeopleHere.Select(p => p.Name))
             : "هیچ‌کدام از آدم‌های اسم‌دار";
@@ -271,6 +358,7 @@ public sealed class GameSession
             return $"از {PlayerLocation.Name} جاده مستقیمی به {target.Name} نیست.";
         PlayerLocationId = locationId;
         Player.LocationId = locationId;
+        MarkPeopleHereSeen();
         Log($"به {target.Name} رفتی.");
         return $"از جاده به {target.Name} رسیدی. {target.Description}";
     }
@@ -280,20 +368,42 @@ public sealed class GameSession
     {
         Person baker = PersonById("yusuf");
         Person trader = PersonById("nader");
-        string info = PlayerLocationId switch
+        string info;
+        if (IsDeveloperMode)
         {
-            "bakery" => $"نان موجود: {baker.InventoryMutable[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
-                        $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.InventoryMutable[Good.Bread] / VillagePopulation):0.00} نان برای هر نفر از {VillagePopulation} نفر. " +
-                        "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
-            "market" => $"آش گندم موجود: {trader.InventoryMutable[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
-                        $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
-            "farm" => $"گندم روستا: {Stock(Good.Wheat):0.0} واحد | قیمت گندم: {Prices[Good.Wheat]:0.00} سکه. " +
-                      (CurrentDay is >= 31 and <= 60 ? "خشکسالی محصول را نصف کرده است." : "محصول در وضع عادی است."),
-            "mine" => $"آهن روستا: {Stock(Good.Iron):0.0} واحد | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
-            "smithy" => $"ابزار موجود: {Stock(Good.Tools):0.0} | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
-            "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").InventoryMutable[Good.Wheat]:0.0} واحد.",
-            _ => $"رضایت میانگین مردم: {MeanSatisfaction:0.0} از ۱۰۰ | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
-        };
+            info = PlayerLocationId switch
+            {
+                "bakery" => $"نان موجود: {baker.InventoryMutable[Good.Bread]:0.0} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه | " +
+                            $"سهمیه امروز مردم اگر همین حالا روز تمام شود: {Math.Min(1, baker.InventoryMutable[Good.Bread] / VillagePopulation):0.00} نان برای هر نفر از {VillagePopulation} نفر. " +
+                            "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
+                "market" => $"آش گندم موجود: {trader.InventoryMutable[Good.Porridge]:0.0} واحد | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
+                            $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+                "farm" => $"گندم روستا: {Stock(Good.Wheat):0.0} واحد | قیمت گندم: {Prices[Good.Wheat]:0.00} سکه. " +
+                          (CurrentDay is >= 31 and <= 60 ? "خشکسالی محصول را نصف کرده است." : "محصول در وضع عادی است."),
+                "mine" => $"آهن روستا: {Stock(Good.Iron):0.0} واحد | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+                "smithy" => $"ابزار موجود: {Stock(Good.Tools):0.0} | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
+                "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").InventoryMutable[Good.Wheat]:0.0} واحد.",
+                _ => $"رضایت میانگین مردم: {MeanSatisfaction:0.0} از ۱۰۰ | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
+            };
+        }
+        else
+        {
+            info = PlayerLocationId switch
+            {
+                "bakery" => $"نان امروز {VillageFoodLabelFa} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه. " +
+                            "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
+                "market" => $"آش گندم برای فروش هست | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
+                            $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+                "farm" => (CurrentDay is >= 31 and <= 60
+                    ? "خشکسالی محصول را کم کرده و زمین تشنه است."
+                    : "مزرعه در وضع عادی کار می‌کند.") +
+                    $" قیمت گندم: {Prices[Good.Wheat]:0.00} سکه.",
+                "mine" => $"معدن‌کارها سر کارند | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
+                "smithy" => $"ابزار و سفارش تعمیر در آهنگری دیده می‌شود | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
+                "chief-house" => "خانه کدخداست؛ از ذخیره و حساب داخلی‌اش خبر دقیقی نداری.",
+                _ => $"{VillageMoodLabelFa} | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
+            };
+        }
         string present = PeopleHere.Count > 0
             ? "حاضرین: " + string.Join("، ", PeopleHere.Select(p => $"{p.Name} ({Dialogue.JobLabel(p.Job)})"))
             : "از آدم‌های اسم‌دار کسی اینجا نیست.";
@@ -428,8 +538,10 @@ public sealed class GameSession
             }
         }
 
-        DayReport report = _simulation.StepDay();
+        DayReport fullReport = _simulation.StepDay();
+        DayReport report = IsDeveloperMode ? fullReport : VisibleReport(fullReport);
         LastReport = report;
+        if (!IsDeveloperMode) LearnFromPublicEvents(fullReport);
 
         // StepDay placed everyone for the day that just ran; the player
         // now wakes into the next morning, so place everyone for the
@@ -438,6 +550,7 @@ public sealed class GameSession
         CurrentPart = DayPart.Morning;
         _simulation.AssignLocations(CurrentDay,
             drought: CurrentDay is >= 31 and <= 60, CurrentPart);
+        MarkPeopleHereSeen();
 
         if (Commitment is { Status: CommitmentStatus.Active } commitment &&
             report.Day >= commitment.DeadlineDay)
@@ -446,7 +559,95 @@ public sealed class GameSession
             notes.Add(Dialogue.CommitmentFailed(this, commitment, report.Day));
         }
 
-        Log($"روز {report.Day} گذشت؛ جیره نان روستا {report.BreadRation:0.00} و رضایت میانگین {report.MeanSatisfaction:0.0} بود.");
+        Log(IsDeveloperMode
+            ? $"روز {report.Day} گذشت؛ جیره نان روستا {report.BreadRation:0.00} و رضایت میانگین {report.MeanSatisfaction:0.0} بود."
+            : $"روز {report.Day} گذشت؛ {VillageFoodLabelFa} و {VillageMoodLabelFa}.");
         return (report, notes);
+    }
+
+    // Normal mode sees public happenings and rumours, not the
+    // simulation's private event ledger. Developer mode keeps the full
+    // report above.
+    private static readonly HashSet<string> SecretEventKinds = new()
+    {
+        "tool-theft", "tool-theft-unnoticed", "tool-accusation-silence",
+        "kaveh-seeks-michael", "soldier-betrayal",
+        "amirhossein-bought", "amirhossein-refuses", "amirhossein-informs",
+        "nader-support", "nader-bahram-alliance", "nader-mercenary",
+        "arman-refuses-nader",
+    };
+
+    private DayReport VisibleReport(DayReport report)
+    {
+        string[] secretPhrases =
+        [
+            "بی‌صدا", "بی‌سروصدا", "پنهانی", "کسی نمی‌داند پولش از نادر",
+            "نادر خواست آرمان را با پولش", "آرمان خبر پیشنهاد نادر",
+            "امیرحسین را با", "خبرچین فرهاد شد", "خبر نقشه‌اش را به فرهاد", "پول مایکل را رد کرد",
+            "اتحاد واقعی شد", "مدرک انحصار",
+        ];
+        var visibleEvents = report.Events
+            .Where(e => !secretPhrases.Any(e.Contains))
+            .ToList();
+        var visibleData = report.EventData
+            .Where(e => !SecretEventKinds.Contains(e.KindId))
+            .ToList();
+        var scenes = SceneSystem.FromEvents(report.Day, report.Drought,
+            report.BreadRation + report.PorridgeRation, report.HungryCount,
+            visibleData, visibleEvents,
+            id => People.FirstOrDefault(p => p.Id == id)?.Name ?? id);
+        return report with { Events = visibleEvents, Scenes = scenes, EventData = visibleData };
+    }
+
+    private void LearnFromPublicEvents(DayReport report)
+    {
+        foreach (GameEvent ev in report.EventData)
+        {
+            switch (ev.KindId)
+            {
+                case "michael-plot-started":
+                case "michael-plot-rumor":
+                    TeachPlayer("michael-plot", KnowledgeSource.Rumor, 0.55,
+                        "می‌گویند مایکل برای گرفتن قدرت از پدرش آدم جمع می‌کند.", report.Day);
+                    break;
+                case "cellar-rumor":
+                    TeachPlayer("bahram-cellar", KnowledgeSource.Rumor, 0.45,
+                        "می‌گویند بهرام گندم را جایی پنهان کرده است.", report.Day);
+                    break;
+                case "cellar-discovered":
+                    TeachPlayer("bahram-cellar", KnowledgeSource.Witnessed, 0.95,
+                        "زیرزمین گندم بهرام جلوی مردم لو رفت.", report.Day);
+                    break;
+                case "tool-accusation":
+                    TeachPlayer("tool-theft", KnowledgeSource.Rumor, 0.55,
+                        "رستم، کاوه را به دزدی ابزار متهم کرد.", report.Day);
+                    break;
+                case "soldier-betrayal-news":
+                    TeachPlayer("soldier-betrayal", KnowledgeSource.Rumor, 0.55,
+                        "می‌گویند سربازهای مایکل دارند از او جدا می‌شوند.", report.Day);
+                    break;
+                case "arman-preaching":
+                    TeachPlayer("arman-preaching", KnowledgeSource.Witnessed, 0.8,
+                        "آرمان علنی از حکومت دینی گفت و پیرو جمع کرد.", report.Day);
+                    break;
+                case "arman-splits-nader":
+                    TeachPlayer("nader-arman-funding", KnowledgeSource.Told, 0.8,
+                        "آرمان از نادر جدا شد و راز پول گرفتنش از او لو رفت.", report.Day);
+                    break;
+                case "village-raid-repelled":
+                case "village-raid-looted":
+                case "village-raid-hostage":
+                    TeachPlayer("village-raid", KnowledgeSource.Witnessed, 0.85,
+                        "مزدورها و دزدها به روستا حمله کردند.", report.Day);
+                    break;
+                case "nader-corruption-exposed":
+                    TeachPlayer("nader-corruption", KnowledgeSource.Told, 0.8,
+                        "فساد و انحصار نادر علنی شد.", report.Day);
+                    break;
+            }
+        }
+        if (report.Day == 31)
+            TeachPlayer("village-crisis", KnowledgeSource.Witnessed, 0.9,
+                "خشکسالی شروع شد و روستا وارد بحران غذا شد.", report.Day);
     }
 }

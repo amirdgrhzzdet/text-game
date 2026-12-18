@@ -388,7 +388,8 @@ internal sealed class DialogueContent
                              or "قول-شکسته-تازه" or "قول-انجام‌شده-تازه"
                              or "تنوع-الف" or "تنوع-ب"
                              or "اتفاق-تازه" or "بحران-قدرت" or "حرف-قبلی"
-                             or "سیاست-می‌داند"
+                             or "سیاست-می‌داند" or "حالت-عادی" or "حالت-توسعه‌دهنده"
+                         || IsKnowledgeCondition(alt)
                          || alt.StartsWith("انجام‌شده ") || alt.StartsWith("انجام‌نشده ")
                          || ComparisonPattern.IsMatch(alt);
             if (!known)
@@ -396,6 +397,19 @@ internal sealed class DialogueContent
                     $"{source}: شرط «{alt}» شناخته نشد. شرط‌های مجاز در راهنما (guide-fa.md) آمده‌اند.");
         }
         return new DialogueCondition(alternatives, source);
+    }
+
+    private static bool IsKnowledgeCondition(string alt)
+    {
+        foreach (string prefix in new[]
+                 { "بازیکن-می‌داند ", "بازیکن-نمی‌داند ", "شخصیت-می‌داند " })
+        {
+            if (!alt.StartsWith(prefix)) continue;
+            string fact = alt[prefix.Length..].Trim();
+            return fact.Length > 0 && fact.All(c =>
+                c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
+        }
+        return false;
     }
 
     private static DialogueEffect ParseEffect(string text, string source)
@@ -412,6 +426,18 @@ internal sealed class DialogueContent
                 ValidatePlaceholders(body, source);
                 return new DialogueEffect(prefix[..^1], "", 0, body, source);
             }
+        }
+        foreach (string prefix in new[] { "دانش-بازیکن:", "دانش-او:" })
+        {
+            if (!text.StartsWith(prefix)) continue;
+            string body = text[prefix.Length..].Trim();
+            string[] factParts = body.Split('|', 2, StringSplitOptions.TrimEntries);
+            if (factParts.Length != 2 || factParts[0].Length == 0
+                || factParts[1].Length == 0
+                || !factParts[0].All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))
+                throw Unknown();
+            ValidatePlaceholders(factParts[1], source);
+            return new DialogueEffect(prefix[..^1], factParts[0], 0, factParts[1], source);
         }
         if (text.StartsWith("تصمیم:"))
         {

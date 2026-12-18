@@ -504,7 +504,7 @@ public sealed partial class Simulation
         {
             lines.Add(sim.TryPlayerPayGroup("michael-soldiers", 15, 38).Message);
             sim.PersuadeBahramToSellMore();
-            lines.Add(sim.TryPlayerPoliticsChoice("warn", 38).Message);
+            lines.Add(sim.TryPlayerPoliticsChoice("warn", 38, developerView: true).Message);
             lines.Add("بازیکن بهرام را راضی کرد در خشکسالی کمتر احتکار کند و به فرهاد هشدار داد.");
         }
         for (int day = 38; day <= 44; day++)

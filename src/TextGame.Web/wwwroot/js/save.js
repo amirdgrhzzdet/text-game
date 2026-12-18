@@ -1,16 +1,25 @@
-// Browser-side save helpers. The save text itself is the core's open
-// savegame.json format; here it only lives in localStorage or travels
-// as a downloaded file, so a web save and a console save are the same.
+// Browser-side save helpers. Normal and developer saves live in
+// separate localStorage slots so a test game never overwrites the
+// real one. The save text itself is the core's open JSON format.
 window.textGameSave = {
-    key: "textgame-save",
-    get: function () { return localStorage.getItem(this.key); },
-    set: function (json) { localStorage.setItem(this.key, json); },
-    download: function (json) {
+    keyFor: function (mode) {
+        return mode === "developer" ? "textgame-save-developer" : "textgame-save-normal";
+    },
+    get: function (mode) {
+        var value = localStorage.getItem(this.keyFor(mode));
+        // Pre-mode saves were played with everything open: they belong
+        // to the developer slot.
+        if (value === null && mode === "developer")
+            value = localStorage.getItem("textgame-save");
+        return value;
+    },
+    set: function (mode, json) { localStorage.setItem(this.keyFor(mode), json); },
+    download: function (mode, json) {
         var blob = new Blob([json], { type: "application/json" });
         var url = URL.createObjectURL(blob);
         var a = document.createElement("a");
         a.href = url;
-        a.download = "savegame.json";
+        a.download = mode === "developer" ? "savegame-developer.json" : "savegame.json";
         a.click();
         URL.revokeObjectURL(url);
     }

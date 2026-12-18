@@ -109,7 +109,8 @@ public static class Dialogue
         GameSession session, Person npc, DialogueFile file, DialogueContent content,
         IReadOnlyCollection<string>? usedInConversation = null) =>
         content.MergedChoices(file)
-            .Where(choice => choice.Conditions.All(c => ConditionHolds(session, npc, c)))
+            .Where(choice => session.IsDeveloperMode
+                             || choice.Conditions.All(c => ConditionHolds(session, npc, c)))
             .Where(choice => usedInConversation is null
                              || !usedInConversation.Contains(choice.Id)
                              || choice.Id == "leave")
@@ -142,6 +143,7 @@ public static class Dialogue
 
         // Conversation memory: this visit counts, and a finished promise
         // is brought up once, in this greeting, not silently forgotten.
+        session.MarkPeopleHereSeen();
         if (npc.LastTalkDay == session.CurrentDay) npc.TalksToday++;
         else { npc.LastTalkDay = session.CurrentDay; npc.TalksToday = 1; }
         npc.TalkCount++;
@@ -185,8 +187,15 @@ public static class Dialogue
             : content.Common.Named("انتخاب-ناشناخته").FirstOrDefault();
         if (section is null)
             throw MissingSection(npc, $"پاسخ: {choiceId}");
+        if (!session.IsDeveloperMode && choiceDef is not null
+            && !choiceDef.Conditions.All(c => ConditionHolds(session, npc, c)))
+            return new DialogueTurn(
+                "هنوز آن‌قدر از این موضوع نمی‌دانی که چنین حرفی بزنی؛ اول از مردم، شایعه یا تحقیق بفهم چه خبر است.",
+                null);
 
         string result = ApplySection(session, npc, file, section);
+        if (!result.Contains("کافی نیست"))
+            LearnFromConversation(session, npc, choiceId);
         if (choiceId == "leave")
             return new DialogueTurn(result, null);
         // A choice that could not be paid for is not spent.
@@ -350,6 +359,14 @@ public static class Dialogue
             case "دفتر":
                 session.Log(Render(session, npc, effect.Text, extra));
                 break;
+            case "دانش-بازیکن":
+                session.TeachPlayer(effect.Arg, KnowledgeSource.Told, 0.75,
+                    Render(session, npc, effect.Text, extra));
+                break;
+            case "دانش-او":
+                EventSystem.Teach(npc, effect.Arg, KnowledgeSource.Told, 0.75,
+                    session.CurrentDay, Render(session, npc, effect.Text, extra));
+                break;
             case "تصمیم":
                 switch (effect.Arg)
                 {
@@ -457,7 +474,12 @@ public static class Dialogue
                        && done.GiverId == npc.Id;
             case "تنوع-الف": return Variation(session, npc) == 0;
             case "تنوع-ب": return Variation(session, npc) == 1;
-            case "اتفاق-تازه": return FreshKnowledge(session, npc) is not null;
+            case "اتفاق-تازه":
+                return FreshKnowledge(session, npc) is not null
+                       && (session.IsDeveloperMode || npc.Traits.Social >= 55
+                           || RelationshipSystem.Get(session.Player, npc.Id) >= 5);
+            case "حالت-عادی": return !session.IsDeveloperMode;
+            case "حالت-توسعه‌دهنده": return session.IsDeveloperMode;
             case "حرف-قبلی": return session.LastDialogueChoiceFor(npc.Id).Length > 0;
             case "سیاست-می‌داند":
                 return EventSystem.Knows(npc, "michael-plot", 0.3)
@@ -467,6 +489,12 @@ public static class Dialogue
                 return session.PoliticsChoices.Any(c => c.Enabled)
                        || EventSystem.Knows(npc, "michael-plot", 0.3);
         }
+        if (alt.StartsWith("بازیکن-می‌داند "))
+            return session.PlayerKnows(alt["بازیکن-می‌داند ".Length..].Trim());
+        if (alt.StartsWith("بازیکن-نمی‌داند "))
+            return !session.PlayerKnows(alt["بازیکن-نمی‌داند ".Length..].Trim());
+        if (alt.StartsWith("شخصیت-می‌داند "))
+            return EventSystem.Knows(npc, alt["شخصیت-می‌داند ".Length..].Trim(), 0.3);
         if (alt.StartsWith("انجام‌شده "))
             return session.HasDone(alt["انجام‌شده ".Length..].Trim());
         if (alt.StartsWith("انجام‌نشده "))
@@ -502,6 +530,50 @@ public static class Dialogue
         return false;
     }
 
+    /// <summary>Talking is how the player learns: a willing NPC shares
+    /// the freshest fact they actually know, and investigating a person
+    /// can turn visible behaviour into a suspicion. Developer mode does
+    /// not rewrite player knowledge by merely looking; executing a
+    /// conversation is an action in a marked test save.</summary>
+    private static void LearnFromConversation(
+        GameSession session, Person npc, string choiceId)
+    {
+        if (choiceId is "ask" or "request")
+        {
+            KnowledgeEntry? known = FreshKnowledge(session, npc);
+            double relationship = RelationshipSystem.Get(session.Player, npc.Id);
+            if (known is not null && known.Confidence >= 0.5
+                && (npc.Traits.Social >= 55 || relationship >= 5))
+                session.TeachPlayer(known.FactId, KnowledgeSource.Told,
+                    Math.Min(0.75, known.Confidence), known.DetailFa);
+        }
+        if (choiceId != "investigate") return;
+        double rel = RelationshipSystem.Get(session.Player, npc.Id);
+        switch (npc.Id)
+        {
+            case "nader":
+                session.TeachPlayer("nader-rent-seeking", KnowledgeSource.Suspected,
+                    0.65, "نادر دنبال رانت و سود خودش است و طرفی را می‌گیرد که بیشتر بپردازد.");
+                if (session.CurrentDay >= 3 || rel >= 5
+                    || session.CurrentDay is >= 31 and <= 60)
+                    session.TeachPlayer("nader-corruption", KnowledgeSource.Suspected,
+                        0.45, "به انحصار و فساد نادر بدگمان شده‌ای؛ هنوز مدرک قطعی نداری.");
+                break;
+            case "bahram":
+                session.TeachPlayer("bahram-hoarding", KnowledgeSource.Suspected,
+                    0.6, "بهرام گندمش را برای قیمت بالاتر نگه می‌دارد.");
+                break;
+            case "michael":
+                session.TeachPlayer("michael-ambition", KnowledgeSource.Suspected,
+                    0.65, "مایکل چشمش به جای پدرش است و برای قدرت آدم جمع می‌کند.");
+                break;
+            case "arman":
+                session.TeachPlayer("arman-faith", KnowledgeSource.Told,
+                    0.75, "آرمان بسیار مذهبی و سخت‌گیر است و خانواده‌اش را از روستا دور نگه می‌دارد.");
+                break;
+        }
+    }
+
     /// <summary>The freshest thing this person actually knows, so talk
     /// changes with the day instead of repeating a memorised line.</summary>
     private static KnowledgeEntry? FreshKnowledge(GameSession session, Person npc) =>
@@ -532,7 +604,13 @@ public static class Dialogue
         {
             ["نام"] = npc.Name,
             ["شغل"] = JobLabel(npc.Job),
-            ["رضایت"] = npc.Satisfaction.ToString("0.0"),
+            ["رضایت"] = session.IsDeveloperMode
+                ? npc.Satisfaction.ToString("0.0")
+                : npc.Satisfaction switch
+                {
+                    >= 75 => "زیاد", >= 60 => "معمولی", >= 45 => "کم",
+                    >= 30 => "خیلی کم", _ => "در حد بحران",
+                },
             ["حال"] = npc.Satisfaction switch
             {
                 >= 75 => "سرحال و راضی",
@@ -541,7 +619,9 @@ public static class Dialogue
                 >= 30 => "ناراضی",
                 _ => "خیلی ناراضی",
             },
-            ["رضایت-روستا"] = session.MeanSatisfaction.ToString("0.0"),
+            ["رضایت-روستا"] = session.IsDeveloperMode
+                ? session.MeanSatisfaction.ToString("0.0")
+                : session.VillageMoodLabelFa,
             // Exact money is private; only an investigated estimate shows.
             ["پول"] = session.MoneyEstimateFor(npc),
             ["برآورد-پول"] = session.MoneyEstimateFor(npc),
@@ -549,16 +629,34 @@ public static class Dialogue
             ["پول-بازیکن"] = session.Player.Money.ToString("0.00"),
             ["نان-بازیکن"] = session.Player.InventoryMutable[Good.Bread].ToString("0.0"),
             ["سلامت-بازیکن"] = session.Player.Health.ToString("0"),
-            ["نان"] = npc.InventoryMutable[Good.Bread].ToString("0.0"),
-            ["گندم"] = npc.InventoryMutable[Good.Wheat].ToString("0.0"),
-            ["آهن"] = npc.InventoryMutable[Good.Iron].ToString("0.0"),
-            ["ابزار"] = npc.InventoryMutable[Good.Tools].ToString("0.0"),
-            ["سلامت-ابزار"] = npc.ToolHealth.ToString("0"),
-            ["آش"] = npc.InventoryMutable[Good.Porridge].ToString("0.0"),
+            ["نان"] = session.IsDeveloperMode
+                ? npc.InventoryMutable[Good.Bread].ToString("0.0")
+                : AmountLabel(npc.InventoryMutable[Good.Bread]),
+            ["گندم"] = session.IsDeveloperMode
+                ? npc.InventoryMutable[Good.Wheat].ToString("0.0")
+                : AmountLabel(npc.InventoryMutable[Good.Wheat]),
+            ["آهن"] = session.IsDeveloperMode
+                ? npc.InventoryMutable[Good.Iron].ToString("0.0")
+                : AmountLabel(npc.InventoryMutable[Good.Iron]),
+            ["ابزار"] = session.IsDeveloperMode
+                ? npc.InventoryMutable[Good.Tools].ToString("0.0")
+                : AmountLabel(npc.InventoryMutable[Good.Tools]),
+            ["سلامت-ابزار"] = session.IsDeveloperMode
+                ? npc.ToolHealth.ToString("0")
+                : npc.ToolHealth switch
+                {
+                    >= 75 => "خوب", >= 50 => "قابل استفاده",
+                    >= 25 => "فرسوده", _ => "در حال شکستن",
+                },
+            ["آش"] = session.IsDeveloperMode
+                ? npc.InventoryMutable[Good.Porridge].ToString("0.0")
+                : AmountLabel(npc.InventoryMutable[Good.Porridge]),
             ["قیمت-آش"] = session.Prices[Good.Porridge].ToString("0.00"),
             ["قیمت-نان"] = session.Prices[Good.Bread].ToString("0.00"),
             ["قیمت-آهن"] = session.Prices[Good.Iron].ToString("0.00"),
-            ["گندم-روستا"] = session.Stock(Good.Wheat).ToString("0.0"),
+            ["گندم-روستا"] = session.IsDeveloperMode
+                ? session.Stock(Good.Wheat).ToString("0.0")
+                : AmountLabel(session.Stock(Good.Wheat)),
             ["روز"] = session.CurrentDay.ToString(),
             ["مهلت"] = (session.CurrentDay + CommitmentDeadlineDays(npc)).ToString(),
             ["افزایش-رابطه"] = GiftRelationshipGain(npc).ToString("0"),
@@ -569,8 +667,16 @@ public static class Dialogue
             ["وضعیت-سیاست"] = session.PoliticsStatusFa,
             ["کالای-کمیاب"] = session.Simulation.ScarcestGoodFa().Name,
             ["قیمت-کالای-کمیاب"] = session.Simulation.ScarcestGoodFa().Price.ToString("0.00"),
-            ["حمایت-نادر"] = session.Simulation.NaderSupportFa(),
-            ["وضعیت-آرمان"] = session.Simulation.NaderArmanStatusFa(),
+            ["حمایت-نادر"] = session.IsDeveloperMode
+                             || session.PlayerKnows("nader-support")
+                             || session.PlayerKnows("nader-rent-seeking")
+                ? session.Simulation.NaderSupportFa()
+                : "هنوز موضعش را نمی‌دانی",
+            ["وضعیت-آرمان"] = session.IsDeveloperMode
+                               || session.PlayerKnows("nader-arman-funding")
+                               || session.PlayerKnows("arman-preaching")
+                ? session.Simulation.NaderArmanStatusFa()
+                : "از نقشه‌ای برای علم کردن آرمان خبر نداری",
         };
         if (extra is not null)
             foreach ((string key, string value) in extra) values[key] = value;
@@ -584,6 +690,15 @@ public static class Dialogue
                     $"جای خالی {{{name}}} در این متن مقدار ندارد.");
         });
     }
+
+    private static string AmountLabel(double amount) => amount switch
+    {
+        <= 0 => "هیچ",
+        < 3 => "کم",
+        < 12 => "متوسط",
+        < 35 => "زیاد",
+        _ => "خیلی زیاد",
+    };
 
     private static int CommitmentDeadlineDays(Person npc)
     {
