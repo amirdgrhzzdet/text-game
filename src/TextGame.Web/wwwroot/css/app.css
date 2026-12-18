@@ -173,3 +173,33 @@ button.start {
     .map { height: 300px; }
     .place { font-size: 0.78rem; max-width: 7.5rem; }
 }
+
+/* Dialogue as a scene, not a form. */
+.speaker {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline;
+    border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; margin-bottom: 0.8rem;
+}
+.speaker-name { font-size: 1.35rem; font-weight: bold; color: var(--accent); }
+.bubble {
+    max-width: 85%; border-radius: 1rem; padding: 0.55rem 0.9rem;
+    margin: 0.45rem 0; white-space: pre-wrap;
+}
+.bubble.mine {
+    margin-right: auto; background: #3a2d18;
+    border: 1px solid var(--accent); border-bottom-left-radius: 0.25rem;
+}
+.bubble.theirs {
+    margin-left: auto; background: var(--panel-2);
+    border: 1px solid var(--line); border-bottom-right-radius: 0.25rem;
+}
+.opening {
+    font-size: 1.08rem; line-height: 2.05;
+    border-right: 3px solid var(--accent); padding-right: 0.8rem;
+}
+.choices button { padding: 0.6rem 0.9rem; border-radius: 0.7rem; }
+.choices button:hover:not(:disabled) { background: #3a2d18; }
+.narrative .entry:first-child {
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-radius: 0.7rem; padding: 0.7rem 0.9rem;
+}
+.person { padding: 0.6rem 0.9rem; border-radius: 0.7rem; }

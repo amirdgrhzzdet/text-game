@@ -207,12 +207,16 @@
                 <h2>آدم‌های حاضر در @_session.PlayerLocation.Name</h2>
                 @if (_scene is not null)
                 {
-                    <p><b>@_scene.Npc.Name</b> (@Dialogue.JobLabel(_scene.Npc.Job)) — رفت‌وبرگشت @Fa(_scene.Turn)</p>
+                    <div class="speaker">
+                        <span class="speaker-name">@_scene.Npc.Name</span>
+                        <span class="muted">@Dialogue.JobLabel(_scene.Npc.Job) | رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, _scene.Npc.Id))</span>
+                    </div>
                     @foreach (string line in _dialogueHistory)
                     {
-                        <p class="dialogue-line">@line</p>
+                        <p class="bubble @(line.StartsWith("تو:") ? "mine" : "theirs")">@line</p>
                     }
-                    <p>@_scene.Opening</p>
+                    <p class="opening">@_scene.Opening</p>
+                    <p class="muted">چه می‌گویی؟</p>
                     <div class="choices">
                         @foreach (DialogueChoice choice in _scene.Choices)
                         {
