@@ -100,13 +100,15 @@ public sealed partial class Simulation
                 : "فرهاد کدخداست و مایکل پسر اوست؛ از دعوای قدرت خبر روشنی نداری.";
         }
         if (Michael.ProgressOf("plot-stage") == 1 && (!playerView || playerKnows || developerView))
-            return $"مایکل برای گرفتن قدرت نقشه می‌کشد؛ قدرتش حدود {MichaelPower():0.0} و قدرت دفاع فرهاد حدود {FarhadPower():0.0} است. " +
+            return (developerView
+                       ? $"مایکل برای گرفتن قدرت نقشه می‌کشد؛ قدرتش حدود {MichaelPower():0.0} و قدرت دفاع فرهاد حدود {FarhadPower():0.0} است. "
+                       : $"مایکل برای گرفتن قدرت نقشه می‌کشد؛ حلقه‌اش {SupportersCount()} نفره است و سربازهایش وفاداری {SatisfactionLabelFa(Population.Group("michael-soldiers").LoyaltyMichael)} دارند. ") +
                    AmirStanceFa();
         if (Michael.ProgressOf("plot-outcome") > 0)
             return $"آخرین بحران قدرت: {PlotOutcomeFa((int)Michael.ProgressOf("plot-outcome"))}. " +
-                   $"حلقه مایکل {Michael.ProgressOf("supporters"):0.0} نفر و وفاداری سربازهایش {Population.Group("michael-soldiers").LoyaltyMichael:0} است.";
-        return $"فرهاد کدخداست، ولی مایکل حلقه‌ای حدود {Michael.ProgressOf("supporters"):0.0} نفره دور خودش ساخته " +
-               $"و سربازهایش وفاداری {Population.Group("michael-soldiers").LoyaltyMichael:0} دارند.";
+                   $"حلقه مایکل {SupportersCount()} نفر و وفاداری سربازهایش {SatisfactionLabelFa(Population.Group("michael-soldiers").LoyaltyMichael)} است.";
+        return $"فرهاد کدخداست، ولی مایکل حلقه‌ای {SupportersCount()} نفره دور خودش ساخته " +
+               $"و سربازهایش وفاداری {SatisfactionLabelFa(Population.Group("michael-soldiers").LoyaltyMichael)} دارند.";
     }
 
     private string AmirStanceFa() => (int)Michael.ProgressOf("amir-stance") switch

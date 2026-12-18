@@ -91,11 +91,14 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 /* Living 2D village map (PixiJS canvas) with the accessible
    place buttons kept below it as a fallback. */
 .village-map-host {
+    direction: ltr; /* canvas coordinates never inherit RTL */
     width: 100%; aspect-ratio: 1000 / 640;
     border: 1px solid var(--line); border-radius: 0.9rem;
     overflow: hidden; background: #86a05c;
 }
-.village-map-host canvas { display: block; width: 100%; height: 100%; }
+/* Pixi owns canvas CSS size (autoDensity); never set width/height
+   here or the backing store stretches and stripes at DPR > 1. */
+.village-map-host canvas { display: block; }
 .map-hint {
     background: #2c2417; border: 1px solid var(--accent);
     border-radius: 0.6rem; padding: 0.45rem 0.9rem; margin: 0.6rem 0 0;
@@ -125,8 +128,9 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .choices { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.8rem; }
 .choices button { text-align: right; }
 
-.narrative { max-height: 480px; overflow-y: auto; }
-.narrative .entry { border-bottom: 1px dashed var(--line); padding: 0.6rem 0; white-space: pre-wrap; }
+.narrative { max-height: 480px; overflow-y: auto; line-height: 2.1; }
+.narrative .entry { border-bottom: 1px dashed var(--line); padding: 0.6rem 0; }
+.narrative .entry p { margin: 0.15rem 0; unicode-bidi: plaintext; }
 .narrative .entry:first-child { padding-top: 0; }
 .narrative .entry:last-child { border-bottom: none; }
 

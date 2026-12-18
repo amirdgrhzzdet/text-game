@@ -69,8 +69,8 @@ public sealed partial class Simulation
             2 => "حاکم دین تازه را سرکوب می‌کند.",
             _ => "حاکم فعلاً تحملش می‌کند.",
         };
-        return $"شاخه تندرو مسیحی آرمان، «بندگان خدا»، حدود {followers:0} پیرو دارند و {BelieverCount()} نفر از آدم‌های اسم‌دار روستا به آن گرویده‌اند. " +
-               $"صندوق خیریه {arman.ProgressOf("faith-fund"):0.0} سکه دارد. {temple} {stance}";
+        return $"شاخه تندرو مسیحی آرمان، «بندگان خدا»، {(int)Math.Floor(followers)} پیرو دارند و {BelieverCount()} نفر از آدم‌های اسم‌دار روستا به آن گرویده‌اند. " +
+               $"صندوق خیریه {arman.ProgressOf("faith-fund"):0} سکه دارد. {temple} {stance}";
     }
 
     private void ReligionDecides(bool drought, int day, List<string> events)

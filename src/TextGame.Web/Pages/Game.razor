@@ -14,19 +14,19 @@
                 وقت: <b>@_session.CurrentPartLabel</b> |
                 جمعیت: <b>@Fa(_session.VillagePopulation)</b> نفر |
                 مکان: <b>@_session.PlayerLocation.Name</b> |
-                پول: <b>@Fa(_session.Player.Money, "0.00")</b> سکه |
-                نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
-                آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.0")</b> |
-                سلامت: <b>@Fa(_session.Player.Health, "0")</b> |
-                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.0")</b> |
-                گوشت: <b>@Fa(_session.Player.Inventory[Good.Meat], "0.0")</b> |
-                پوست: <b>@Fa(_session.Player.Inventory[Good.Pelt], "0.0")</b>
+                پول: <b>@Fa(_session.Player.Money, "0.#")</b> سکه |
+                نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.#")</b> |
+                آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
+                سلامت: <b>@(_session.IsDeveloperMode ? Fa(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
+                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.#")</b> |
+                گوشت: <b>@Fa(_session.Player.Inventory[Good.Meat], "0.#")</b> |
+                پوست: <b>@Fa(_session.Player.Inventory[Good.Pelt], "0.#")</b>
             </div>
         }
     </header>
 
-    @if (_error is not null) { <div class="error">@_error</div> }
-    @if (_notice is not null) { <div class="notice">@_notice</div> }
+    @if (_error is not null) { <div class="error">@Fa(_error)</div> }
+    @if (_notice is not null) { <div class="notice">@Fa(_notice)</div> }
 
     @if (_session is not null)
     {
@@ -107,7 +107,7 @@
                 </div>
                 <p class="muted">فقط مکان‌هایی که از اینجا جاده مستقیم دارند فعال‌اند. از میدان به جاده خروجی روستا و بعد جنگل آذرکوه می‌رسی.</p>
                 <p>@_session.EquipmentLabelFa</p>
-                <p>@_session.LocationInfo()</p>
+                <p>@Fa(_session.LocationInfo())</p>
             </section>
 
             <section class="panel">
@@ -209,9 +209,9 @@
                     </div>
                     @foreach (string line in _dialogueHistory)
                     {
-                        <p class="bubble @(line.StartsWith("تو:") ? "mine" : "theirs")">@line</p>
+                        <p class="bubble @(line.StartsWith("تو:") ? "mine" : "theirs")">@Fa(line)</p>
                     }
-                    <p class="opening">@_scene.Opening</p>
+                    <p class="opening">@Fa(_scene.Opening)</p>
                     <p class="muted">چه می‌گویی؟</p>
                     <div class="choices">
                         @foreach (DialogueChoice choice in _scene.Choices)
@@ -296,7 +296,7 @@
         {
             <section class="panel">
                 <h2>سیاست روستا</h2>
-                <p>@_session.PoliticsStatusFa</p>
+                <p>@Fa(_session.PoliticsStatusFa)</p>
                 <div class="choices">
                     @foreach (PoliticsChoice choice in _session.PoliticsChoices)
                     {
@@ -382,7 +382,7 @@
                 @foreach (ArmyInfo army in _session.Armies)
                 {
                     <div class="row">
-                        <span><b>@army.LeaderName</b> — @Fa(army.Troops) سرباز، روحیه @Fa(army.Morale)، فرماندهی @Fa(army.CommanderSkill)</span>
+                        <span><b>@army.LeaderName</b> — @Fa(army.Troops) سرباز سالم@(army.Wounded > 0 ? $" و {Fa(army.Wounded)} زخمی" : "")، روحیه @(_session.IsDeveloperMode ? Fa(army.Morale) : army.MoraleLabelFa)، فرماندهی @(_session.IsDeveloperMode ? Fa(army.CommanderSkill) : army.CommanderSkillLabelFa)</span>
                         @if (army.LeaderId != "player" && !_session.InBattle)
                         {
                             <button disabled="@_session.PlayerDown" @onclick="() => StartBattle(army.LeaderId)">نبرد با @army.LeaderName</button>
@@ -403,7 +403,7 @@
                 </div>
                 @if (_session.InBattle)
                 {
-                    <p>@_session.BattleStatusFa</p>
+                    <p>@Fa(_session.BattleStatusFa)</p>
                     <div class="choices">
                         <button @onclick='() => BattleRound("charge")'>حمله مستقیم</button>
                         <button @onclick='() => BattleRound("shield-wall")'>دیوار سپر</button>
@@ -418,7 +418,7 @@
 
             <section class="panel">
                 <h2>دین تازه: بندگان خدا</h2>
-                <p>@_session.ReligionStatusFa</p>
+                <p>@Fa(_session.ReligionStatusFa)</p>
                 <p class="muted">شخصیت تو: @_session.PlayerGenderFa — @_session.AppearanceFa. آرمان و پیروانش روی ظاهر و گشتن در روستا، مخصوصاً برای زن‌ها، فشار می‌آورند.</p>
                 <div class="choices">
                     <button disabled="@(_session.PlayerDown || _session.Player.Money < 5)" @onclick='() => PlayerReligion("donate")'>پنج سکه به صندوق خیریه بده</button>
@@ -434,7 +434,12 @@
                 <div class="narrative">
                     @foreach (string entry in _narrative)
                     {
-                        <div class="entry">@entry</div>
+                        <div class="entry">
+                            @foreach (string part in entry.Split('\n'))
+                            {
+                                <p>@Fa(part)</p>
+                            }
+                        </div>
                     }
                 </div>
             </section>
@@ -467,7 +472,7 @@
                     <p>@_session.VillageFoodLabelFa. @_session.VillageMoodLabelFa.</p>
                     <p class="muted">موجودی دقیق روستا و رضایت عددی مردم را نمی‌دانی؛ از بازار، صف نان و حرف مردم می‌فهمی.</p>
                 }
-                <p>سیاست: @_session.PoliticsStatusFa</p>
+                <p>سیاست: @Fa(_session.PoliticsStatusFa)</p>
                 @if (_session.Commitment is { Status: CommitmentStatus.Active } commitment)
                 {
                     <p>تعهد تو: @commitment.Title — پیشرفت @Fa(commitment.Progress, "0.0") از @Fa(commitment.Target, "0.0")، تا پایان روز @Fa(commitment.DeadlineDay).</p>
@@ -514,7 +519,7 @@
                             وفاداری فرهاد/مایکل: @Fa(group.LoyaltyFarhad, "0")/@Fa(group.LoyaltyMichael, "0")
                             @if (group.Memory.Count > 0)
                             {
-                                <span class="muted">| خاطره: @group.Memory[^1]</span>
+                                <span class="muted">| خاطره: @Fa(group.Memory[^1])</span>
                             }
                         </p>
                     }
@@ -547,7 +552,7 @@
                     <ul class="diary">
                         @foreach (KnowledgeEntry known in _session.PlayerKnowledge)
                         {
-                            <li>روز @Fa(known.LearnedDay): @known.DetailFa <span class="muted">(@KnowledgeSourceLabel(known.Source))</span></li>
+                            <li>روز @Fa(known.LearnedDay): @Fa(known.DetailFa) <span class="muted">(@KnowledgeSourceLabel(known.Source))</span></li>
                         }
                     </ul>
                 }
@@ -558,14 +563,14 @@
                 <ul class="diary">
                     @foreach (string entry in _session.ActionLog.AsEnumerable().Reverse())
                     {
-                        <li>@entry</li>
+                        <li>@Fa(entry)</li>
                     }
                 </ul>
                 @if (_session.IsDeveloperMode)
                 {
                     @foreach (Person person in _session.People.Where(p => p.Memory.Count > 0))
                     {
-                        <p class="muted">خاطره‌های @person.Name از تو: @string.Join("؛ ", person.Memory)</p>
+                        <p class="muted">خاطره‌های @person.Name از تو: @Fa(string.Join("؛ ", person.Memory))</p>
                     }
                 }
             </section>
@@ -1039,8 +1044,10 @@
         for (int i = 0; i < chars.Length; i++)
             if (chars[i] is >= '0' and <= '9')
                 chars[i] = (char)('۰' + chars[i] - '0');
-            else if (chars[i] == '.')
-                chars[i] = '٫';
+            else if (chars[i] == '.' && i > 0 && i + 1 < chars.Length
+                     && char.IsDigit(text[i - 1])
+                     && char.IsDigit(text[i + 1]))
+                chars[i] = '٫'; // decimal point only, not sentence end
         return new string(chars);
     }
 }

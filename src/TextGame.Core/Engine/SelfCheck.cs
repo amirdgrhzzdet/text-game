@@ -326,6 +326,44 @@ public static class SelfCheck
                    && round.Contains("دور") && retreat.Length > 2;
         });
 
+        Check("آدم‌ها عدد صحیح‌اند: کشته/زخمی/گریخته و ذخیره قدیمی کسری", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            // Old-save style fractional troops load as whole soldiers.
+            s.Player.GoalProgressMutable["army-troops"] = 2.4;
+            bool rounded = s.Armies.Single(a => a.LeaderId == "player")
+                               .Troops == 2;
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست سرباز کسری قدیمی");
+            rounded &= loaded.Armies.Single(a => a.LeaderId == "player")
+                             .Troops == 2;
+            s.Recruit(6);
+            int before = s.Armies.Single(a => a.LeaderId == "player").Troops;
+            s.StartBattle("nader");
+            string narration = "";
+            for (int i = 0; i < 12 && s.InBattle; i++)
+                narration += s.BattleRound("charge") + "\n";
+            if (s.InBattle) narration += s.BattleRound("retreat");
+            ArmyInfo mine = s.Armies.Single(a => a.LeaderId == "player");
+            int killed = (int)Math.Round(
+                s.Player.ProgressOf("battle-my-killed"));
+            int fled = (int)Math.Round(
+                s.Player.ProgressOf("battle-my-fled"));
+            // Accounting: able + wounded + killed + fled == entered.
+            bool accounting = mine.Troops + mine.Wounded + killed + fled
+                              == before;
+            bool noFractionalPeople =
+                !System.Text.RegularExpressions.Regex.IsMatch(
+                    narration, @"\d+\.\d+\s*نفر");
+            // Wounded recover or die as whole people over days.
+            s.Player.GoalProgressMutable["army-wounded"] = 4;
+            for (int i = 0; i < 10; i++) s.AdvanceDay();
+            ArmyInfo after = s.Armies.Single(a => a.LeaderId == "player");
+            return rounded && accounting && noFractionalPeople
+                   && after.Wounded >= 0 && after.Troops >= 0
+                   && s.Armies.All(a => a.Troops >= 0 && a.Wounded >= 0);
+        });
+
         Check("دین تازه: کمک، موعظه و مخالفت بازیکن", () =>
         {
             GameSession s = GameSession.NewGame(42, GameMode.Normal);

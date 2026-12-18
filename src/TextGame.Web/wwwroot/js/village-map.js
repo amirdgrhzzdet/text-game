@@ -81,15 +81,20 @@
         this.destroyed = false;
     }
 
+    // Fixed logical world (1000x640, taller bucket on narrow
+    // screens) letterboxed into whatever CSS box the host has.
+    // One sizing system only: Pixi owns the canvas CSS size via
+    // resizeTo + autoDensity + resolution; no CSS width/height
+    // rules fight it, and the ResizeObserver compares CSS pixels
+    // with CSS pixels (renderer.width is resolution-scaled, which
+    // at Windows 125%/150% scaling made the old code resize and
+    // rebuild forever and stripe the canvas).
     VillageMap.prototype.init = async function () {
         var PIXI = await loadPixi();
         this.PIXI = PIXI;
-        var width = this.host.clientWidth || 960;
-        var height = this.host.clientHeight || Math.round(width * 0.64);
         this.app = new PIXI.Application();
         await this.app.init({
-            width: width,
-            height: height,
+            resizeTo: this.host,
             background: 0x86a05c,
             antialias: true,
             preference: "webgl",
@@ -97,40 +102,91 @@
             autoDensity: true
         });
         if (this.destroyed || !this.host.isConnected) {
-            this.app.destroy({ removeView: true }, { children: true, texture: true });
+            this.app.destroy(
+                { removeView: true, releaseGlobalResources: true },
+                { children: true, texture: true });
+            this.app = null;
             return false;
         }
         this.app.canvas.setAttribute("aria-hidden", "true");
         this.app.canvas.style.display = "block";
-        this.app.canvas.style.width = "100%";
-        this.app.canvas.style.height = "100%";
         this.app.canvas.style.touchAction = "manipulation";
         this.host.appendChild(this.app.canvas);
 
         var self = this;
-        this.tickHandler = function (ticker) { self.tick(ticker.deltaMS); };
+        this.app.canvas.addEventListener("webglcontextlost",
+            function (event) {
+                event.preventDefault();
+                self.fail();
+            });
+        this.tickHandler = function (ticker) {
+            try {
+                self.tick(Math.min(ticker.deltaMS, 50));
+            } catch (error) {
+                self.fail();
+            }
+        };
         this.app.ticker.add(this.tickHandler);
 
+        this.lastCssWidth = 0;
+        this.lastCssHeight = 0;
+        this.bucket = this.metrics().bucket;
         this.resizeTimer = null;
         this.observer = new ResizeObserver(function () {
             if (self.destroyed) return;
             window.clearTimeout(self.resizeTimer);
             self.resizeTimer = window.setTimeout(function () {
-                if (self.destroyed) return;
-                var w = self.host.clientWidth;
-                var h = self.host.clientHeight;
-                if (w > 0 && h > 0 &&
-                    (Math.abs(w - self.app.renderer.width) > 2 ||
-                     Math.abs(h - self.app.renderer.height) > 2)) {
-                    self.app.renderer.resize(w, h);
-                    self.buildScene();
-                }
+                self.layout();
             }, 120);
         });
         this.observer.observe(this.host);
 
         this.buildScene();
+        this.layout(true);
         return true;
+    };
+
+    // A map failure must never take the game down: stop the ticker,
+    // tell Blazor once, and let the fallback buttons carry movement.
+    VillageMap.prototype.fail = function () {
+        if (this.destroyed || this.failed) return;
+        this.failed = true;
+        if (this.app && this.tickHandler)
+            this.app.ticker.remove(this.tickHandler);
+        if (this.dotnet)
+            this.dotnet.invokeMethodAsync("MapFailed")
+                .catch(function () { });
+    };
+
+    VillageMap.prototype.layout = function (force) {
+        if (this.destroyed || !this.app || this.failed) return;
+        var w = this.host.clientWidth;
+        var h = this.host.clientHeight;
+        if (w <= 0 || h <= 0) return; // hidden tab: skip
+        var bucket = this.metrics().bucket;
+        var sizeChanged = Math.abs(w - this.lastCssWidth) > 1 ||
+                          Math.abs(h - this.lastCssHeight) > 1;
+        if (!force && !sizeChanged && bucket === this.bucket) return;
+        this.lastCssWidth = w;
+        this.lastCssHeight = h;
+        // Renderer size is CSS pixels; resolution handles DPR.
+        this.app.renderer.resize(w, h);
+        if (bucket !== this.bucket) {
+            this.bucket = bucket;
+            this.buildScene();
+        }
+        this.fitWorld();
+    };
+
+    VillageMap.prototype.fitWorld = function () {
+        if (!this.world) return;
+        var m = this.metrics();
+        var w = this.host.clientWidth || m.width;
+        var h = this.host.clientHeight || m.height;
+        var scale = Math.min(w / m.width, h / m.height);
+        this.world.scale.set(scale);
+        this.world.position.set(
+            (w - m.width * scale) / 2, (h - m.height * scale) / 2);
     };
 
     VillageMap.prototype.destroy = function () {
@@ -139,23 +195,25 @@
         if (this.resizeTimer) window.clearTimeout(this.resizeTimer);
         if (this.app) {
             if (this.tickHandler) this.app.ticker.remove(this.tickHandler);
-            this.app.destroy({ removeView: true }, { children: true, texture: true });
+            this.app.destroy(
+                { removeView: true, releaseGlobalResources: true },
+                { children: true, texture: true });
             this.app = null;
         }
     };
 
-    // Logical world: 1000 wide; taller on narrow screens so labels
-    // and buildings keep room instead of shrinking into illegibility.
+    // Logical world: 1000 wide; taller bucket on narrow screens so
+    // labels keep room. Scene rebuilds only when the bucket flips,
+    // never on every pixel of resize.
     VillageMap.prototype.metrics = function () {
         var hostWidth = this.host.clientWidth || 960;
-        var worldHeight = hostWidth < 560 ? 800 : 640;
+        var narrow = hostWidth < 560;
         return {
-            hostWidth: hostWidth,
+            bucket: narrow ? "narrow" : "wide",
             width: 1000,
-            height: worldHeight,
-            scale: hostWidth / 1000,
-            ui: hostWidth < 560 ? 1.22 : 1,
-            labelFont: clamp(15000 / hostWidth, 28, 44)
+            height: narrow ? 800 : 640,
+            ui: narrow ? 1.22 : 1,
+            labelFont: narrow ? 40 : 28
         };
     };
 
@@ -177,7 +235,7 @@
     };
 
     VillageMap.prototype.setState = function (state) {
-        if (this.destroyed || !this.app) return;
+        if (this.destroyed || !this.app || this.failed) return;
         if (this.walking) {
             if (state.currentId === this.walking.targetId) {
                 // Travel already happened in the core; show its
@@ -433,11 +491,9 @@
         this.animated = { trees: [], smoke: [], rings: [], flag: null, water: null, forge: null };
 
         var world = new PIXI.Container();
-        world.scale.set(m.scale);
-        var hostHeight = this.host.clientHeight || m.height * m.scale;
-        world.y = Math.max(0, (hostHeight - m.height * m.scale) / 2);
         this.app.stage.addChild(world);
         this.world = world;
+        this.fitWorld();
 
         var ground = new PIXI.Container();
         var roads = new PIXI.Container();
@@ -1010,14 +1066,23 @@
             try {
                 return await map.init();
             } catch (error) {
+                // WebGL/script failure degrades to fallback buttons;
+                // it must not surface as Blazor's red error bar.
                 map.destroy();
                 instances.delete(host);
-                throw error;
+                return false;
             }
         },
         update: function (host, stateJson) {
             var map = instances.get(host);
-            if (map) map.setState(JSON.parse(stateJson));
+            if (!map) return false;
+            try {
+                map.setState(JSON.parse(stateJson));
+                return !map.failed;
+            } catch (error) {
+                map.fail();
+                return false;
+            }
         },
         destroy: function (host) {
             var map = instances.get(host);

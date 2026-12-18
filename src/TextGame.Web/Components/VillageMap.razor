@@ -111,8 +111,17 @@
             if (firstRender)
             {
                 _dotNetRef = DotNetObjectReference.Create(this);
-                await JS.InvokeAsync<bool>(
+                bool created = await JS.InvokeAsync<bool>(
                     "textGameVillageMap.create", _host, _dotNetRef, json);
+                if (!created)
+                {
+                    // WebGL/script failed: Persian fallback message,
+                    // movement buttons below keep working.
+                    _failed = true;
+                    if (!_disposed)
+                        await InvokeAsync(StateHasChanged);
+                    return;
+                }
                 if (_disposed)
                 {
                     // The tab changed while PixiJS was loading.
@@ -133,25 +142,40 @@
             }
             else if (_ready && json != _lastJson)
             {
-                await JS.InvokeVoidAsync(
+                bool alive = await JS.InvokeAsync<bool>(
                     "textGameVillageMap.update", _host, json);
                 _lastJson = json;
+                if (!alive)
+                {
+                    _failed = true;
+                    _ready = false;
+                    if (!_disposed)
+                        await InvokeAsync(StateHasChanged);
+                }
             }
         }
-        catch (JSException)
+        catch (Exception ex) when (ex is JSException
+                                   or InvalidOperationException
+                                   or TaskCanceledException)
         {
-            // WebGL or the vendored script failed: keep the page alive
-            // and let the accessible button list below carry movement.
+            // Map interop failed (WebGL, script, teardown race):
+            // degrade to the fallback buttons with a Persian message
+            // instead of Blazor's red unhandled-error bar. Core game
+            // errors are not caught here.
             _failed = true;
             _ready = false;
             if (!_disposed)
-                await InvokeAsync(StateHasChanged);
+            {
+                try { await InvokeAsync(StateHasChanged); }
+                catch (InvalidOperationException) { /* already gone */ }
+            }
         }
     }
 
     [JSInvokable]
     public async Task RequestTravel(string locationId)
     {
+        if (_disposed) return;
         _hint = null;
         await OnTravel.InvokeAsync(locationId);
     }
@@ -159,14 +183,28 @@
     [JSInvokable]
     public async Task MapHint(string message)
     {
+        if (_disposed) return;
         _hint = message;
-        await InvokeAsync(StateHasChanged);
+        try { await InvokeAsync(StateHasChanged); }
+        catch (InvalidOperationException) { /* tab already switched */ }
+    }
+
+    /// <summary>JS reports a dead canvas (context loss, tick
+    /// failure): show the Persian fallback, keep buttons working.</summary>
+    [JSInvokable]
+    public async Task MapFailed()
+    {
+        if (_disposed) return;
+        _failed = true;
+        _ready = false;
+        try { await InvokeAsync(StateHasChanged); }
+        catch (InvalidOperationException) { /* tab already switched */ }
     }
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        if (_ready)
+        if (_ready || _dotNetRef is not null)
         {
             try
             {

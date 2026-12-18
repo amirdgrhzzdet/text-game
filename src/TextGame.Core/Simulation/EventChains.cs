@@ -528,7 +528,7 @@ public sealed partial class Simulation
         lines.Add("نادر و آرمان: " + sim.NaderArmanStatusFa());
         lines.Add($"پایان هفته: سرباز مایکل {soldiers.Count} نفر، وفاداری به مایکل {soldiers.LoyaltyMichael:0}، "
                   + $"گندم پنهان بهرام {bahram.HiddenWheat:0.0}، ابزار کاوه {kaveh.ToolHealth:0}، ابزار رستم {rostam.ToolHealth:0}، "
-                  + $"حلقه مایکل {sim._byId["michael"].ProgressOf("supporters"):0.0}");
+                  + $"حلقه مایکل {(int)Math.Floor(sim._byId["michael"].ProgressOf("supporters"))} نفر");
         return lines;
     }
 }

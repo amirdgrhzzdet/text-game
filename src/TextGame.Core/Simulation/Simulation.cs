@@ -959,6 +959,7 @@ public sealed partial class Simulation
         PoliticsDecides(drought, day, events);
         GovernanceDecides(drought, day, events);
         WarDecides(drought, day, events);
+        RecoverWounded(day, events);
         ReligionDecides(drought, day, events);
         HealthDecides(drought, day, events);
         QuestsExpire(day, events);
