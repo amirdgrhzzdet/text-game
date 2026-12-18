@@ -92,10 +92,25 @@ public sealed class GameSession
     public IReadOnlyDictionary<string, (string Estimate, int Day)> KnownMoney => _knownMoney;
     internal Dictionary<string, (string Estimate, int Day)> KnownMoneyMutable => _knownMoney;
 
-    public string MoneyEstimateFor(Person person) =>
-        KnownMoney.TryGetValue(person.Id, out (string Estimate, int Day) known)
-            ? $"{known.Estimate} (تحقیق روز {known.Day})"
-            : "نامعلوم؛ تحقیق نکرده‌ای";
+    public string MoneyEstimateFor(Person person)
+    {
+        if (!KnownMoney.TryGetValue(person.Id, out (string Estimate, int Day) known))
+            return "نامعلوم؛ تحقیق نکرده‌ای";
+        string debt = person.Debt > 0
+            ? IsDeveloperMode
+                ? $"؛ بدهی {person.Debt:0.0} سکه به {(People.FirstOrDefault(p => p.Id == person.DebtCreditorId)?.Name ?? "نامعلوم")} تا روز {person.DebtDueDay}"
+                : "؛ بدهکار است"
+            : "";
+        return $"{known.Estimate} (تحقیق روز {known.Day}){debt}";
+    }
+
+    public string SkillLabelFor(Person person) => IsDeveloperMode
+        ? person.Skill.ToString("0.0")
+        : person.Skill switch
+        {
+            >= 30 => "استادکار", >= 18 => "باتجربه",
+            >= 8 => "در حال یادگیری", _ => "تازه‌کار",
+        };
 
     internal void RevealMoney(Person person)
     {

@@ -287,6 +287,7 @@
                         @(person.StateLabelFa.Length > 0 && (_session.IsDeveloperMode || here) ? person.StateLabelFa + " | " : "")
                         حال: @Mood(person) | سلامت: @HealthLabel(person) |
                         پول: @_session.MoneyEstimateFor(person) |
+                        مهارت: @_session.SkillLabelFor(person) |
                         رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
                     </p>
                 }

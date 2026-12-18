@@ -67,6 +67,10 @@ public static class SaveGame
         public double Suspicion { get; set; }
         public bool CellarDiscovered { get; set; }
         public double Skill { get; set; }
+        // Optional: saves from before household debt load debt-free.
+        public double Debt { get; set; }
+        public string DebtCreditorId { get; set; } = "";
+        public int DebtDueDay { get; set; }
         public bool LeftVillage { get; set; }
         // Optional: saves from before death/imprisonment load alive and free.
         public bool? IsAlive { get; set; }
@@ -238,6 +242,9 @@ public static class SaveGame
         Suspicion = person.Suspicion,
         CellarDiscovered = person.CellarDiscovered,
         Skill = person.Skill,
+        Debt = person.Debt,
+        DebtCreditorId = person.DebtCreditorId,
+        DebtDueDay = person.DebtDueDay,
         LeftVillage = person.LeftVillage,
         IsAlive = person.IsAlive,
         IsImprisoned = person.IsImprisoned,
@@ -272,6 +279,9 @@ public static class SaveGame
         person.Suspicion = dto.Suspicion;
         person.CellarDiscovered = dto.CellarDiscovered;
         person.Skill = dto.Skill;
+        person.Debt = dto.Debt;
+        person.DebtCreditorId = dto.DebtCreditorId ?? "";
+        person.DebtDueDay = dto.DebtDueDay;
         person.LeftVillage = dto.LeftVillage;
         person.IsAlive = dto.IsAlive ?? true;
         person.IsImprisoned = dto.IsImprisoned;
@@ -709,6 +719,8 @@ public static class SaveGame
                     && double.IsFinite(person.Suspicion)
                     && person.Suspicion is >= -1e-9 and <= 1 + 1e-9
                     && double.IsFinite(person.Skill) && person.Skill >= -1e-9
+                    && double.IsFinite(person.Debt) && person.Debt >= -1e-9
+                    && person.DebtDueDay >= 0
                     && (person.GoalProgress is null
                         || person.GoalProgress.All(kv => kv.Key is not null
                                                          && double.IsFinite(kv.Value))),

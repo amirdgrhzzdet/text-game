@@ -137,8 +137,45 @@ public static class SelfCheck
                    && s.PayGroup("michael-soldiers", 5).Contains("خبر روشنی نداری");
         });
 
+        Check("اقتصاد خانه: زیر فشار، قرض واقعی از نادر گرفته می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person kaveh = s.PersonById("kaveh");
+            kaveh.Money = 0;
+            kaveh.HungerStreak = 2;
+            kaveh.ToolHealth = 20;
+            s.PersonById("nader").Money = 120;
+            s.AdvanceDay();
+            return kaveh.Debt > 0 && kaveh.DebtCreditorId == "nader";
+        });
+
+        Check("اقتصاد خانه: بدهی در ذخیره می‌ماند و پس داده می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person mina = s.PersonById("mina");
+            mina.Debt = 6;
+            mina.DebtCreditorId = "nader";
+            mina.DebtDueDay = 3;
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره بدهی");
+            Person loadedMina = loaded.PersonById("mina");
+            bool saved = loadedMina.Debt == 6
+                         && loadedMina.DebtCreditorId == "nader";
+            loadedMina.Money = 80;
+            loaded.AdvanceDay();
+            return saved && loadedMina.Debt < 6;
+        });
+
+        Check("شخصیت‌ها با کار کردن مهارت می‌گیرند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            double before = s.PersonById("sara").Skill;
+            s.AdvanceDay();
+            return s.PersonById("sara").Skill > before;
+        });
+
         lines.Add(ok
-            ? "همه بررسی‌های مرحله ۱ سبز شدند."
+            ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
         return (ok, lines);
     }

@@ -547,7 +547,10 @@ public sealed partial class Simulation
         {
             double toolFactor = 0.62 + 0.38 * (farmer.ToolHealth / 100);
             double healthFactor = 0.7 + 0.3 * (farmer.Health / 100);
-            double output = 5.3 * farmer.LandFactor * toolFactor * healthFactor * rainFactor * stockFactor * _rng.Uniform(0.9, 1.1);
+            double skillFactor = 0.94 + Math.Min(30, farmer.Skill) / 300.0;
+            double output = 5.3 * farmer.LandFactor * toolFactor * healthFactor * skillFactor * rainFactor * stockFactor * _rng.Uniform(0.9, 1.1);
+            if (farmer.IsAlive && !farmer.IsImprisoned)
+                farmer.Skill = Math.Min(60, farmer.Skill + 0.06);
             farmer.InventoryMutable[Good.Wheat] += output;
             _produced[Good.Wheat] += output;
             farmer.ToolHealth = Clamp(farmer.ToolHealth - 1.15, 0, 100);
@@ -570,7 +573,10 @@ public sealed partial class Simulation
             double toolFactor = 0.55 + 0.45 * (miner.ToolHealth / 100);
             double healthFactor = 0.55 + 0.45 * (miner.Health / 100);
             double ironStockFactor = totalIron > 30 ? 0.3 : 1.0;
-            double output = 1.0 * toolFactor * healthFactor * ironStockFactor * _rng.Uniform(0.9, 1.1);
+            double skillFactor = 0.94 + Math.Min(30, miner.Skill) / 300.0;
+            double output = 1.0 * toolFactor * healthFactor * skillFactor * ironStockFactor * _rng.Uniform(0.9, 1.1);
+            if (miner.IsAlive && !miner.IsImprisoned)
+                miner.Skill = Math.Min(60, miner.Skill + 0.06);
             miner.InventoryMutable[Good.Iron] += output;
             _produced[Good.Iron] += output;
             miner.ToolHealth = Clamp(miner.ToolHealth - 1.5, 0, 100);
@@ -588,6 +594,9 @@ public sealed partial class Simulation
         baker.InventoryMutable[Good.Bread] += usedWheat * 1.25;
         _convertedIn[Good.Wheat] += usedWheat;
         _convertedOut[Good.Bread] += usedWheat * 1.25;
+
+        if (baker.IsAlive && !baker.IsImprisoned)
+            baker.Skill = Math.Min(60, baker.Skill + 0.05);
 
         // Trader cooks wheat porridge, the second food: 1 wheat -> 1 porridge.
         // Less efficient than bread, so it is the fallback, not the staple.
@@ -609,6 +618,9 @@ public sealed partial class Simulation
             _convertedIn[Good.Iron] += made * 3;
             _convertedOut[Good.Tools] += made;
         }
+
+        if (smith.IsAlive && !smith.IsImprisoned)
+            smith.Skill = Math.Min(60, smith.Skill + 0.05);
 
         // Tool replacement for the most worn worker, bought from the smith.
         // No money, no tool: that pressure is what can drive Kaveh to theft.
@@ -912,6 +924,7 @@ public sealed partial class Simulation
         NaderArmanDecides(day, drought, events);
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);
+        HouseholdEconomyDecides(prices, drought, day, events);
         SoldierBetrayalDecides(day, events);
     }
 

@@ -625,6 +625,16 @@ public static class Dialogue
             // Exact money is private; only an investigated estimate shows.
             ["پول"] = session.MoneyEstimateFor(npc),
             ["برآورد-پول"] = session.MoneyEstimateFor(npc),
+            ["بدهی"] = session.IsDeveloperMode
+                ? npc.Debt > 0 ? $"{npc.Debt:0.0} سکه" : "ندارد"
+                : npc.Debt > 0 ? "دارد" : "ندارد",
+            ["مهارت"] = session.IsDeveloperMode
+                ? npc.Skill.ToString("0.0")
+                : npc.Skill switch
+                {
+                    >= 30 => "استادکار", >= 18 => "باتجربه",
+                    >= 8 => "در حال یادگیری", _ => "تازه‌کار",
+                },
             ["مکان"] = Locations.ById(npc.LocationId).Name,
             ["پول-بازیکن"] = session.Player.Money.ToString("0.00"),
             ["نان-بازیکن"] = session.Player.InventoryMutable[Good.Bread].ToString("0.0"),

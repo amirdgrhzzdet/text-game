@@ -98,6 +98,13 @@ public sealed class Person
     /// <summary>Learned skill (Amirhossein learning farming from Sara).</summary>
     public double Skill { get; internal set; }
 
+    /// <summary>Money owed to another named person, with interest included.
+    /// Zero means no debt. The creditor and due day are real state:
+    /// repayment, shame and default all grow out of them.</summary>
+    public double Debt { get; internal set; }
+    public string DebtCreditorId { get; internal set; } = "";
+    public int DebtDueDay { get; internal set; }
+
     /// <summary>True when the person has given up and left the village.</summary>
     public bool LeftVillage { get; internal set; }
 
