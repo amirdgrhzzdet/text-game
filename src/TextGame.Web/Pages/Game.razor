@@ -281,6 +281,20 @@
                     }
                 </div>
                 <p class="muted">در هر بحران قدرت فقط یک موضع می‌گیری: هشدار، حمایت، میانجی‌گری یا سکوت. هر چهار تا پیامد واقعی دارند.</p>
+                <h3>حکومت و مالیات</h3>
+                <div class="choices">
+                    @foreach (PoliticsChoice choice in _session.GovernanceChoices)
+                    {
+                        <button disabled="@(!choice.Enabled || _session.PlayerDown)" @onclick="() => ChooseGovernance(choice.Id)">
+                            @choice.Text
+                            @if (!choice.Enabled)
+                            {
+                                <small>بسته است: @choice.DisabledReason</small>
+                            }
+                        </button>
+                    }
+                </div>
+                <p class="muted">روزی یک کار سیاسی: دادخواست مالیات، حمایت علنی از حاکم، یا خواستن حسابرسی از نادر وقتی از رانتش خبر داری.</p>
             </section>
 
             <section class="panel narrative-panel">
@@ -666,6 +680,12 @@
         _scene = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
+    }
+
+    private void ChooseGovernance(string choiceId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.ChooseGovernance(choiceId)));
     }
 
     private void ChoosePolitics(string choiceId)

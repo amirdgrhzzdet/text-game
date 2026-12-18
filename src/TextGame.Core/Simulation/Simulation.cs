@@ -825,10 +825,12 @@ public sealed partial class Simulation
             trader.Money += revenue * 0.3;
         }
 
-        // Taxes fund the chief; farmers pay land tax (fix 3).
+        // Taxes fund the chief at the ruler's own rate: Farhad lightens
+        // them in drought, Michael squeezes. Real money, real pockets.
+        double taxRate = TaxRateOf(chief);
         foreach (Person person in _people)
             if (person.Id != chief.Id && person.IsAlive && !person.IsImprisoned)
-                Pay(person, chief, 0.05);
+                Pay(person, chief, 0.05 * taxRate);
 
         // Wages and allowances: every job has a defined daily income (fix 3).
         Pay(chief, _byId["mina"], 0.25);
@@ -851,7 +853,7 @@ public sealed partial class Simulation
         // chief, soldier wages from their patrons, public-works pay.
         foreach (PopulationGroup group in Population.Groups)
         {
-            double tax = Math.Min(group.Money, group.Count * 0.06);
+            double tax = Math.Min(group.Money, group.Count * 0.06 * taxRate);
             group.Money -= tax;
             chief.Money += tax;
         }
@@ -955,6 +957,7 @@ public sealed partial class Simulation
         NaderDecides(drought, day, events);
         MichaelDecides(drought, day, events);
         PoliticsDecides(drought, day, events);
+        GovernanceDecides(drought, day, events);
         NaderArmanDecides(day, drought, events);
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);

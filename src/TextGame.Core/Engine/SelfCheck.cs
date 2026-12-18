@@ -277,6 +277,17 @@ public static class SelfCheck
                    && loaded.Player.SwordId == "sword-iron";
         });
 
+        Check("سیاست: مالیات و مشروعیت حاکم واقعی است و دادخواست اثر دارد", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            string status = s.PoliticsStatusFa;
+            string petition = s.ChooseGovernance("petition-tax");
+            string again = s.ChooseGovernance("public-support");
+            return status.Contains("مالیات")
+                   && petition.Length > 10
+                   && again.Contains("امروز");
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

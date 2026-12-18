@@ -39,6 +39,8 @@ public sealed partial class Simulation
                        + Math.Max(0, 62 - MeanVillageSatisfaction) / 7.0
                        + Math.Max(0, RelationshipSystem.Get(_byId["nader"], "michael")) / 18.0
                        + Math.Max(0, RelationshipSystem.Get(_byId["bahram"], "michael")) / 25.0;
+        if (RulingChief.Id == "michael")
+            power += (LegitimacyOf(Michael) - 40) / 12.0;
         if (Michael.ProgressOf("amir-stance") == 1) power += 2.2; // bought inside man
         if (Michael.ProgressOf("player-stance") == 2) power += 2.5; // player support
         return power;
@@ -52,6 +54,7 @@ public sealed partial class Simulation
                        + Farhad.Health / 28.0
                        + Farhad.ProgressOf("preparedness")
                        + EventSystem.ConfidenceOf(Farhad, "michael-plot") * 5.0;
+        power += (LegitimacyOf(Farhad) - 55) / 10.0;
         if (Michael.ProgressOf("player-stance") == 1) power += 3.0; // warned
         if (Michael.ProgressOf("amir-stance") == 3) power += 3.0; // informer
         return power;

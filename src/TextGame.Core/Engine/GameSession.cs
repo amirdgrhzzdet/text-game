@@ -260,7 +260,19 @@ public sealed class GameSession
 
     /// <summary>Power in the village as the player can honestly see it.</summary>
     public string PoliticsStatusFa => _simulation.PoliticsStatusFa(
-        playerView: !IsDeveloperMode, developerView: IsDeveloperMode);
+        playerView: !IsDeveloperMode, developerView: IsDeveloperMode)
+        + " " + _simulation.GovernanceStatusFa(IsDeveloperMode);
+    public IReadOnlyList<PoliticsChoice> GovernanceChoices =>
+        _simulation.GovernanceChoices(IsDeveloperMode);
+
+    public string ChooseGovernance(string choiceId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی کار سیاسی کنی.";
+        (bool ok, string message) = _simulation.TryGovernanceChoice(
+            choiceId, CurrentDay, IsDeveloperMode);
+        if (ok) Log(message);
+        return message;
+    }
     public Person RulingChief => _simulation.RulingChief;
     public IReadOnlyList<PoliticsChoice> PoliticsChoices =>
         _simulation.PlayerPoliticsChoices(CurrentDay, IsDeveloperMode);
