@@ -15,10 +15,12 @@ public sealed partial class Simulation
     /// <summary>Cash a household tries to keep untouched.</summary>
     internal static double CashReserveTarget(Person person)
     {
-        double target = 6 + person.HouseholdMouths * 4;
-        target += person.Traits.Caution * 0.08;
+        // Roughly a month of household safety: below this, a hungry
+        // or broken-tool day is enough to send someone borrowing.
+        double target = 14 + person.HouseholdMouths * 7;
+        target += person.Traits.Caution * 0.12;
         if (person.Job is Job.Baker or Job.Trader or Job.Blacksmith)
-            target += 10; // working capital: tomorrow's stock comes first
+            target += 16; // working capital: tomorrow's stock comes first
         return target;
     }
 

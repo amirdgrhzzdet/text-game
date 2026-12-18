@@ -10,6 +10,7 @@ using static TextGame.ConsoleApp.PersianTerminal;
 //   dotnet run --project src/TextGame.Console -- --simulate -> 100-day experiment
 //   dotnet run --project src/TextGame.Console -- --dev      -> developer mode
 //   dotnet run --project src/TextGame.Console -- --check    -> ready-made checks
+//   dotnet run --project src/TextGame.Console -- --seeds    -> 100 worlds, statistics
 
 // Persian text needs UTF-8 on both sides of the console. On Windows the
 // legacy console also has its own code page, so set that to 65001 (UTF-8)
@@ -43,6 +44,13 @@ try
     }
     if (args.Contains("--simulate"))
         return RunExperiment();
+    if (args.Contains("--seeds"))
+    {
+        int count = 100;
+        int at = Array.IndexOf(args, "--seeds");
+        if (at + 1 < args.Length) int.TryParse(args[at + 1], out count);
+        return RunSeeds(Math.Clamp(count, 1, 5000));
+    }
     if (args.Contains("--week"))
     {
         int seed = 42;
@@ -578,6 +586,28 @@ static SimulationResult RunScenario(bool drought, string title)
     WriteLine("پول پایانی: " + string.Join("، ", s.FinalMoney.Select(kv => $"{kv.Key} {kv.Value:0.0}")));
     WriteLine($"زمان اجرای شبیه‌سازی: {stopwatch.Elapsed.TotalMilliseconds:0.0} میلی‌ثانیه");
     return result;
+}
+
+static int RunSeeds(int count)
+{
+    var stopwatch = Stopwatch.StartNew();
+    SeedRunReport r = SeedRunner.RunMany(count);
+    stopwatch.Stop();
+    WriteLine($"=== اجرای {r.Runs} جهان با بذر متفاوت، هر کدام {r.Days} روز با خشکسالی ===");
+    WriteLine($"جهان‌های خراب (قانون جهان شکست): {r.Failures.Count}");
+    foreach ((int seed, string error) in r.Failures)
+        WriteLine($"- بذر {seed}: {error}");
+    WriteLine($"مرگ شخصیت اسم‌دار: در {r.RunsWithDeathPercent:0.0}٪ جهان‌ها، میانگین {r.AverageDeaths:0.00} نفر در هر جهان");
+    WriteLine($"ترک روستا: در {r.RunsWithMigrationPercent:0.0}٪ جهان‌ها");
+    WriteLine($"ورشکستگی پایانی: میانگین {r.AverageBankruptcies:0.00} در هر جهان");
+    WriteLine($"بدهکار پایانی: میانگین {r.AverageFinalDebtors:0.00} نفر، مجموع بدهی میانگین {r.AverageFinalDebt:0.0} سکه، دیرکرد بدهی میانگین {r.AverageDebtDefaults:0.00}، قرض گرفته‌شده میانگین {r.AverageLoansTaken:0.00} بار");
+    WriteLine($"گرسنگی: میانگین {r.AverageHungerPersonDays:0} نفر-روز در هر جهان");
+    WriteLine($"رضایت میانگین: کمترینِ هر جهان به‌طور میانگین {r.AverageMinSatisfaction:0.0}، پایانی {r.AverageFinalSatisfaction:0.0}");
+    WriteLine($"بیشترین قیمت نان: میانگین {r.AverageMaxBreadPrice:0.00} سکه، بدترین جهان {r.WorstMaxBreadPrice:0.00} سکه");
+    WriteLine("بدترین جهان‌ها از نظر رضایت پایانی (بذر): " +
+              string.Join("، ", r.WorstSatisfactionSeeds));
+    WriteLine($"زمان اجرا: {stopwatch.Elapsed.TotalSeconds:0.0} ثانیه");
+    return r.Failures.Count == 0 ? 0 : 1;
 }
 
 static void PrintComparison(SimulationSummary drought, SimulationSummary normal)

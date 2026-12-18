@@ -141,10 +141,19 @@ public static class SelfCheck
         {
             GameSession s = GameSession.NewGame(42, GameMode.Normal);
             Person kaveh = s.PersonById("kaveh");
+            // Move money between real people so the ledger stays honest.
+            s.PersonById("farhad").Money += kaveh.Money;
             kaveh.Money = 0;
             kaveh.HungerStreak = 2;
             kaveh.ToolHealth = 20;
-            s.PersonById("nader").Money = 120;
+            Person nader = s.PersonById("nader");
+            if (nader.Money < 120)
+            {
+                double topUp = Math.Min(120 - nader.Money,
+                    s.PersonById("farhad").Money);
+                s.PersonById("farhad").Money -= topUp;
+                nader.Money += topUp;
+            }
             s.AdvanceDay();
             return kaveh.Debt > 0 && kaveh.DebtCreditorId == "nader";
         });
@@ -161,7 +170,11 @@ public static class SelfCheck
             Person loadedMina = loaded.PersonById("mina");
             bool saved = loadedMina.Debt == 6
                          && loadedMina.DebtCreditorId == "nader";
-            loadedMina.Money = 80;
+            double needed = Math.Max(0, 80 - loadedMina.Money);
+            double moved = Math.Min(needed,
+                loaded.PersonById("farhad").Money);
+            loaded.PersonById("farhad").Money -= moved;
+            loadedMina.Money += moved;
             loaded.AdvanceDay();
             return saved && loadedMina.Debt < 6;
         });
@@ -173,6 +186,9 @@ public static class SelfCheck
             s.AdvanceDay();
             return s.PersonById("sara").Skill > before;
         });
+
+        Check("اجرای چند بذر: جهان‌ها قانون را نمی‌شکنند", () =>
+            SeedRunner.RunMany(runs: 3, days: 100).Failures.Count == 0);
 
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
