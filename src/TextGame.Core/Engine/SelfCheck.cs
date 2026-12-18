@@ -337,6 +337,15 @@ public static class SelfCheck
                    && s.ReligionStatusFa.Length > 10;
         });
 
+        Check("بازیکن مجازی و بازپخش دقیق همان اجرا", () =>
+        {
+            ReplayLog log = VirtualPlayers.Play("economic", 42, days: 20);
+            (bool replayOk, _) = VirtualPlayers.Replay(log);
+            ReplayLog idle = VirtualPlayers.Play("idle", 7, days: 20);
+            (bool idleOk, _) = VirtualPlayers.Replay(idle);
+            return replayOk && idleOk && log.Actions.Count > 50;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

@@ -11,6 +11,7 @@ using static TextGame.ConsoleApp.PersianTerminal;
 //   dotnet run --project src/TextGame.Console -- --dev      -> developer mode
 //   dotnet run --project src/TextGame.Console -- --check    -> ready-made checks
 //   dotnet run --project src/TextGame.Console -- --seeds    -> 100 worlds, statistics
+//   dotnet run --project src/TextGame.Console -- --virtual  -> virtual players + replay
 
 // Persian text needs UTF-8 on both sides of the console. On Windows the
 // legacy console also has its own code page, so set that to 65001 (UTF-8)
@@ -41,6 +42,11 @@ try
         (bool ok, IReadOnlyList<string> lines) = SelfCheck.Run();
         foreach (string line in lines) WriteLine(line);
         return ok ? 0 : 1;
+    }
+    if (args.Contains("--virtual"))
+    {
+        foreach (string line in VirtualPlayers.RunAll()) WriteLine(line);
+        return 0;
     }
     if (args.Contains("--simulate"))
         return RunExperiment();

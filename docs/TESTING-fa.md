@@ -128,3 +128,9 @@ dotnet run --project src/TextGame.Console -- --seeds
 ## پیش‌نمایش دین تازه
 
 در تب اتفاق و سیاست وضعیت «بندگان خدا» را ببین و کمک، موعظه یا مخالفت را امتحان کن.
+
+## بازیکن مجازی و بازپخش
+
+```powershell
+dotnet run --project src/TextGame.Console -- --virtual
+```
