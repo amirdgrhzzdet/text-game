@@ -666,6 +666,18 @@ public static class Dialogue
         GameSession session, Person npc, string text,
         Dictionary<string, string>? extra = null)
     {
+        // System notes in parentheses are for the writer, not the
+        // player: "(رابطه +۲)" and friends never reach the screen.
+        text = string.Join("\n", text.Split('\n').Where(line =>
+        {
+            string trimmed = line.Trim();
+            if (!trimmed.StartsWith('(') || !trimmed.EndsWith(')'))
+                return true;
+            string[] systemWords =
+                ["رابطه", "اعتماد", "کینه", "چیزی عوض", "اطلاعات گرفتی",
+                 "پیامد", "رضایت", "خاطره", "قول", "دانش"];
+            return !systemWords.Any(word => trimmed.Contains(word));
+        }));
         var values = new Dictionary<string, string>
         {
             ["نام"] = npc.Name,
