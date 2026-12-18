@@ -146,7 +146,8 @@ public sealed partial class Simulation
         GameEvent ev = RecordEvent("tool-accusation", day, "square",
             "rostam", "kaveh", outcome, pending.CauseInstanceId, DayPart.Evening);
         events.Add($"رستم در میدان، کاوه را به دزدی ابزار متهم کرد؛ {outcome}");
-        RelationshipSystem.Adjust(rostam, kaveh, -45);
+        RelationshipSystem.RecordBetrayal(rostam, kaveh, 2.0, day,
+            "ابزار خوبم را دزدید و ابزار فرسوده‌اش را جا گذاشت.");
         rostam.Satisfaction = Clamp(rostam.Satisfaction - 6, 0, 100);
         kaveh.Satisfaction = Clamp(kaveh.Satisfaction - 5, 0, 100);
         RelationshipSystem.Remember(rostam, day,

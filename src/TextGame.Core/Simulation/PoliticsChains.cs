@@ -380,7 +380,9 @@ public sealed partial class Simulation
             Farhad.GoalProgressMutable["preparedness"] =
                 Farhad.ProgressOf("preparedness") + 3;
             RelationshipSystem.Adjust(Amir, Farhad, 10);
-            RelationshipSystem.Adjust(Amir, Michael, -18);
+            RelationshipSystem.AdjustTrust(Farhad, Amir.Id, 25);
+            RelationshipSystem.RecordBetrayal(Michael, Amir, 2.0, day,
+                "پولم را گرفت و خبر نقشه‌ام را به پدرم داد.");
             RelationshipSystem.Remember(Amir, day,
                 "پول مایکل را گرفتم و خبر نقشه‌اش را به فرهاد دادم.");
             RelationshipSystem.Remember(Farhad, day,

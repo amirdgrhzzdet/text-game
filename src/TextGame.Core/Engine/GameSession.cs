@@ -403,6 +403,8 @@ public sealed class GameSession
                 "mine" => $"آهن روستا: {Stock(Good.Iron):0.0} واحد | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
                 "smithy" => $"ابزار موجود: {Stock(Good.Tools):0.0} | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
                 "chief-house" => $"ذخیره اضطراری گندم کدخدا: {PersonById("farhad").InventoryMutable[Good.Wheat]:0.0} واحد.",
+                "forest" => $"درخت‌های جنگل: {_simulation.ForestTrees:0} | قیمت هر واحد چوب: {Prices[Good.Wood]:0.00} سکه. {EquipmentLabelFa}",
+                "forest-road" => "جاده از روستا بیرون می‌رود؛ یک سرش میدان است و سر دیگرش جنگل آذرکوه.",
                 _ => $"رضایت میانگین مردم: {MeanSatisfaction:0.0} از ۱۰۰ | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
             };
         }
@@ -421,6 +423,8 @@ public sealed class GameSession
                 "mine" => $"معدن‌کارها سر کارند | قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
                 "smithy" => $"ابزار و سفارش تعمیر در آهنگری دیده می‌شود | قیمت ابزار: {Prices[Good.Tools]:0.00} سکه.",
                 "chief-house" => "خانه کدخداست؛ از ذخیره و حساب داخلی‌اش خبر دقیقی نداری.",
+                "forest" => $"درخت‌های بلند آذرکوه دور و برت است؛ قیمت هر واحد چوب {Prices[Good.Wood]:0.00} سکه است. {EquipmentLabelFa}",
+                "forest-road" => "جاده خاکی خروجی روستا؛ از اینجا می‌توانی به جنگل آذرکوه بروی یا به میدان برگردی.",
                 _ => $"{VillageMoodLabelFa} | قیمت نان: {Prices[Good.Bread]:0.00} سکه.",
             };
         }
@@ -454,6 +458,62 @@ public sealed class GameSession
         Player.Satisfaction = Math.Clamp(Player.Satisfaction - 1, 0, 100);
         Log(message);
         return message + $" سلامتت {Player.Health:0} شد.";
+    }
+
+    /// <summary>Buys a graded axe or sword from Davud (smithy) or
+    /// Nader (market). The seller must be where the player stands.</summary>
+    public string BuyEquipment(string sellerId, string itemId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی خرید کنی.";
+        string needed = sellerId == "davud" ? "smithy" : "market";
+        if (PlayerLocationId != needed)
+            return sellerId == "davud"
+                ? "تبر و شمشیر داوود در آهنگری فروخته می‌شود؛ اول به آهنگری برو."
+                : "وسیله‌های نادر در بازار فروخته می‌شود؛ اول به بازار برو.";
+        (bool ok, string message) = _simulation.PlayerBuyEquipment(sellerId, itemId);
+        if (ok) Log(message);
+        return message;
+    }
+
+    /// <summary>Fells one tree in the Azarkuh forest with the owned axe.</summary>
+    public string ChopTree()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی درخت ببری.";
+        if (PlayerLocationId != "forest")
+            return "اینجا جنگل نیست؛ از میدان به جاده خروجی روستا و بعد به جنگل آذرکوه برو.";
+        (bool ok, string message) = _simulation.PlayerChopTree(CurrentDay);
+        if (ok)
+        {
+            Player.Health = Math.Clamp(Player.Health - 1, 0, 100);
+            Log(message);
+        }
+        return message;
+    }
+
+    /// <summary>Sells cut wood to Davud (smithy) or Nader (market).</summary>
+    public string SellWood(string buyerId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی بفروشی.";
+        string needed = buyerId == "davud" ? "smithy" : "market";
+        if (PlayerLocationId != needed)
+            return "چوب را در آهنگری به داوود یا در بازار به نادر بفروش.";
+        (bool ok, string message) = _simulation.PlayerSellWood(buyerId);
+        if (ok) Log(message);
+        return message;
+    }
+
+    public string EquipmentLabelFa
+    {
+        get
+        {
+            EquipmentItem? axe = Equipment.ById(Player.AxeId);
+            EquipmentItem? sword = Equipment.ById(Player.SwordId);
+            string axeText = axe is null ? "تبر نداری"
+                : $"{axe.NameFa} (کلاس {axe.Level}، دوام {Player.AxeDurability:0})";
+            string swordText = sword is null ? "شمشیر نداری"
+                : $"{sword.NameFa} (کلاس {sword.Level}، قدرت {sword.Power:0}، دوام {Player.SwordDurability:0})";
+            return $"{axeText} | {swordText} | چوب: {Player.InventoryMutable[Good.Wood]:0.0} واحد";
+        }
     }
 
     /// <summary>Buys porridge at the market; the second food.</summary>

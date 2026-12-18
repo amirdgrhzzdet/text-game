@@ -14,6 +14,8 @@ public sealed record SeedRunReport(
     double AverageFinalDebt,
     double AverageDebtDefaults,
     double AverageLoansTaken,
+    double AverageSecretsSold,
+    double AverageGrudgeRevenge,
     double AverageHungerPersonDays,
     double AverageMinSatisfaction,
     double AverageFinalSatisfaction,
@@ -38,7 +40,7 @@ public static class SeedRunner
         var finalSatisfaction = new List<(int Seed, double Value)>();
         int deathRuns = 0, migrationRuns = 0;
         double deaths = 0, bankruptcies = 0, debtors = 0, debt = 0,
-            defaults = 0, loans = 0, hunger = 0, minSatisfaction = 0,
+            defaults = 0, loans = 0, secrets = 0, revenge = 0, hunger = 0, minSatisfaction = 0,
             finalSat = 0, maxBread = 0, worstBread = 0;
         int completed = 0;
 
@@ -60,6 +62,10 @@ public static class SeedRunner
                 defaults += result.People.Sum(p => p.ProgressOf("debt-defaults"));
                 loans += result.Days.Sum(d => d.EventData.Count(
                     e => e.KindId == "household-loan"));
+                secrets += result.Days.Sum(d => d.EventData.Count(
+                    e => e.KindId == "secret-sold"));
+                revenge += result.Days.Sum(d => d.EventData.Count(
+                    e => e.KindId == "grudge-revenge"));
                 hunger += result.Summary.HungerPersonDays;
                 minSatisfaction += result.Summary.MinMeanSatisfaction;
                 finalSat += result.Summary.FinalMeanSatisfaction;
@@ -87,6 +93,8 @@ public static class SeedRunner
             AverageFinalDebt: Avg(debt),
             AverageDebtDefaults: Avg(defaults),
             AverageLoansTaken: Avg(loans),
+            AverageSecretsSold: Avg(secrets),
+            AverageGrudgeRevenge: Avg(revenge),
             AverageHungerPersonDays: Avg(hunger),
             AverageMinSatisfaction: Avg(minSatisfaction),
             AverageFinalSatisfaction: Avg(finalSat),

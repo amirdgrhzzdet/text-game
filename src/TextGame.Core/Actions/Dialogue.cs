@@ -403,6 +403,55 @@ public static class Dialogue
             case "کشف-پول":
                 session.RevealMoney(npc);
                 break;
+            case "اعتماد":
+                RelationshipSystem.AdjustTrust(npc, player.Id, effect.Number);
+                break;
+            case "کینه":
+                npc.GrudgesMutable[player.Id] = Math.Clamp(
+                    RelationshipSystem.GrudgeOf(npc, player.Id) + effect.Number, 0, 100);
+                break;
+            case "آشتی":
+                RelationshipSystem.Reconcile(npc, player, effect.Number, day);
+                break;
+            case "خیانت":
+                RelationshipSystem.RecordBetrayal(npc, player, effect.Number, day,
+                    Render(session, npc, effect.Arg, extra));
+                break;
+            case "پرداخت-بدهی-او":
+                if (npc.Debt > 0 && player.Money >= npc.Debt)
+                {
+                    Person creditor = session.PersonById(npc.DebtCreditorId);
+                    double amount = npc.Debt;
+                    session.Simulation.TryPlayerGiveMoney(creditor, amount);
+                    npc.Debt = 0;
+                    npc.DebtCreditorId = "";
+                    RelationshipSystem.AdjustTrust(npc, player.Id, 18);
+                    RelationshipSystem.Adjust(player, npc, 8);
+                    RelationshipSystem.Remember(npc, day,
+                        "بازیکن بدهی‌ام را پرداخت؛ این لطف را فراموش نمی‌کنم.");
+                }
+                break;
+            case "میانجیگری-کینه":
+            {
+                (Person? enemy, double grudge) = StrongestGrudge(session, npc);
+                if (enemy is not null && player.Money >= 3)
+                {
+                    session.Simulation.TryPlayerGiveMoney(npc, 3);
+                    RelationshipSystem.Reconcile(npc, enemy, 35, day);
+                    RelationshipSystem.AdjustTrust(npc, player.Id, 8);
+                }
+                break;
+            }
+            case "تشویق-انتقام":
+            {
+                (Person? enemy, double grudge) = StrongestGrudge(session, npc);
+                if (enemy is not null)
+                {
+                    npc.GrudgesMutable[enemy.Id] = Math.Clamp(grudge + 20, 0, 100);
+                    RelationshipSystem.AdjustTrust(npc, player.Id, 3);
+                }
+                break;
+            }
             case "قول":
                 var (title, description, target2, deadlineDays) = CommitmentDefinition(npc);
                 int deadline = session.CurrentDay + deadlineDays;
@@ -442,7 +491,7 @@ public static class Dialogue
         foreach (char c in npc.Id) hash = hash * 31 + c;
         hash = hash * 31 + session.CurrentDay;
         hash = hash * 31 + npc.TalkCount;
-        return (hash & 1) == 0 ? 0 : 1;
+        return (hash & 3);
     }
 
     private static bool ConditionHolds(GameSession session, Person npc, DialogueCondition condition) =>
@@ -474,6 +523,12 @@ public static class Dialogue
                        && done.GiverId == npc.Id;
             case "تنوع-الف": return Variation(session, npc) == 0;
             case "تنوع-ب": return Variation(session, npc) == 1;
+            case "تنوع-ج": return Variation(session, npc) == 2;
+            case "تنوع-د": return Variation(session, npc) == 3;
+            case "بدهکار": return npc.Debt > 0;
+            case "گرسنه": return npc.HungerStreak > 0;
+            case "کینه-دارد": return StrongestGrudge(session, npc).Enemy is not null;
+            case "راز-دارد": return FreshKnowledge(session, npc) is not null;
             case "اتفاق-تازه":
                 return FreshKnowledge(session, npc) is not null
                        && (session.IsDeveloperMode || npc.Traits.Social >= 55
@@ -504,6 +559,8 @@ public static class Dialogue
             double actual = field switch
             {
                 "رابطه" => RelationshipSystem.Get(session.Player, npc.Id),
+                "اعتماد" => RelationshipSystem.TrustOf(npc, session.Player.Id),
+                "کینه" => RelationshipSystem.GrudgeOf(npc, session.Player.Id),
                 "رضایت" => npc.Satisfaction,
                 "اجتماعی" => npc.Traits.Social,
                 "طمع" => npc.Traits.Greed,
@@ -538,7 +595,14 @@ public static class Dialogue
     private static void LearnFromConversation(
         GameSession session, Person npc, string choiceId)
     {
-        if (choiceId is "ask" or "request")
+        if (choiceId == "grudge-talk")
+        {
+            (Person? enemy, double grudge) = StrongestGrudge(session, npc);
+            if (enemy is not null)
+                session.TeachPlayer($"grudge-{npc.Id}", KnowledgeSource.Told, 0.85,
+                    $"{npc.Name} از {enemy.Name} کینه دارد و خیانتش را فراموش نکرده است.");
+        }
+        if (choiceId is "ask" or "request" or "secret-talk")
         {
             KnowledgeEntry? known = FreshKnowledge(session, npc);
             double relationship = RelationshipSystem.Get(session.Player, npc.Id);
@@ -682,6 +746,24 @@ public static class Dialogue
                              || session.PlayerKnows("nader-rent-seeking")
                 ? session.Simulation.NaderSupportFa()
                 : "هنوز موضعش را نمی‌دانی",
+            ["اعتماد"] = session.IsDeveloperMode
+                ? RelationshipSystem.TrustOf(npc, session.Player.Id).ToString("0")
+                : RelationshipSystem.TrustOf(npc, session.Player.Id) switch
+                {
+                    >= 40 => "زیاد", >= 15 => "متوسط", >= -10 => "کم",
+                    _ => "اصلاً ندارد",
+                },
+            ["کینه"] = session.IsDeveloperMode
+                ? RelationshipSystem.GrudgeOf(npc, session.Player.Id).ToString("0")
+                : RelationshipSystem.GrudgeOf(npc, session.Player.Id) switch
+                {
+                    >= 50 => "سنگین", >= 25 => "دارد", > 0 => "کم", _ => "ندارد",
+                },
+            ["دشمن"] = StrongestGrudge(session, npc).Enemy?.Name ?? "کسی",
+            ["دوست"] = session.People
+                .Where(p => p.Id != npc.Id)
+                .OrderByDescending(p => RelationshipSystem.TrustOf(npc, p.Id))
+                .FirstOrDefault()?.Name ?? "کسی",
             ["وضعیت-آرمان"] = session.IsDeveloperMode
                                || session.PlayerKnows("nader-arman-funding")
                                || session.PlayerKnows("arman-preaching")
@@ -699,6 +781,18 @@ public static class Dialogue
                 : throw new DialogueContentException(
                     $"جای خالی {{{name}}} در این متن مقدار ندارد.");
         });
+    }
+
+    private static (Person? Enemy, double Grudge) StrongestGrudge(
+        GameSession session, Person npc)
+    {
+        (string id, double grudge) = npc.GrudgesMutable
+            .Where(kv => kv.Value >= 25 && kv.Key != session.Player.Id)
+            .OrderByDescending(kv => kv.Value)
+            .Select(kv => (kv.Key, kv.Value))
+            .FirstOrDefault();
+        return id is null ? (null, 0)
+            : (session.People.FirstOrDefault(p => p.Id == id), grudge);
     }
 
     private static string AmountLabel(double amount) => amount switch

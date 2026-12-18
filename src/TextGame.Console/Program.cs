@@ -601,6 +601,7 @@ static int RunSeeds(int count)
     WriteLine($"ترک روستا: در {r.RunsWithMigrationPercent:0.0}٪ جهان‌ها");
     WriteLine($"ورشکستگی پایانی: میانگین {r.AverageBankruptcies:0.00} در هر جهان");
     WriteLine($"بدهکار پایانی: میانگین {r.AverageFinalDebtors:0.00} نفر، مجموع بدهی میانگین {r.AverageFinalDebt:0.0} سکه، دیرکرد بدهی میانگین {r.AverageDebtDefaults:0.00}، قرض گرفته‌شده میانگین {r.AverageLoansTaken:0.00} بار");
+    WriteLine($"خیانت: فروش راز میانگین {r.AverageSecretsSold:0.00} بار و انتقام کینه میانگین {r.AverageGrudgeRevenge:0.00} بار در هر جهان");
     WriteLine($"گرسنگی: میانگین {r.AverageHungerPersonDays:0} نفر-روز در هر جهان");
     WriteLine($"رضایت میانگین: کمترینِ هر جهان به‌طور میانگین {r.AverageMinSatisfaction:0.0}، پایانی {r.AverageFinalSatisfaction:0.0}");
     WriteLine($"بیشترین قیمت نان: میانگین {r.AverageMaxBreadPrice:0.00} سکه، بدترین جهان {r.WorstMaxBreadPrice:0.00} سکه");

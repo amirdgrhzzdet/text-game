@@ -60,6 +60,10 @@ public static class SaveGame
         public int TalksToday { get; set; }
         public Dictionary<Good, double> Inventory { get; set; } = new();
         public Dictionary<string, double> Relationships { get; set; } = new();
+        // Optional: saves from before trust/grudge derive trust from
+        // relationships and start with no grudges.
+        public Dictionary<string, double> Trust { get; set; } = new();
+        public Dictionary<string, double> Grudges { get; set; } = new();
         public List<string> Memory { get; set; } = new();
         // Optional so saves written before character depth existed
         // still load with honest defaults (no cellar, no skill yet).
@@ -71,6 +75,11 @@ public static class SaveGame
         public double Debt { get; set; }
         public string DebtCreditorId { get; set; } = "";
         public int DebtDueDay { get; set; }
+        // Optional: saves from before equipment load with none.
+        public string AxeId { get; set; } = "";
+        public double AxeDurability { get; set; }
+        public string SwordId { get; set; } = "";
+        public double SwordDurability { get; set; }
         public bool LeftVillage { get; set; }
         // Optional: saves from before death/imprisonment load alive and free.
         public bool? IsAlive { get; set; }
@@ -143,6 +152,8 @@ public static class SaveGame
         public double ExternalOut { get; set; }
         public double CrisisImported { get; set; }
         public double PlayerBreadBoughtToday { get; set; }
+        // Optional: saves from before the forest load with a full forest.
+        public double? ForestTrees { get; set; }
     }
 
     private sealed class SaveDto
@@ -237,6 +248,8 @@ public static class SaveGame
         TalksToday = person.TalksToday,
         Inventory = new Dictionary<Good, double>(person.InventoryMutable),
         Relationships = new Dictionary<string, double>(person.RelationshipsMutable),
+        Trust = new Dictionary<string, double>(person.TrustMutable),
+        Grudges = new Dictionary<string, double>(person.GrudgesMutable),
         Memory = new List<string>(person.MemoryMutable),
         HiddenWheat = person.HiddenWheat,
         Suspicion = person.Suspicion,
@@ -245,6 +258,10 @@ public static class SaveGame
         Debt = person.Debt,
         DebtCreditorId = person.DebtCreditorId,
         DebtDueDay = person.DebtDueDay,
+        AxeId = person.AxeId,
+        AxeDurability = person.AxeDurability,
+        SwordId = person.SwordId,
+        SwordDurability = person.SwordDurability,
         LeftVillage = person.LeftVillage,
         IsAlive = person.IsAlive,
         IsImprisoned = person.IsImprisoned,
@@ -273,6 +290,14 @@ public static class SaveGame
         person.RelationshipsMutable.Clear();
         foreach ((string id, double value) in dto.Relationships)
             person.RelationshipsMutable[id] = value;
+        person.TrustMutable.Clear();
+        if (dto.Trust is not null)
+            foreach ((string id, double value) in dto.Trust)
+                person.TrustMutable[id] = value;
+        person.GrudgesMutable.Clear();
+        if (dto.Grudges is not null)
+            foreach ((string id, double value) in dto.Grudges)
+                person.GrudgesMutable[id] = value;
         person.MemoryMutable.Clear();
         person.MemoryMutable.AddRange(dto.Memory);
         person.HiddenWheat = dto.HiddenWheat;
@@ -282,6 +307,10 @@ public static class SaveGame
         person.Debt = dto.Debt;
         person.DebtCreditorId = dto.DebtCreditorId ?? "";
         person.DebtDueDay = dto.DebtDueDay;
+        person.AxeId = dto.AxeId ?? "";
+        person.AxeDurability = dto.AxeDurability;
+        person.SwordId = dto.SwordId ?? "";
+        person.SwordDurability = dto.SwordDurability;
         person.LeftVillage = dto.LeftVillage;
         person.IsAlive = dto.IsAlive ?? true;
         person.IsImprisoned = dto.IsImprisoned;
@@ -331,6 +360,7 @@ public static class SaveGame
                 ExternalOut = snapshot.ExternalOut,
                 CrisisImported = snapshot.CrisisImported,
                 PlayerBreadBoughtToday = snapshot.PlayerBreadBoughtToday,
+                ForestTrees = snapshot.ForestTrees,
             },
             Player = ToDto(session.Player),
             People = session.People.Select(ToDto).ToList(),
@@ -488,6 +518,7 @@ public static class SaveGame
         var player = new Person("player", "تو", 25, Job.Player, new Traits(50, 30, 60, 50, 50));
         int worldSeed = dto.WorldSeed > 0 ? dto.WorldSeed : Simulation.DefaultSeed;
         var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
+        FillMissingGoods(dto);
         Validate(dto, sourceName, simulation);
         ApplyDto(player, dto.Player);
         foreach (PersonDto personDto in dto.People)
@@ -559,6 +590,7 @@ public static class SaveGame
             ExternalOut = sim.ExternalOut,
             CrisisImported = sim.CrisisImported,
             PlayerBreadBoughtToday = sim.PlayerBreadBoughtToday,
+            ForestTrees = sim.ForestTrees ?? 400,
             EventState = new EventSystem.Snapshot
             {
                 Events = (dto.Events ?? []).Select(e => new GameEvent(
@@ -633,6 +665,31 @@ public static class SaveGame
     /// Only structure and sanity are checked; the numbers themselves
     /// stay the player's to edit in the open JSON.
     /// </summary>
+    /// <summary>Saves from before a good existed (wood) load with zero
+    /// of it everywhere instead of failing as corrupt.</summary>
+    private static void FillMissingGoods(SaveDto dto)
+    {
+        void Fill(Dictionary<Good, double>? dict)
+        {
+            if (dict is null) return;
+            foreach (Good good in Enum.GetValues<Good>())
+                dict.TryAdd(good, 0);
+        }
+        if (dto.Simulation is { } sim)
+        {
+            Fill(sim.InitialStock); Fill(sim.Produced);
+            Fill(sim.ConvertedIn); Fill(sim.ConvertedOut);
+            Fill(sim.Consumed); Fill(sim.Exported); Fill(sim.Imported);
+        }
+        Fill(dto.Player?.Inventory);
+        if (dto.People is not null)
+            foreach (PersonDto person in dto.People) Fill(person.Inventory);
+        if (dto.Population is not null)
+            foreach (PopulationGroupDto group in dto.Population) Fill(group.Inventory);
+        Fill(dto.LastReport?.Prices);
+        Fill(dto.LastReport?.TotalStocks);
+    }
+
     private static void Validate(SaveDto dto, string path, Simulation simulation)
     {
         SaveGameException Bad(string reason) => new(
@@ -706,6 +763,12 @@ public static class SaveGame
                     && person.Relationships.All(kv => knownIds.Contains(kv.Key)
                                                        && double.IsFinite(kv.Value)),
                 $"رابطه‌های {who} درست نیستند");
+            Require((person.Trust is null || person.Trust.All(kv =>
+                        knownIds.Contains(kv.Key) && double.IsFinite(kv.Value)))
+                    && (person.Grudges is null || person.Grudges.All(kv =>
+                        knownIds.Contains(kv.Key) && double.IsFinite(kv.Value)
+                        && kv.Value >= -1e-9)),
+                $"اعتماد و کینه‌های {who} درست نیستند");
             Require(person.Memory is not null && person.Memory.All(m => m is not null),
                 $"خاطره‌های {who} درست نیستند");
             Require(person.Knowledge is null || person.Knowledge.All(k =>

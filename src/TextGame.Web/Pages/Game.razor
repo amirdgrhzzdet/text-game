@@ -17,7 +17,8 @@
                 پول: <b>@Fa(_session.Player.Money, "0.00")</b> سکه |
                 نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
                 آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.0")</b> |
-                سلامت: <b>@Fa(_session.Player.Health, "0")</b>
+                سلامت: <b>@Fa(_session.Player.Health, "0")</b> |
+                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.0")</b>
             </div>
         }
     </header>
@@ -84,7 +85,8 @@
                         </button>
                     }
                 </div>
-                <p class="muted">فقط مکان‌هایی که از اینجا جاده مستقیم دارند فعال‌اند. جاده پایین نقشه ورودی روستاست.</p>
+                <p class="muted">فقط مکان‌هایی که از اینجا جاده مستقیم دارند فعال‌اند. از میدان به جاده خروجی روستا و بعد جنگل آذرکوه می‌رسی.</p>
+                <p>@_session.EquipmentLabelFa</p>
                 <p>@_session.LocationInfo()</p>
             </section>
 
@@ -104,6 +106,36 @@
                         <span>خرید آش گندم (هر واحد @Fa(_session.Prices[Good.Porridge], "0.00") سکه):</span>
                         <input type="number" min="1" max="30" step="1" @bind="_porridgeCount" />
                         <button disabled="@_session.PlayerDown" @onclick="BuyPorridge">بخر</button>
+                    </div>
+                }
+                @if (_session.PlayerLocationId is "smithy" or "market")
+                {
+                    string sellerId = _session.PlayerLocationId == "smithy" ? "davud" : "nader";
+                    <p><b>تبر و شمشیر @(_session.PlayerLocationId == "smithy" ? "داوود آهنگر" : "نادر"):</b>
+                    @(_session.PlayerLocationId == "smithy" ? "قیمت منصفانه، تا کلاس فولادی." : "همه کلاس‌ها هست، ولی گران‌تر.")</p>
+                    <div class="choices">
+                        @foreach ((EquipmentItem item, double price) in Equipment.ShopOf(sellerId))
+                        {
+                            <button disabled="@(_session.PlayerDown || _session.Player.Money < price)"
+                                    @onclick="() => BuyEquipment(sellerId, item.Id)">
+                                @item.NameFa — کلاس @Fa(item.Level) (@item.ClassFa) | @item.PowerLabelFa | دوام @Fa(item.Durability, "0") | @Fa(price, "0.0") سکه
+                            </button>
+                        }
+                    </div>
+                    <div class="row">
+                        <button disabled="@(_session.PlayerDown || _session.Player.Inventory[Good.Wood] < 0.5)"
+                                @onclick="() => SellWood(sellerId)">
+                            فروش همه چوب‌ها (@Fa(_session.Player.Inventory[Good.Wood], "0.0") واحد، هر واحد @Fa(_session.Prices[Good.Wood], "0.00") سکه)
+                        </button>
+                    </div>
+                }
+                @if (_session.PlayerLocationId == "forest")
+                {
+                    <div class="row">
+                        <button class="primary" disabled="@_session.PlayerDown" @onclick="ChopTree">
+                            قطع یک درخت جنگل آذرکوه با تبر
+                        </button>
+                        <span class="muted">روزی حداکثر دو درخت؛ تبر فرسوده می‌شود و جنگل کم‌کم دوباره سبز می‌شود.</span>
                     </div>
                 }
                 <div class="row">
@@ -396,13 +428,16 @@
         ["farm"] = (50, 84),
         ["mine"] = (14, 86),
         ["smithy"] = (26, 68),
+        ["forest-road"] = (72, 72),
+        ["forest"] = (88, 90),
     };
 
     private static readonly (string, string)[] Roads =
     [
         ("square", "bakery"), ("square", "farm"), ("square", "smithy"),
         ("square", "market"), ("farm", "mine"), ("mine", "smithy"),
-        ("market", "chief-house"),
+        ("market", "chief-house"), ("square", "forest-road"),
+        ("forest-road", "forest"),
     ];
 
     private static string Icon(string id) => id switch
@@ -414,6 +449,8 @@
         "farm" => "🌾",
         "mine" => "⛏",
         "smithy" => "🔨",
+        "forest-road" => "🛤️",
+        "forest" => "🌲",
         _ => "•",
     };
 
@@ -619,6 +656,24 @@
     {
         if (_session is null) return;
         Guard(() => Say(_session.BuyPorridge(Math.Clamp(_porridgeCount, 1, 30))));
+    }
+
+    private void BuyEquipment(string sellerId, string itemId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.BuyEquipment(sellerId, itemId)));
+    }
+
+    private void ChopTree()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.ChopTree()));
+    }
+
+    private void SellWood(string buyerId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.SellWood(buyerId)));
     }
 
     private void Work()

@@ -105,6 +105,13 @@ public sealed class Person
     public string DebtCreditorId { get; internal set; } = "";
     public int DebtDueDay { get; internal set; }
 
+    /// <summary>Owned axe/sword (catalog ids in Equipment) and their
+    /// remaining durability. Empty id means none owned yet.</summary>
+    public string AxeId { get; internal set; } = "";
+    public double AxeDurability { get; internal set; }
+    public string SwordId { get; internal set; } = "";
+    public double SwordDurability { get; internal set; }
+
     /// <summary>True when the person has given up and left the village.</summary>
     public bool LeftVillage { get; internal set; }
 
@@ -169,6 +176,20 @@ public sealed class Person
     /// memory. A secret nobody witnessed is not in here, so nobody can
     /// react to it; rumour, spying and betrayal all grow out of this.
     /// </summary>
+    /// <summary>Trust in each other person (-100..100), asymmetric:
+    /// Farhad may trust Amirhossein while Michael never will again.
+    /// Missing entries derive from the relationship value.</summary>
+    private readonly Dictionary<string, double> _trust = new();
+    public IReadOnlyDictionary<string, double> Trust => _trust;
+    internal Dictionary<string, double> TrustMutable => _trust;
+
+    /// <summary>Grudge held against each other person (0..100). Betrayal
+    /// feeds it; time, apology and compensation drain it. A grudge is
+    /// what turns a past betrayal into a future revenge.</summary>
+    private readonly Dictionary<string, double> _grudges = new();
+    public IReadOnlyDictionary<string, double> Grudges => _grudges;
+    internal Dictionary<string, double> GrudgesMutable => _grudges;
+
     private readonly Dictionary<string, KnowledgeEntry> _knowledge = new();
     public IReadOnlyDictionary<string, KnowledgeEntry> Knowledge => _knowledge;
     internal Dictionary<string, KnowledgeEntry> KnowledgeMutable => _knowledge;

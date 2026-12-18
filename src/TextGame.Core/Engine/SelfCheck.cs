@@ -190,6 +190,67 @@ public static class SelfCheck
         Check("اجرای چند بذر: جهان‌ها قانون را نمی‌شکنند", () =>
             SeedRunner.RunMany(runs: 3, days: 100).Failures.Count == 0);
 
+        Check("خیانت: اعتماد قربانی می‌ریزد و کینه ساخته می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person rostam = s.PersonById("rostam");
+            Person kaveh = s.PersonById("kaveh");
+            double trustBefore = RelationshipSystem.TrustOf(rostam, "kaveh");
+            RelationshipSystem.RecordBetrayal(rostam, kaveh, 2.0, 5,
+                "ابزارم را دزدید.");
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره خیانت");
+            Person loadedRostam = loaded.PersonById("rostam");
+            return RelationshipSystem.TrustOf(rostam, "kaveh") < trustBefore
+                   && RelationshipSystem.GrudgeOf(rostam, "kaveh") > 0
+                   && RelationshipSystem.GrudgeOf(loadedRostam, "kaveh") > 0;
+        });
+
+        Check("جنگل: خرید تبر، خروج از روستا، قطع درخت و فروش چوب", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.Travel("smithy");
+            string bought = s.BuyEquipment("davud", "axe-iron");
+            s.Travel("square");
+            s.Travel("forest-road");
+            string arrived = s.Travel("forest");
+            string chopped = s.ChopTree();
+            double wood = s.Player.InventoryMutable[Good.Wood];
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره جنگل");
+            s.Travel("forest-road");
+            s.Travel("square");
+            s.Travel("smithy");
+            string sold = s.SellWood("davud");
+            return bought.Contains("تبر آهنی")
+                   && arrived.Contains("جنگل آذرکوه")
+                   && chopped.Contains("چوب")
+                   && wood > 0
+                   && loaded.Player.AxeId == "axe-iron"
+                   && loaded.PlayerLocationId == "forest"
+                   && sold.Contains("فروختی");
+        });
+
+        Check("دیالوگ: انتخاب‌های رابطه‌ای بر اساس کینه و اعتماد باز می‌شوند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person rostam = s.PersonById("rostam");
+            Person kaveh = s.PersonById("kaveh");
+            RelationshipSystem.RecordBetrayal(rostam, kaveh, 2.0, 5,
+                "ابزارم را دزدید.");
+            s.Travel("smithy");
+            // Rostam may not be at the smithy; talk through core scene
+            // only when present, otherwise verify choice gating logic
+            // via a present person with a planted grudge.
+            Person present = s.PeopleHere.FirstOrDefault() ?? rostam;
+            RelationshipSystem.RecordBetrayal(present, kaveh, 2.0, 5,
+                "به من خیانت کرد.");
+            DialogueScene scene = Dialogue.Start(s, present.Id);
+            return scene.Choices.Any(c => c.Id == "grudge-talk")
+                   && scene.Choices.Any(c => c.Id == "mediate")
+                   && scene.Choices.Any(c => c.Id == "threaten");
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

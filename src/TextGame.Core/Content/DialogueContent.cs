@@ -255,14 +255,14 @@ internal sealed class DialogueContent
         "نان", "گندم", "آهن", "ابزار", "سلامت-ابزار",
         "قیمت-نان", "قیمت-آهن", "گندم-روستا", "روز", "مهلت",
         "افزایش-رابطه", "عنوان-تعهد", "پیشرفت", "هدف", "جایزه",
-        "حال", "برآورد-پول", "بدهی", "مهارت", "مکان", "آش", "قیمت-آش",
+        "حال", "برآورد-پول", "بدهی", "مهارت", "اعتماد", "کینه", "دشمن", "دوست", "مکان", "آش", "قیمت-آش",
         "اتفاق-تازه", "حرف-قبلی", "دانش-تازه", "وضعیت-سیاست",
         "کالای-کمیاب", "قیمت-کالای-کمیاب", "حمایت-نادر", "وضعیت-آرمان",
     };
 
     private static readonly Regex PlaceholderPattern = new(@"\{([^{}]+)\}", RegexOptions.Compiled);
     private static readonly Regex ComparisonPattern = new(
-        @"^(رابطه|رضایت|اجتماعی|طمع|احتیاط|جاه‌طلبی|غرور|ریسک|سلامت|دیدارها|گرسنگی|پول|روز)\s*(>=|<=|>|<|=)\s*(-?[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹]+)?)$",
+        @"^(رابطه|اعتماد|کینه|رضایت|اجتماعی|طمع|احتیاط|جاه‌طلبی|غرور|ریسک|سلامت|دیدارها|گرسنگی|پول|روز)\s*(>=|<=|>|<|=)\s*(-?[0-9۰-۹٠-٩]+(?:\.[0-9۰-۹]+)?)$",
         RegexOptions.Compiled);
 
     private static DialogueFile ParseFile(string id, string path) =>
@@ -386,7 +386,8 @@ internal sealed class DialogueContent
                              or "نان-دارد" or "نان-ندارد" or "تعهد-دارد" or "تعهد-ندارد"
                              or "دیدار-اول" or "دیدار-تکراری" or "امروز-حرف-زدیم"
                              or "قول-شکسته-تازه" or "قول-انجام‌شده-تازه"
-                             or "تنوع-الف" or "تنوع-ب"
+                             or "تنوع-الف" or "تنوع-ب" or "تنوع-ج" or "تنوع-د"
+                             or "بدهکار" or "گرسنه" or "کینه-دارد" or "راز-دارد"
                              or "اتفاق-تازه" or "بحران-قدرت" or "حرف-قبلی"
                              or "سیاست-می‌داند" or "حالت-عادی" or "حالت-توسعه‌دهنده"
                          || IsKnowledgeCondition(alt)
@@ -463,8 +464,19 @@ internal sealed class DialogueContent
             if (key.Length == 0 || key.Contains(' ')) throw Unknown();
             return new DialogueEffect("انجام‌شده", key, 0, "", source);
         }
-        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول" or "کشف-پول" or "قول-پرداخت")
+        if (text is "رابطه-هدیه" or "نان-مهمان" or "نان-مهمان-اگر-دارد" or "قول" or "کشف-پول" or "قول-پرداخت"
+            or "پرداخت-بدهی-او" or "میانجیگری-کینه" or "تشویق-انتقام")
             return new DialogueEffect(text, "", 0, "", source);
+        if (text.StartsWith("خیانت:"))
+        {
+            string body = text["خیانت:".Length..].Trim();
+            string[] factParts = body.Split('|', 2, StringSplitOptions.TrimEntries);
+            if (factParts.Length != 2)
+                throw Unknown();
+            ValidatePlaceholders(factParts[1], source);
+            return new DialogueEffect("خیانت", factParts[1],
+                ParseNumber(factParts[0], source), "", source);
+        }
 
         string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // رابطه +۲   |   رابطه farhad -۲   |   پول -۵   |   رضایت او +۱
@@ -475,6 +487,8 @@ internal sealed class DialogueContent
             if (parts.Length == 3)
                 return new DialogueEffect("رابطه", parts[1], ParseNumber(parts[2], source), "", source);
         }
+        if (parts.Length == 2 && parts[0] is "اعتماد" or "کینه" or "آشتی")
+            return new DialogueEffect(parts[0], "", ParseNumber(parts[1], source), "", source);
         if (parts.Length == 2 && parts[0] == "پول")
             return new DialogueEffect("پول", "", ParseNumber(parts[1], source), "", source);
         if (parts.Length == 3 && parts[0] == "رضایت" && parts[1] is "او" or "بازیکن")

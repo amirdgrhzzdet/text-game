@@ -13,7 +13,11 @@ public static class Locations
     public static readonly IReadOnlyList<Location> All =
     [
         new("square", "میدان روستا", "قلب روستا؛ خبر و شایعه اول اینجا می‌چرخد.",
-            ["bakery", "farm", "smithy", "market"]),
+            ["bakery", "farm", "smithy", "market", "forest-road"]),
+        new("forest-road", "جاده خروجی روستا", "جاده خاکی که از روستا بیرون می‌رود و به جنگل آذرکوه می‌رسد.",
+            ["square", "forest"]),
+        new("forest", "جنگل آذرکوه", "درخت‌های بلند کوهستان؛ با تبر می‌شود چوب برید و به روستا برد.",
+            ["forest-road"]),
         new("bakery", "نانوایی یوسف", "بوی نان تازه و صف سهمیه روزانه.",
             ["square"]),
         new("farm", "مزرعه‌ها", "زمین‌های گندم؛ وضع محصول از اینجا معلوم است.",

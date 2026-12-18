@@ -33,6 +33,7 @@ public sealed partial class Simulation
         [Good.Iron] = 1.6,
         [Good.Tools] = 5.0,
         [Good.Porridge] = 0.7,
+        [Good.Wood] = 0.5,
     };
 
     private static readonly Dictionary<Good, double> TargetStock = new()
@@ -42,6 +43,7 @@ public sealed partial class Simulation
         [Good.Iron] = 14,
         [Good.Tools] = 3,
         [Good.Porridge] = 35,
+        [Good.Wood] = 40,
     };
 
     private const double PriceCapFactor = 2.6;
@@ -75,6 +77,10 @@ public sealed partial class Simulation
     private double _playerBreadBoughtToday;
     private double _playerWorkWheatBonus;
     private double _playerWorkIronBonus;
+
+    /// <summary>Trees standing in the Azarkuh forest. Chopping fells
+    /// them; the forest regrows slowly, so it can be over-cut.</summary>
+    public double ForestTrees { get; internal set; } = 400;
 
     /// <summary>The player character, when this simulation backs a game session.</summary>
     public Person? Player { get; }
@@ -227,6 +233,22 @@ public sealed partial class Simulation
         Rel("yusuf", "arman", 15);      // steady wheat, steady bread
         Rel("mina", "amirhossein", 10); // two young workers
         Rel("esmail", "davud", 25);     // repairer and smith
+        // Trust is asymmetric from day one: Farhad trusts his son less
+        // than a father should, Michael trusts Nader's money, and
+        // Amirhossein trusts Sara far more than she trusts him.
+        void Trust(string a, string b, double v) => _byId[a].TrustMutable[b] = v;
+        Trust("farhad", "michael", -20);
+        Trust("michael", "farhad", -30);
+        Trust("michael", "nader", 35);
+        Trust("nader", "michael", 10);
+        Trust("farhad", "nader", -45);
+        Trust("nader", "farhad", -10);
+        Trust("amirhossein", "sara", 45);
+        Trust("sara", "amirhossein", 15);
+        Trust("rostam", "kaveh", 40);
+        Trust("arman", "nader", 20);
+        Trust("bahram", "nader", 25);
+        Trust("nader", "bahram", 15);
     }
 
     private IEnumerable<Person> Farmers => _people.Where(p => p.Job == Job.Farmer);
@@ -925,6 +947,8 @@ public sealed partial class Simulation
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);
         HouseholdEconomyDecides(prices, drought, day, events);
+        BetrayalAndRelationshipsDecide(day, events);
+        ForestRegrows();
         SoldierBetrayalDecides(day, events);
     }
 
@@ -1579,6 +1603,7 @@ public sealed partial class Simulation
         public double ExternalOut;
         public double CrisisImported;
         public double PlayerBreadBoughtToday;
+        public double ForestTrees = 400;
         public EventSystem.Snapshot EventState = new();
     }
 
@@ -1601,6 +1626,7 @@ public sealed partial class Simulation
         ExternalOut = _externalMoneyOut,
         CrisisImported = _crisisImported,
         PlayerBreadBoughtToday = _playerBreadBoughtToday,
+        ForestTrees = ForestTrees,
         EventState = Events.Capture(),
     };
 
@@ -1628,6 +1654,7 @@ public sealed partial class Simulation
         _externalMoneyOut = snapshot.ExternalOut;
         _crisisImported = snapshot.CrisisImported;
         _playerBreadBoughtToday = snapshot.PlayerBreadBoughtToday;
+        ForestTrees = snapshot.ForestTrees;
         Events.Restore(snapshot.EventState);
     }
 

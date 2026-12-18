@@ -10,4 +10,7 @@ public enum Good
 
     /// <summary>Cooked wheat porridge (آش گندم): the village's second food.</summary>
     Porridge,
+
+    /// <summary>Firewood and timber cut in the Azarkuh forest.</summary>
+    Wood,
 }
