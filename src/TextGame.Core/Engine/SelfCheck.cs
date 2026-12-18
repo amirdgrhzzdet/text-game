@@ -315,6 +315,17 @@ public static class SelfCheck
                    && (buy.Contains("خریدی") || buy.Contains("بازار"));
         });
 
+        Check("جنگ نوبتی: سربازگیری، نبرد و فرمان دشمن", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            string recruit = s.Recruit(5);
+            string start = s.StartBattle("nader");
+            string round = s.BattleRound("charge");
+            string retreat = s.InBattle ? s.BattleRound("retreat") : "تمام";
+            return recruit.Contains("سرباز") && start.Contains("لشکر")
+                   && round.Contains("دور") && retreat.Length > 2;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

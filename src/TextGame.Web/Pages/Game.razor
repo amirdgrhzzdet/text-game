@@ -355,6 +355,45 @@
                 }
             </section>
 
+            <section class="panel">
+                <h2>ارتش‌ها و جنگ</h2>
+                @foreach (ArmyInfo army in _session.Armies)
+                {
+                    <div class="row">
+                        <span><b>@army.LeaderName</b> — @Fa(army.Troops) سرباز، روحیه @Fa(army.Morale)، فرماندهی @Fa(army.CommanderSkill)</span>
+                        @if (army.LeaderId != "player" && !_session.InBattle)
+                        {
+                            <button disabled="@_session.PlayerDown" @onclick="() => StartBattle(army.LeaderId)">نبرد با @army.LeaderName</button>
+                        }
+                    </div>
+                }
+                <div class="choices">
+                    <button disabled="@(_session.PlayerDown || _session.Player.Money < 12)" @onclick='() => RecruitKind("infantry")'>سه پیاده بگیر (۱۲ سکه)</button>
+                    <button disabled="@(_session.PlayerDown || _session.Player.Money < 15)" @onclick='() => RecruitKind("archers")'>سه کماندار بگیر (۱۵ سکه)</button>
+                    <button disabled="@(_session.PlayerDown || _session.Player.Money < 24)" @onclick='() => RecruitKind("cavalry")'>سه سواره بگیر (۲۴ سکه)</button>
+                </div>
+                <p class="muted">فرمانده ارتش تو: @_session.CommanderNameFa — ارتش نان و گندم می‌خورد و زمین نبرد روی دستورها اثر دارد: جنگل برای دور زدن، میدان برای حمله، مزرعه و معدن برای دیوار سپر.</p>
+                <div class="choices">
+                    <button @onclick='() => AppointCommander("rostam")'>رستم را فرمانده کن</button>
+                    <button @onclick='() => AppointCommander("kaveh")'>کاوه را فرمانده کن</button>
+                    <button @onclick='() => AppointCommander("amirhossein")'>امیرحسین را فرمانده کن</button>
+                    <button @onclick='() => AppointCommander("davud")'>داوود را فرمانده کن</button>
+                </div>
+                @if (_session.InBattle)
+                {
+                    <p>@_session.BattleStatusFa</p>
+                    <div class="choices">
+                        <button @onclick='() => BattleRound("charge")'>حمله مستقیم</button>
+                        <button @onclick='() => BattleRound("shield-wall")'>دیوار سپر</button>
+                        <button @onclick='() => BattleRound("flank")'>دور زدن از پهلو</button>
+                        <button @onclick='() => BattleRound("volley")'>باران تیر</button>
+                        <button @onclick='() => BattleRound("rally")'>جمع کردن نیرو و روحیه</button>
+                        <button @onclick='() => BattleRound("retreat")'>عقب‌نشینی</button>
+                    </div>
+                    <p class="muted">حمله، باران تیر را می‌شکند؛ دیوار سپر، حمله را کند می‌کند؛ دور زدن، دیوار سپر را دور می‌زند؛ باران تیر، دور زدن را می‌زند. فرمانده دشمن این‌ها را می‌داند.</p>
+                }
+            </section>
+
             <section class="panel narrative-panel">
                 <h2>اتفاق‌ها و صحنه‌ها</h2>
                 <div class="narrative">
@@ -738,6 +777,30 @@
         _scene = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
+    }
+
+    private void RecruitKind(string kind)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.Recruit(3, kind)));
+    }
+
+    private void AppointCommander(string personId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.AppointCommander(personId)));
+    }
+
+    private void StartBattle(string enemyId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.StartBattle(enemyId)));
+    }
+
+    private void BattleRound(string order)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.BattleRound(order)));
     }
 
     private void AcceptQuest(string questId)

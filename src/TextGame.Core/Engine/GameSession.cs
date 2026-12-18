@@ -307,6 +307,39 @@ public sealed class GameSession
     public bool OwnsItem(string itemId) =>
         Player.ProgressOf($"item-{itemId}") >= 1;
 
+    public IReadOnlyList<ArmyInfo> Armies => _simulation.Armies();
+    public bool InBattle => _simulation.InBattle;
+    public string BattleStatusFa => _simulation.BattleStatusFa();
+    public string Recruit(int count, string kind = "infantry")
+    {
+        (bool ok, string message) = _simulation.PlayerRecruit(count, kind);
+        if (ok) Log(message);
+        return message;
+    }
+    public string AppointCommander(string personId)
+    {
+        (bool ok, string message) =
+            _simulation.AppointCommander(personId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public string CommanderNameFa =>
+        _simulation.AppointedCommander?.Name ?? "خودت";
+
+    public string StartBattle(string enemyId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی فرماندهی کنی.";
+        (bool ok, string message) = _simulation.StartBattle(enemyId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public string BattleRound(string order)
+    {
+        (bool ok, string message) = _simulation.BattleRound(order, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+
     public string Rest()
     {
         (bool ok, string message) = _simulation.PlayerRest();
