@@ -958,6 +958,10 @@ public sealed partial class Simulation
         MichaelDecides(drought, day, events);
         PoliticsDecides(drought, day, events);
         GovernanceDecides(drought, day, events);
+        HealthDecides(drought, day, events);
+        QuestsExpire(day, events);
+        if (Player is not null && Player.ProgressOf("item-warm-cloak") >= 1)
+            Player.Health = Clamp(Player.Health + 1.5, 0, 100);
         NaderArmanDecides(day, drought, events);
         AmirhosseinDecides(day, events);
         MinaDecides(day, events);
@@ -1380,7 +1384,7 @@ public sealed partial class Simulation
                 // Hunger compounds: the second hungry day hurts more.
                 double damage = (0.8 - food) * (2.2 + 1.1 * (person.HungerStreak - 1));
                 double before = person.Health;
-                person.Health = Clamp(person.Health - damage, 5, 100);
+                person.Health = Clamp(person.Health - damage, 0, 100);
                 if (before >= 20 && person.Health < 20)
                     events.Add($"{person.Name} از ضعف و گرسنگی افتاد و توان کارش کم شد");
                 if (playerTookBread)

@@ -288,6 +288,33 @@ public static class SelfCheck
                    && again.Contains("امروز");
         });
 
+        Check("سلامت: بیماری درمان می‌شود و مرگ پیامد دارد", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Developer);
+            Person sick = s.People.First(p => p.Id == "sara");
+            sick.GoalProgressMutable["illness"] = 5;
+            sick.LocationId = s.PlayerLocationId;
+            string care = s.CareFor("sara");
+            string rest = s.Rest();
+            return care.Contains("پرستاری") && rest.Contains("استراحت")
+                   && s.HealthLabelFa(sick).Contains("بیماری");
+        });
+
+        Check("مأموریت و آیتم: پذیرش، تحویل، پاداش و خرید دارو", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            string accept = s.AcceptQuest("wood-for-smith");
+            s.Player.InventoryMutable[Good.Wood] = 5;
+            double before = s.Player.Money;
+            string done = s.CompleteQuest("wood-for-smith");
+            s.Travel("forest-road");
+            s.Travel("square");
+            string buy = s.BuyItem("medicine-bundle");
+            return accept.Contains("پذیرفتی") && done.Contains("تمام شد")
+                   && s.Player.Money > before - 6
+                   && (buy.Contains("خریدی") || buy.Contains("بازار"));
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

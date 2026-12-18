@@ -202,3 +202,5 @@ Console ──┘
 - تجهیزات درجه‌بندی‌شده در `World/Equipment.cs`، جنگل و خرید/قطع/فروش چوب در `Simulation/ForestChains.cs` و مکان‌های `forest-road` و `forest` در `World/Locations.cs` است. چوب کالای واقعی دفتر است و ذخیره قدیمی بدون چوب/تجهیزات بار می‌شود.
 - حیوان‌ها در `World/Animals.cs` و مبارزه/شکار در `Simulation/ForestChains.cs` است؛ گوشت و پوست کالای واقعی دفترند و جمعیت حیوان‌ها در ذخیره می‌ماند.
 - حکومت، مالیات، مشروعیت، شورا و اعتراض در `Simulation/GovernanceChains.cs` است و قدرت فرهاد و مایکل از مشروعیت اثر می‌گیرد.
+- بیماری، درمان و پیامد مرگ در `Simulation/HealthChains.cs` است؛ گرسنگی دیگر کف مصنوعی سلامت ندارد.
+- مأموریت روزانه و خرید/استفاده آیتم در `Simulation/QuestChains.cs` و کاتالوگ آیتم در `World/Items.cs` است.

@@ -265,6 +265,55 @@ public sealed class GameSession
     public IReadOnlyList<PoliticsChoice> GovernanceChoices =>
         _simulation.GovernanceChoices(IsDeveloperMode);
 
+    public string HealthLabelFa(Person person) =>
+        _simulation.HealthLabelFa(person, IsDeveloperMode);
+    public bool IsSick(Person person) => _simulation.IsSick(person);
+
+    public string CareFor(string personId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی از کسی پرستاری کنی.";
+        (bool ok, string message) = _simulation.PlayerCareFor(personId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+
+    public IReadOnlyList<QuestOffer> QuestOffers =>
+        _simulation.QuestOffers(CurrentDay);
+    public string AcceptQuest(string questId)
+    {
+        (bool ok, string message) = _simulation.AcceptQuest(questId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public string CompleteQuest(string questId)
+    {
+        (bool ok, string message) = _simulation.CompleteQuest(questId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public string BuyItem(string itemId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی خرید کنی.";
+        (bool ok, string message) = _simulation.PlayerBuyItem(itemId);
+        if (ok) Log(message);
+        return message;
+    }
+    public string UseItem(string itemId)
+    {
+        (bool ok, string message) = _simulation.PlayerUseItem(itemId, CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+    public bool OwnsItem(string itemId) =>
+        Player.ProgressOf($"item-{itemId}") >= 1;
+
+    public string Rest()
+    {
+        (bool ok, string message) = _simulation.PlayerRest();
+        if (ok) Log(message);
+        return message;
+    }
+
     public string ChooseGovernance(string choiceId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی کار سیاسی کنی.";
@@ -466,6 +515,7 @@ public sealed class GameSession
         (bool ok, string message) = _simulation.PlayerWork(kind);
         if (!ok) return message;
         _workedOnDay = CurrentDay;
+        Player.GoalProgressMutable["quest-worked-today"] = 1;
         Player.Health = Math.Clamp(Player.Health - 2, 0, 100);
         Player.Satisfaction = Math.Clamp(Player.Satisfaction - 1, 0, 100);
         Log(message);

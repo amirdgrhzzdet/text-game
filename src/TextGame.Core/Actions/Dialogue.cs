@@ -147,6 +147,8 @@ public static class Dialogue
         if (npc.LastTalkDay == session.CurrentDay) npc.TalksToday++;
         else { npc.LastTalkDay = session.CurrentDay; npc.TalksToday = 1; }
         npc.TalkCount++;
+        session.Player.GoalProgressMutable["quest-talk-count"] =
+            session.Player.ProgressOf("quest-talk-count") + 1;
         if (session.Commitment is { } commitment && commitment.GiverId == npc.Id &&
             commitment.Status != CommitmentStatus.Active)
             commitment.Confronted = true;

@@ -216,8 +216,14 @@
                         {
                             <button class="person" disabled="@_session.PlayerDown" @onclick="() => Talk(person.Id)">
                                 گفتگو با @person.Name
-                                <small>@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله | رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))</small>
+                                <small>@Dialogue.JobLabel(person.Job)، @Fa(person.Age) ساله | رابطه: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id)) | @_session.HealthLabelFa(person)</small>
                             </button>
+                            @if (_session.IsSick(person))
+                            {
+                                <button disabled="@(_session.PlayerDown || _session.Player.Money < 3)" @onclick="() => CareFor(person.Id)">
+                                    پرستاری از @person.Name و گرفتن دارو (۳ سکه)
+                                </button>
+                            }
                         }
                     </div>
                 }
@@ -225,6 +231,7 @@
 
             <section class="panel">
                 <h2>مردم حاضر و دستکاری جمعیت</h2>
+                <button disabled="@_session.PlayerDown" @onclick="Rest">استراحت کن و جانت را تازه کن</button>
                 @if (_session.GroupsHere.Count == 0)
                 {
                     <p class="muted">از گروه‌های مردم کسی اینجا نیست؛ وقت روز را جلو ببر یا به مکان دیگری برو.</p>
@@ -295,6 +302,57 @@
                     }
                 </div>
                 <p class="muted">روزی یک کار سیاسی: دادخواست مالیات، حمایت علنی از حاکم، یا خواستن حسابرسی از نادر وقتی از رانتش خبر داری.</p>
+            </section>
+
+            <section class="panel">
+                <h2>مأموریت‌های روزانه</h2>
+                @foreach (QuestOffer quest in _session.QuestOffers)
+                {
+                    <div class="row">
+                        <span><b>@quest.TitleFa</b> — @quest.TextFa
+                        @if (quest.Reward > 0)
+                        {
+                            <span>پاداش: @Fa(quest.Reward) سکه.</span>
+                        }
+                        @if (quest.State == "active")
+                        {
+                            <span>مهلت تا روز @Fa(quest.DeadlineDay).</span>
+                        }
+                        </span>
+                        @if (quest.State == "offered")
+                        {
+                            <button disabled="@_session.PlayerDown" @onclick="() => AcceptQuest(quest.Id)">می‌پذیرم</button>
+                        }
+                        else if (quest.State == "active")
+                        {
+                            <button disabled="@_session.PlayerDown" @onclick="() => CompleteQuest(quest.Id)">تمام شد، تحویل می‌دهم</button>
+                        }
+                        else if (quest.State == "done")
+                        {
+                            <span>انجام شد ✓</span>
+                        }
+                        else
+                        {
+                            <span>مهلتش گذشت ✗</span>
+                        }
+                    </div>
+                }
+                <p class="muted">مأموریت قول است: انجامش پول و اعتماد می‌آورد، انجام ندادنش در حافظه صاحبش می‌ماند. حداکثر سه مأموریت فعال.</p>
+                <h3>آیتم‌های روستا</h3>
+                @foreach (ItemKind item in Items.Catalog)
+                {
+                    <div class="row">
+                        <span><b>@item.NameFa</b> — @item.EffectFa (@Fa(item.Price) سکه، @(item.SellerId == "davud" ? "آهنگری داوود" : "بازار نادر"))</span>
+                        @if (_session.OwnsItem(item.Id))
+                        {
+                            <button disabled="@_session.PlayerDown" @onclick="() => UseItem(item.Id)">استفاده کن</button>
+                        }
+                        else
+                        {
+                            <button disabled="@(_session.PlayerDown || _session.Player.Money < item.Price)" @onclick="() => BuyItem(item.Id)">بخر</button>
+                        }
+                    </div>
+                }
             </section>
 
             <section class="panel narrative-panel">
@@ -680,6 +738,42 @@
         _scene = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
+    }
+
+    private void AcceptQuest(string questId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.AcceptQuest(questId)));
+    }
+
+    private void CompleteQuest(string questId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.CompleteQuest(questId)));
+    }
+
+    private void BuyItem(string itemId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.BuyItem(itemId)));
+    }
+
+    private void UseItem(string itemId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.UseItem(itemId)));
+    }
+
+    private void CareFor(string personId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.CareFor(personId)));
+    }
+
+    private void Rest()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.Rest()));
     }
 
     private void ChooseGovernance(string choiceId)
