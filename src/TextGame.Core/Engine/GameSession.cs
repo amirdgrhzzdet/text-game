@@ -502,6 +502,66 @@ public sealed class GameSession
         return message;
     }
 
+    public string SeekAnimal()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی شکار کنی.";
+        if (PlayerLocationId != "forest")
+            return "حیوان‌ها در جنگل آذرکوه‌اند؛ از میدان به جاده خروجی و جنگل برو.";
+        (bool ok, string message) = _simulation.PlayerSeekAnimal();
+        if (ok) Log(message);
+        return message;
+    }
+
+    public string FightRound()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی بجنگی.";
+        (bool ok, string message) = _simulation.PlayerFightRound();
+        if (ok) Log(message);
+        if (Player.Health <= 0 && !PlayerDown)
+        {
+            PlayerDown = true;
+            message += " از زخم‌ها بیهوش شدی و در جنگل افتادی.";
+            Log("در مبارزه با حیوان جنگل بیهوش شدی.");
+        }
+        return message;
+    }
+
+    public string FleeAnimal()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی فرار کنی.";
+        (bool ok, string message) = _simulation.PlayerFleeAnimal();
+        if (ok) Log(message);
+        if (Player.Health <= 0 && !PlayerDown)
+        {
+            PlayerDown = true;
+            message += " از زخم‌ها بیهوش شدی.";
+        }
+        return message;
+    }
+
+    public string SellHunt()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی بفروشی.";
+        if (PlayerLocationId != "market")
+            return "گوشت و پوست را در بازار به نادر بفروش.";
+        (bool ok, string message) = _simulation.PlayerSellHunt();
+        if (ok) Log(message);
+        return message;
+    }
+
+    public string EncounterLabelFa
+    {
+        get
+        {
+            AnimalKind? animal = Animals.ById(_simulation.EncounterAnimalId);
+            return animal is null ? ""
+                : $"{animal.NameFa} روبه‌رویت است؛ سلامتش {_simulation.EncounterHealth:0.0} از {animal.Health:0}"
+                  + (animal.IsPredator ? $" و حمله‌اش {animal.Attack:0} است." : " و ممکن است فرار کند.");
+        }
+    }
+
+    public bool InEncounter => _simulation.EncounterAnimalId.Length > 0;
+
     public string EquipmentLabelFa
     {
         get
@@ -589,7 +649,13 @@ public sealed class GameSession
     {
         var notes = new List<string>();
 
-        if (_simulation.PlayerEatBread())
+        if (_simulation.PlayerEatMeat())
+        {
+            Player.HungerStreak = 0;
+            Player.Health = Math.Clamp(Player.Health + 2, 0, 100);
+            notes.Add("گوشت شکار خوردی و جانت تازه شد.");
+        }
+        else if (_simulation.PlayerEatBread())
         {
             Player.HungerStreak = 0;
             Player.Health = Math.Clamp(Player.Health + 1, 0, 100);

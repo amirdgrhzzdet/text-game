@@ -13,4 +13,10 @@ public enum Good
 
     /// <summary>Firewood and timber cut in the Azarkuh forest.</summary>
     Wood,
+
+    /// <summary>Meat from hunted forest animals; food.</summary>
+    Meat,
+
+    /// <summary>Animal pelts; sold to the trader.</summary>
+    Pelt,
 }

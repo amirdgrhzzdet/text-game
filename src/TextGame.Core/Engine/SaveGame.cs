@@ -154,6 +154,9 @@ public static class SaveGame
         public double PlayerBreadBoughtToday { get; set; }
         // Optional: saves from before the forest load with a full forest.
         public double? ForestTrees { get; set; }
+        public Dictionary<string, double>? AnimalPopulations { get; set; }
+        public string EncounterAnimalId { get; set; } = "";
+        public double EncounterHealth { get; set; }
     }
 
     private sealed class SaveDto
@@ -361,6 +364,9 @@ public static class SaveGame
                 CrisisImported = snapshot.CrisisImported,
                 PlayerBreadBoughtToday = snapshot.PlayerBreadBoughtToday,
                 ForestTrees = snapshot.ForestTrees,
+                AnimalPopulations = snapshot.AnimalPopulations,
+                EncounterAnimalId = snapshot.EncounterAnimalId,
+                EncounterHealth = snapshot.EncounterHealth,
             },
             Player = ToDto(session.Player),
             People = session.People.Select(ToDto).ToList(),
@@ -591,6 +597,9 @@ public static class SaveGame
             CrisisImported = sim.CrisisImported,
             PlayerBreadBoughtToday = sim.PlayerBreadBoughtToday,
             ForestTrees = sim.ForestTrees ?? 400,
+            AnimalPopulations = sim.AnimalPopulations ?? new(),
+            EncounterAnimalId = sim.EncounterAnimalId ?? "",
+            EncounterHealth = sim.EncounterHealth,
             EventState = new EventSystem.Snapshot
             {
                 Events = (dto.Events ?? []).Select(e => new GameEvent(

@@ -18,7 +18,9 @@
                 نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.0")</b> |
                 آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.0")</b> |
                 سلامت: <b>@Fa(_session.Player.Health, "0")</b> |
-                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.0")</b>
+                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.0")</b> |
+                گوشت: <b>@Fa(_session.Player.Inventory[Good.Meat], "0.0")</b> |
+                پوست: <b>@Fa(_session.Player.Inventory[Good.Pelt], "0.0")</b>
             </div>
         }
     </header>
@@ -136,6 +138,32 @@
                             قطع یک درخت جنگل آذرکوه با تبر
                         </button>
                         <span class="muted">روزی حداکثر دو درخت؛ تبر فرسوده می‌شود و جنگل کم‌کم دوباره سبز می‌شود.</span>
+                    </div>
+                    @if (_session.InEncounter)
+                    {
+                        <p><b>@_session.EncounterLabelFa</b></p>
+                        <div class="row">
+                            <button class="primary" disabled="@_session.PlayerDown" @onclick="FightRound">حمله با شمشیر یا تبر</button>
+                            <button disabled="@_session.PlayerDown" @onclick="FleeAnimal">فرار کن</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row">
+                            <button disabled="@_session.PlayerDown" @onclick="SeekAnimal">
+                                در جنگل دنبال حیوان بگرد (خرگوش، آهو، گراز، گرگ، خرس)
+                            </button>
+                            <span class="muted">شکار گوشت و پوست می‌دهد؛ گرگ و خرس زخمی‌ات می‌کنند. بدون شمشیر خطرناک است.</span>
+                        </div>
+                    }
+                }
+                @if (_session.PlayerLocationId == "market")
+                {
+                    <div class="row">
+                        <button disabled="@(_session.PlayerDown || (_session.Player.Inventory[Good.Meat] < 0.5 && _session.Player.Inventory[Good.Pelt] < 0.5))"
+                                @onclick="SellHunt">
+                            فروش گوشت و پوست شکار به نادر
+                        </button>
                     </div>
                 }
                 <div class="row">
@@ -674,6 +702,30 @@
     {
         if (_session is null) return;
         Guard(() => Say(_session.SellWood(buyerId)));
+    }
+
+    private void SeekAnimal()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.SeekAnimal()));
+    }
+
+    private void FightRound()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.FightRound()));
+    }
+
+    private void FleeAnimal()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.FleeAnimal()));
+    }
+
+    private void SellHunt()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.SellHunt()));
     }
 
     private void Work()

@@ -251,6 +251,32 @@ public static class SelfCheck
                    && scene.Choices.Any(c => c.Id == "threaten");
         });
 
+        Check("جنگل: شکار و مبارزه با شمشیر گوشت و پوست می‌دهد", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.Travel("smithy");
+            s.BuyEquipment("davud", "sword-iron");
+            s.Travel("square");
+            s.Travel("forest-road");
+            s.Travel("forest");
+            bool killed = false;
+            for (int hunt = 0; hunt < 12 && !killed; hunt++)
+            {
+                s.SeekAnimal();
+                for (int round = 0; round < 8 && s.InEncounter; round++)
+                {
+                    string result = s.FightRound();
+                    if (result.Contains("افتاد")) killed = true;
+                }
+                if (s.Player.Health < 40) s.Player.Health = 80;
+            }
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره شکار");
+            return killed
+                   && s.Player.InventoryMutable[Good.Meat] > 0
+                   && loaded.Player.SwordId == "sword-iron";
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

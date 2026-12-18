@@ -34,6 +34,8 @@ public sealed partial class Simulation
         [Good.Tools] = 5.0,
         [Good.Porridge] = 0.7,
         [Good.Wood] = 0.5,
+        [Good.Meat] = 1.4,
+        [Good.Pelt] = 2.2,
     };
 
     private static readonly Dictionary<Good, double> TargetStock = new()
@@ -44,6 +46,8 @@ public sealed partial class Simulation
         [Good.Tools] = 3,
         [Good.Porridge] = 35,
         [Good.Wood] = 40,
+        [Good.Meat] = 15,
+        [Good.Pelt] = 10,
     };
 
     private const double PriceCapFactor = 2.6;
@@ -81,6 +85,14 @@ public sealed partial class Simulation
     /// <summary>Trees standing in the Azarkuh forest. Chopping fells
     /// them; the forest regrows slowly, so it can be over-cut.</summary>
     public double ForestTrees { get; internal set; } = 400;
+
+    /// <summary>Living animal populations in the forest, by kind id.</summary>
+    public Dictionary<string, double> AnimalPopulations { get; } =
+        Animals.Catalog.ToDictionary(a => a.Id, a => a.StartPopulation);
+
+    /// <summary>The animal the player is facing right now, if any.</summary>
+    public string EncounterAnimalId { get; internal set; } = "";
+    public double EncounterHealth { get; internal set; }
 
     /// <summary>The player character, when this simulation backs a game session.</summary>
     public Person? Player { get; }
@@ -1604,6 +1616,9 @@ public sealed partial class Simulation
         public double CrisisImported;
         public double PlayerBreadBoughtToday;
         public double ForestTrees = 400;
+        public Dictionary<string, double> AnimalPopulations = new();
+        public string EncounterAnimalId = "";
+        public double EncounterHealth;
         public EventSystem.Snapshot EventState = new();
     }
 
@@ -1627,6 +1642,9 @@ public sealed partial class Simulation
         CrisisImported = _crisisImported,
         PlayerBreadBoughtToday = _playerBreadBoughtToday,
         ForestTrees = ForestTrees,
+        AnimalPopulations = new Dictionary<string, double>(AnimalPopulations),
+        EncounterAnimalId = EncounterAnimalId,
+        EncounterHealth = EncounterHealth,
         EventState = Events.Capture(),
     };
 
@@ -1655,6 +1673,12 @@ public sealed partial class Simulation
         _crisisImported = snapshot.CrisisImported;
         _playerBreadBoughtToday = snapshot.PlayerBreadBoughtToday;
         ForestTrees = snapshot.ForestTrees;
+        foreach (AnimalKind kind in Animals.Catalog)
+            AnimalPopulations[kind.Id] =
+                snapshot.AnimalPopulations.TryGetValue(kind.Id, out double pop)
+                    ? pop : kind.StartPopulation;
+        EncounterAnimalId = snapshot.EncounterAnimalId;
+        EncounterHealth = snapshot.EncounterHealth;
         Events.Restore(snapshot.EventState);
     }
 

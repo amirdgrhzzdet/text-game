@@ -200,3 +200,4 @@ Console ──┘
 
 - اعتماد و کینه در `Systems/RelationshipSystem.cs` و فروش راز/انتقام/آشتی در `Simulation/BetrayalChains.cs` است؛ خیانت‌های موجود (دزدی کاوه، خبرچینی امیرحسین) همان مسیر را استفاده می‌کنند.
 - تجهیزات درجه‌بندی‌شده در `World/Equipment.cs`، جنگل و خرید/قطع/فروش چوب در `Simulation/ForestChains.cs` و مکان‌های `forest-road` و `forest` در `World/Locations.cs` است. چوب کالای واقعی دفتر است و ذخیره قدیمی بدون چوب/تجهیزات بار می‌شود.
+- حیوان‌ها در `World/Animals.cs` و مبارزه/شکار در `Simulation/ForestChains.cs` است؛ گوشت و پوست کالای واقعی دفترند و جمعیت حیوان‌ها در ذخیره می‌ماند.
