@@ -192,8 +192,10 @@
                             <button disabled="@(_session.PlayerDown || foodSpent)" @onclick="() => GiveFood(group.Id)">
                                 پخش ۵ نان بین @group.NameFa@(foodSpent ? " — امروز انجام شده" : "")
                             </button>
-                            <button disabled="@(_session.PlayerDown || paySpent)" @onclick="() => PayGroup(group.Id)">
-                                @(group.Id.Contains("soldiers") ? "خرید وفاداری با ۵ سکه" : "استخدام با ۵ سکه")@(paySpent ? " — امروز انجام شده" : "")
+                            <button disabled="@(_session.PlayerDown || paySpent || (group.Id.Contains("soldiers") && !_session.CanPaySoldiers))" @onclick="() => PayGroup(group.Id)">
+                                @(group.Id.Contains("soldiers")
+                                    ? _session.CanPaySoldiers ? "خرید وفاداری با ۵ سکه" : "خرید وفاداری سربازها — اول از دعوای قدرت خبر بگیر"
+                                    : "استخدام با ۵ سکه")@(paySpent ? " — امروز انجام شده" : "")
                             </button>
                         </div>
                     }

@@ -130,6 +130,13 @@ public static class SelfCheck
                    && developer.LocationInfo().Contains("ذخیره اضطراری");
         });
 
+        Check("حالت عادی روز اول: موضع سیاسی و خرید وفاداری سرباز بسته است", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            return s.PoliticsChoices.Count == 0
+                   && s.PayGroup("michael-soldiers", 5).Contains("خبر روشنی نداری");
+        });
+
         lines.Add(ok
             ? "همه بررسی‌های مرحله ۱ سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

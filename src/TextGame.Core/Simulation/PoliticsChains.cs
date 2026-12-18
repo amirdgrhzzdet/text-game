@@ -141,6 +141,10 @@ public sealed partial class Simulation
         bool publicCrisis = drought && Michael.ProgressOf("supporters") >= 3;
         bool visible = tension
             && (developerView || playerKnows || playerKnowsAmbition || publicCrisis);
+        // Normal mode does not even list the stances before the player
+        // has heard of the power struggle; the option texts themselves
+        // would leak the secret.
+        if (!visible) return [];
         string spent = stance switch
         {
             1 => "در این بحران قبلاً به فرهاد هشدار داده‌ای.",

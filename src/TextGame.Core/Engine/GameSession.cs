@@ -144,6 +144,8 @@ public sealed class GameSession
             .ToList();
     public bool PlayerKnows(string factId, double minConfidence = 0.3) =>
         EventSystem.Knows(Player, factId, minConfidence);
+    public bool CanPaySoldiers => IsDeveloperMode
+        || PlayerKnows("michael-ambition") || PlayerKnows("michael-plot");
 
     internal void TeachPlayer(string factId, KnowledgeSource source,
         double confidence, string detailFa, int? learnedDay = null)
@@ -340,6 +342,9 @@ public sealed class GameSession
     public string PayGroup(string groupId, double amount)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی کسی را استخدام کنی.";
+        if (!IsDeveloperMode && groupId.Contains("soldiers")
+            && !PlayerKnows("michael-ambition") && !PlayerKnows("michael-plot"))
+            return "هنوز از دعوای قدرت خبر روشنی نداری؛ خرید وفاداری سربازها برایت معنا ندارد.";
         if (GroupsHere.All(g => g.Id != groupId))
             return "این گروه الان اینجا نیست؛ اول در نقشه ببین کجا جمع شده‌اند.";
         (bool ok, string message) = _simulation.TryPlayerPayGroup(groupId, amount, CurrentDay);
