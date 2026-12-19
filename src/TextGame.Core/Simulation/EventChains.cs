@@ -116,7 +116,7 @@ public sealed partial class Simulation
     {
         Person rostam = _byId["rostam"];
         Person kaveh = _byId["kaveh"];
-        Person farhad = RulingChief;
+        Person? farhad = RulingChief;
         double confidence = EventSystem.ConfidenceOf(rostam, "tool-theft");
         double score = DecisionSystem.Utility(rostam,
             pride: 0.5, strictness: 0.6, caution: -0.3, loyalty: -0.3,
@@ -157,10 +157,13 @@ public sealed partial class Simulation
                    : "رستم مرا به دزدی متهم کرد؛ انکار کردم، ولی همه شنیدند.");
         if (admits || witnessProof)
         {
-            double fine = Pay(kaveh, farhad, Math.Min(4, kaveh.Money * 0.3));
-            events.Add($"فرهاد کاوه را {fine:0.0} سکه جریمه کرد");
-            EventSystem.Teach(farhad, "tool-theft", KnowledgeSource.Told,
-                0.95, day, "دزدی ابزار رستم ثابت شد و جریمه‌اش کردم.");
+            if (farhad is not null)
+            {
+                double fine = Pay(kaveh, farhad, Math.Min(4, kaveh.Money * 0.3));
+                events.Add($"{farhad.Name} کاوه را {fine:0.0} سکه جریمه کرد");
+                EventSystem.Teach(farhad, "tool-theft", KnowledgeSource.Told,
+                    0.95, day, "دزدی ابزار رستم ثابت شد و جریمه‌اش کردم.");
+            }
         }
 
         // Arman may back Rostam: strict, faithful, and no friend of theft.
@@ -248,7 +251,7 @@ public sealed partial class Simulation
     private void CellarRumor(PendingReaction pending, int day, List<string> events)
     {
         Person bahram = _byId["bahram"];
-        Person farhad = RulingChief;
+        Person? farhad = RulingChief;
         if (bahram.CellarDiscovered) return;
 
         IReadOnlyList<Person> learned = EventSystem.SpreadRumor(
@@ -273,11 +276,12 @@ public sealed partial class Simulation
         }
 
         // Enough talk reaches the chief's house even if he was not there.
-        if (knowers >= 3 && Uniform01() < 0.65)
+        if (farhad is not null && knowers >= 3 && Uniform01() < 0.65)
             EventSystem.Teach(farhad, "bahram-cellar", KnowledgeSource.Told,
                 0.6, day, "چند نفر از احتکار پنهانی بهرام خبر آوردند.");
-        bool farhadKnows = EventSystem.ConfidenceOf(farhad, "bahram-cellar") >= 0.55;
-        if ((farhadKnows || knowers >= 5) && bahram.HiddenWheat > 0.5)
+        bool farhadKnows = farhad is not null
+            && EventSystem.ConfidenceOf(farhad, "bahram-cellar") >= 0.55;
+        if (farhad is not null && (farhadKnows || knowers >= 5) && bahram.HiddenWheat > 0.5)
         {
             double seized = bahram.HiddenWheat;
             bahram.HiddenWheat = 0;

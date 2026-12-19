@@ -47,8 +47,7 @@ public sealed partial class Simulation
     /// <summary>Daily step of the Nader-Arman chain and the raid path.</summary>
     private void NaderArmanDecides(int day, bool drought, List<string> events)
     {
-        if (!Arman.IsAlive || Arman.IsImprisoned
-            || !Nader.IsAlive || Nader.IsImprisoned) return;
+        if (!IsActive(Arman) || !IsActive(Nader)) return;
 
         if (ArmanStance is 1 or 3)
         {

@@ -59,15 +59,15 @@ public sealed partial class Simulation
             pressure: pressure);
         if (score < 0.55) return;
 
-        Person chief = RulingChief;
+        Person? chief = RulingChief;
         Person nader = _byId["nader"];
         // The chief lends in a crisis to people he does not distrust;
         // otherwise Nader is the village's bank, at his price.
-        bool chiefLends = drought && chief.Id != borrower.Id
+        bool chiefLends = drought && chief is not null && chief.Id != borrower.Id
                           && chief.Money > 30
                           && RelationshipSystem.Get(chief, borrower.Id) > -25;
-        Person lender = chiefLends ? chief : nader;
-        if (lender.Id == borrower.Id || !lender.IsAlive || lender.IsImprisoned)
+        Person lender = chiefLends ? chief! : nader;
+        if (lender.Id == borrower.Id || !IsActive(lender))
             return;
         double lenderScore = lender.Id == "nader"
             ? DecisionSystem.Utility(lender, greed: 0.8, corruptibility: 0.4,

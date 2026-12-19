@@ -587,7 +587,7 @@ public sealed partial class Simulation
             if (enemy.Id == "michael")
                 Michael.GoalProgressMutable["supporters"] =
                     Math.Max(0, Michael.ProgressOf("supporters") - 2);
-            if (RulingChief.Id == enemy.Id)
+            if (RulingChief?.Id == enemy.Id)
                 enemy.GoalProgressMutable["legitimacy"] = Math.Clamp(
                     LegitimacyOf(enemy) - 12, 0, 100);
             consequence =
@@ -709,7 +709,7 @@ public sealed partial class Simulation
         foreach (string id in WarLeaders)
         {
             Person leader = _byId[id];
-            if (!leader.IsAlive || leader.IsImprisoned) continue;
+            if (!IsActive(leader)) continue;
             // Supply: the army eats real bread and wheat; hunger
             // breaks morale and sends soldiers home.
             // Wounded eat half rations and draw half pay.
@@ -768,7 +768,7 @@ public sealed partial class Simulation
         // Michael against Farhad when the plot is hot.
         if (Michael.IsAlive && Farhad.IsAlive
             && !Michael.IsImprisoned && !Farhad.IsImprisoned
-            && RulingChief.Id != "michael"
+            && RulingChief?.Id != "michael"
             && Michael.ProgressOf("plot-stage") == 1
             && day - Michael.ProgressOf("last-clash-day") >= 21
             && Uniform01() < 0.5)
@@ -844,7 +844,7 @@ public sealed partial class Simulation
         if (loser.Id == "michael")
             Michael.GoalProgressMutable["supporters"] =
                 Math.Max(0, Michael.ProgressOf("supporters") - 1);
-        if (RulingChief.Id == loser.Id)
+        if (RulingChief?.Id == loser.Id)
             loser.GoalProgressMutable["legitimacy"] = Math.Clamp(
                 LegitimacyOf(loser) - 8, 0, 100);
         RecordEvent("army-clash", day, "square", attacker.Id, defender.Id,

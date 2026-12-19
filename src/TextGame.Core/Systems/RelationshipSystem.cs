@@ -10,13 +10,14 @@ public static class RelationshipSystem
     public static double Get(Person person, string otherId)
         => person.RelationshipsMutable.TryGetValue(otherId, out double value) ? value : 0;
 
-    /// <summary>Adjusts both sides of a relationship, clamped to -100..100.</summary>
+    /// <summary>Adjusts only a's feeling toward b, clamped to
+    /// -100..100. Relationships are asymmetric: Amirhossein's 35
+    /// toward Sara and her 12 toward him are different facts, and
+    /// moving one must never overwrite the other. A missing entry
+    /// starts from the neutral default 0 (see Get).</summary>
     public static void Adjust(Person a, Person b, double delta)
-    {
-        double next = Math.Clamp(Get(a, b.Id) + delta, -100, 100);
-        a.RelationshipsMutable[b.Id] = next;
-        b.RelationshipsMutable[a.Id] = next;
-    }
+        => a.RelationshipsMutable[b.Id] =
+            Math.Clamp(Get(a, b.Id) + delta, -100, 100);
 
     /// <summary>How much <paramref name="person"/> trusts the other.
     /// Without a recorded betrayal or earned trust, it follows the

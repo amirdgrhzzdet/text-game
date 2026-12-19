@@ -76,7 +76,7 @@ public sealed partial class Simulation
     private void ReligionDecides(bool drought, int day, List<string> events)
     {
         Person arman = _byId["arman"];
-        if (!arman.IsAlive || day % 7 != 3) return;
+        if (!IsActive(arman) || day % 7 != 3) return;
         double followers = arman.ProgressOf("faith-followers");
         bool preaching = followers >= 1
                          || arman.ProgressOf("arman-stage") >= 1;
@@ -155,8 +155,8 @@ public sealed partial class Simulation
         }
 
         // The ruler answers a growing faith.
-        Person ruler = RulingChief;
-        if (followers >= 8 && ruler.Id != "arman")
+        Person? ruler = RulingChief;
+        if (ruler is not null && followers >= 8 && ruler.Id != "arman")
         {
             double stanceScore = ruler.Temperament.Faith * 0.5
                                  + LegitimacyOf(ruler) * 0.3

@@ -26,9 +26,9 @@ public sealed partial class Simulation
     private Person Amir => _byId["amirhossein"];
 
     private double MeanVillageSatisfaction =>
-        (_people.Where(p => p.IsAlive).Sum(p => p.Satisfaction)
+        (_people.Where(p => p.IsAlive && !p.LeftVillage).Sum(p => p.Satisfaction)
          + Population.Groups.Sum(g => g.Satisfaction * g.Count))
-        / Math.Max(1, _people.Count(p => p.IsAlive) + Population.TotalCount);
+        / Math.Max(1, _people.Count(p => p.IsAlive && !p.LeftVillage) + Population.TotalCount);
 
     private double MichaelPower()
     {
@@ -39,7 +39,7 @@ public sealed partial class Simulation
                        + Math.Max(0, 62 - MeanVillageSatisfaction) / 7.0
                        + Math.Max(0, RelationshipSystem.Get(_byId["nader"], "michael")) / 18.0
                        + Math.Max(0, RelationshipSystem.Get(_byId["bahram"], "michael")) / 25.0;
-        if (RulingChief.Id == "michael")
+        if (RulingChief?.Id == "michael")
             power += (LegitimacyOf(Michael) - 40) / 12.0;
         if (Michael.ProgressOf("amir-stance") == 1) power += 2.2; // bought inside man
         if (Michael.ProgressOf("player-stance") == 2) power += 2.5; // player support
@@ -62,7 +62,7 @@ public sealed partial class Simulation
 
     private bool PoliticalTensionVisible(int day, bool drought) =>
         Michael.IsAlive && !Michael.IsImprisoned && Farhad.IsAlive
-        && RulingChief.Id != "michael"
+        && RulingChief?.Id != "michael"
         && (Michael.ProgressOf("plot-stage") == 1
             || (drought && day >= 31 && Michael.ProgressOf("supporters") >= 1)
             || Michael.ProgressOf("supporters") >= 3);
@@ -247,9 +247,8 @@ public sealed partial class Simulation
     {
         if (!PoliticsEnabled) return;
         ReleasePrisoners(day, events);
-        if (!Michael.IsAlive || !Farhad.IsAlive) return;
-        if (Michael.IsImprisoned || Farhad.IsImprisoned) return;
-        if (RulingChief.Id == "michael") return;
+        if (!IsActive(Michael) || !IsActive(Farhad)) return;
+        if (RulingChief?.Id == "michael") return;
 
         if (Michael.ProgressOf("plot-stage") == 1)
         {
@@ -750,7 +749,7 @@ public sealed partial class Simulation
 
     private void FarhadFate(PendingReaction pending, int day, List<string> events)
     {
-        if (!Farhad.IsAlive || !Farhad.IsImprisoned || RulingChief.Id != "michael")
+        if (!Farhad.IsAlive || !Farhad.IsImprisoned || RulingChief?.Id != "michael")
             return;
         double executionChance = 0.18
                                  + Michael.Temperament.Pride / 260.0

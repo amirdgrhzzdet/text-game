@@ -162,8 +162,11 @@ public sealed partial class Simulation
         events.Add($"مردم برای خاکسپاری {person.Name} جمع شدند");
         if (person.Id is "farhad" or "michael")
         {
-            Person successor = RulingChief;
-            if (successor.Id != person.Id)
+            Person? successor = RulingChief;
+            if (successor is null)
+                events.Add(
+                    $"مرگ {person.Name} روستا را بی‌حاکم گذاشت؛ خلأ قدرت شروع شد");
+            else if (successor.Id != person.Id)
             {
                 successor.GoalProgressMutable["legitimacy"] = Math.Clamp(
                     LegitimacyOf(successor) - 10, 0, 100);

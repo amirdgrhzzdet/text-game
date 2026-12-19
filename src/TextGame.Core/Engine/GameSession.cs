@@ -244,10 +244,20 @@ public sealed class GameSession
     };
 
     public double Stock(Good good) => _simulation.TotalStockOf(good);
-    public double MeanSatisfaction =>
-        (People.Sum(p => p.Satisfaction)
-         + PopulationGroups.Sum(g => g.Satisfaction * g.Count))
-        / Math.Max(1, People.Count + PopulationGroups.Sum(g => g.Count));
+    public double MeanSatisfaction
+    {
+        get
+        {
+            // The dead and those who left no longer vote with their mood.
+            List<Person> living = People
+                .Where(p => p.IsAlive && !p.LeftVillage).ToList();
+            int total = living.Count + PopulationGroups.Sum(g => g.Count);
+            return total == 0
+                ? 0
+                : (living.Sum(p => p.Satisfaction)
+                   + PopulationGroups.Sum(g => g.Satisfaction * g.Count)) / total;
+        }
+    }
     public Person PersonById(string id) => _simulation.PersonById(id);
 
     internal void Log(string entry) => ActionLogMutable.Add($"روز {CurrentDay}: {entry}");
@@ -378,7 +388,7 @@ public sealed class GameSession
         if (ok) Log(message);
         return message;
     }
-    public Person RulingChief => _simulation.RulingChief;
+    public Person? RulingChief => _simulation.RulingChief;
     public IReadOnlyList<PoliticsChoice> PoliticsChoices =>
         _simulation.PlayerPoliticsChoices(CurrentDay, IsDeveloperMode);
 
@@ -850,8 +860,18 @@ public sealed class GameSession
             "امیرحسین را با", "خبرچین فرهاد شد", "خبر نقشه‌اش را به فرهاد", "پول مایکل را رد کرد",
             "اتحاد واقعی شد", "مدرک انحصار",
         ];
+        // Primary filter is structured: narration matching a secret
+        // event's recorded outcome is dropped by KindId, whatever
+        // words it uses. The phrase list stays as a fallback for
+        // narration that has no event record behind it.
+        string[] secretOutcomes = report.EventData
+            .Where(e => SecretEventKinds.Contains(e.KindId))
+            .Select(e => e.OutcomeFa)
+            .Where(o => o.Length > 0)
+            .ToArray();
         var visibleEvents = report.Events
-            .Where(e => !secretPhrases.Any(e.Contains))
+            .Where(e => !secretPhrases.Any(e.Contains)
+                        && !secretOutcomes.Any(o => e.Contains(o) || o.Contains(e)))
             .ToList();
         var visibleData = report.EventData
             .Where(e => !SecretEventKinds.Contains(e.KindId))

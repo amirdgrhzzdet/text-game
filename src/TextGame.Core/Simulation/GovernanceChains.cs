@@ -21,7 +21,9 @@ public sealed partial class Simulation
 
     public string GovernanceStatusFa(bool developerView = false)
     {
-        Person chief = RulingChief;
+        Person? chief = RulingChief;
+        if (chief is null)
+            return "روستا حاکم ندارد؛ خلأ قدرت است و مالیات و مزدی در کار نیست.";
         double legitimacy = LegitimacyOf(chief);
         double tax = TaxRateOf(chief);
         if (developerView)
@@ -46,8 +48,8 @@ public sealed partial class Simulation
     private void GovernanceDecides(bool drought, int day, List<string> events)
     {
         if (day % 7 != 3) return;
-        Person chief = RulingChief;
-        if (!chief.IsAlive || chief.IsImprisoned) return;
+        Person? chief = RulingChief;
+        if (chief is null) return;
 
         // --- tax policy from the ruler's own character
         double hungerPressure = Math.Max(0, 60 - MeanVillageSatisfaction) / 60.0;
@@ -156,7 +158,17 @@ public sealed partial class Simulation
     /// crisis: petition, public support, or an audit demand.</summary>
     public IReadOnlyList<PoliticsChoice> GovernanceChoices(bool developerView = false)
     {
-        Person chief = RulingChief;
+        Person? chief = RulingChief;
+        if (chief is null)
+            return
+            [
+                new("petition-tax", "از حاکم بخواه مالیات را سبک کند", false,
+                    "روستا حاکم ندارد؛ خلأ قدرت است."),
+                new("public-support", "در میدان علناً از حاکم حمایت کن", false,
+                    "روستا حاکم ندارد؛ خلأ قدرت است."),
+                new("demand-audit", "خواستار حسابرسی از نادر و انحصارش شو", false,
+                    "روستا حاکم ندارد؛ خلأ قدرت است."),
+            ];
         bool knowsCorruption = Player is not null
             && (EventSystem.Knows(Player, "nader-corruption", 0.3)
                 || EventSystem.Knows(Player, "nader-rent-seeking", 0.3));
@@ -180,7 +192,8 @@ public sealed partial class Simulation
             .FirstOrDefault(c => c.Id == choiceId);
         if (choice is null) return (false, "چنین انتخابی نیست.");
         if (!choice.Enabled) return (false, choice.DisabledReason);
-        Person chief = RulingChief;
+        Person? chief = RulingChief;
+        if (chief is null) return (false, "روستا حاکم ندارد؛ خلأ قدرت است.");
         Player.GoalProgressMutable["governance-day"] = day;
         string message;
         switch (choiceId)

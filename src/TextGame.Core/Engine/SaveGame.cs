@@ -207,6 +207,9 @@ public static class SaveGame
         public double MichaelSatisfaction { get; set; }
         public List<string> Events { get; set; } = new();
         public List<string> Scenes { get; set; } = new();
+        // Optional: saves from before this field load with the report's
+        // event data rebuilt empty, exactly as they did before.
+        public List<GameEventDto>? EventData { get; set; }
     }
 
     private sealed class PopulationGroupDto
@@ -440,6 +443,13 @@ public static class SaveGame
                     MichaelSatisfaction = report.MichaelSatisfaction,
                     Events = new List<string>(report.Events),
                     Scenes = new List<string>(report.Scenes),
+                    EventData = report.EventData.Select(e => new GameEventDto
+                    {
+                        InstanceId = e.InstanceId, KindId = e.KindId, Day = e.Day,
+                        Part = e.Part, LocationId = e.LocationId, ActorId = e.ActorId,
+                        TargetId = e.TargetId, WitnessIds = e.WitnessIds.ToList(),
+                        CauseInstanceId = e.CauseInstanceId, OutcomeFa = e.OutcomeFa,
+                    }).ToList(),
                 }
                 : null,
         };
@@ -639,7 +649,13 @@ public static class SaveGame
                 r.MichaelSatisfaction, r.Events,
                 r.Scenes is { Count: > 0 } ? r.Scenes
                     : SceneSystem.FromDay(r.Day, r.Drought,
-                        r.BreadRation + r.PorridgeRation, r.HungryCount, r.Events));
+                        r.BreadRation + r.PorridgeRation, r.HungryCount, r.Events))
+            {
+                EventData = (r.EventData ?? []).Select(e => new GameEvent(
+                    e.InstanceId, e.KindId, e.Day, e.Part, e.LocationId,
+                    e.ActorId, e.TargetId, e.WitnessIds, e.CauseInstanceId,
+                    e.OutcomeFa)).ToList(),
+            };
         session.WorkedOnDay = dto.WorkedOnDay;
         if (dto.Commitment is { } c)
         {
@@ -742,6 +758,8 @@ public static class SaveGame
                 && GoodsComplete(sim.Consumed) && GoodsComplete(sim.Exported)
                 && GoodsComplete(sim.Imported),
             "دفتر کالای شبیه‌سازی کامل نیست");
+        Require(sim.RngState != 0,
+            "وضعیت تصادفی جهان (RngState) صفر است و جهان را منجمد می‌کند");
         Require(double.IsFinite(sim.BahramReserve) && double.IsFinite(sim.CrisisThreshold)
                 && double.IsFinite(sim.InitialMoney) && double.IsFinite(sim.ExternalIn)
                 && double.IsFinite(sim.ExternalOut) && double.IsFinite(sim.CrisisImported)
@@ -838,6 +856,17 @@ public static class SaveGame
                     && KnownLocation(e.LocationId)
                     && e.WitnessIds is not null && e.OutcomeFa is not null),
             "رویدادهای ذخیره درست نیستند");
+        Require(dto.Events is null
+                || dto.Events.Select(e => e.InstanceId).Distinct().Count()
+                   == dto.Events.Count,
+            "شناسه رویدادهای ذخیره تکراری است");
+        // Old saves from before events carry 0 here and no events;
+        // they still load. With events present, the next id must be
+        // strictly ahead of every recorded one.
+        Require(dto.NextEventInstanceId >= 0
+                && (dto.Events is null || dto.Events.Count == 0
+                    || dto.NextEventInstanceId > dto.Events.Max(e => e.InstanceId)),
+            "شناسه رویداد بعدی (NextEventInstanceId) از رویدادهای ذخیره جلوتر نیست");
         Require(dto.PendingReactions is null || dto.PendingReactions.All(r =>
                     r is not null && r.DueDay >= 1
                     && !string.IsNullOrEmpty(r.KindId)),
@@ -871,6 +900,12 @@ public static class SaveGame
                     && GoodsComplete(report.Prices) && GoodsComplete(report.TotalStocks)
                     && report.Events is not null && report.Events.All(e => e is not null)
                     && (report.Scenes is null || report.Scenes.All(e => e is not null))
+                    && (report.EventData is null || report.EventData.All(e =>
+                        e is not null && e.InstanceId >= 1
+                        && !string.IsNullOrEmpty(e.KindId)
+                        && e.Day >= 1 && Enum.IsDefined(e.Part)
+                        && KnownLocation(e.LocationId)
+                        && e.WitnessIds is not null && e.OutcomeFa is not null))
                     && report.HungryCount >= 0
                     && double.IsFinite(report.BreadRation) && double.IsFinite(report.PorridgeRation)
                     && double.IsFinite(report.MeanSatisfaction)

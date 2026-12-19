@@ -384,6 +384,212 @@ public static class SelfCheck
             return replayOk && idleOk && log.Actions.Count > 50;
         });
 
+        Check("یکپارچگی: مبلغ نامعتبر اقتصاد را خراب نمی‌کند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Simulation sim = s.Simulation;
+            double bakerBread = s.PersonById("yusuf").InventoryMutable[Good.Bread];
+            double playerMoney = s.Player.Money;
+            bool rejected = true;
+            foreach (double bad in new[]
+                     { double.NaN, double.PositiveInfinity,
+                       double.NegativeInfinity, 0.0, -1.0 })
+            {
+                rejected &= !sim.TryPlayerBuyBread(bad, out _, out _);
+                rejected &= !sim.TryPlayerBuyPorridge(bad, out _, out _);
+                rejected &= !sim.TryPlayerGiveMoney(s.PersonById("mina"), bad);
+                rejected &= !sim.TryNpcGiveMoney(s.PersonById("mina"), bad);
+                rejected &= !sim.TryPlayerGiveFood("laborers", bad, s.CurrentDay).Ok;
+                rejected &= !sim.TryPlayerPayGroup("laborers", bad, s.CurrentDay).Ok;
+            }
+            PopulationGroup laborers = s.PopulationGroups
+                .Single(g => g.Id == "laborers");
+            bool untouched = s.PersonById("yusuf").InventoryMutable[Good.Bread] == bakerBread
+                             && s.Player.Money == playerMoney
+                             && laborers.LastPlayerFoodDay != s.CurrentDay
+                             && laborers.LastPlayerPayDay != s.CurrentDay;
+            // A valid fractional purchase still works afterwards.
+            bool valid = sim.TryPlayerBuyBread(0.5, out double cost, out _)
+                         && double.IsFinite(cost) && cost > 0;
+            s.AdvanceDay();
+            return rejected && untouched && valid
+                   && double.IsFinite(s.Stock(Good.Bread));
+        });
+
+        Check("یکپارچگی: مرده و زندانی تولید و تصمیم نمی‌گیرند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person arman = s.PersonById("arman");
+            Person rostam = s.PersonById("rostam");
+            Person yusuf = s.PersonById("yusuf");
+            Person mina = s.PersonById("mina");
+            arman.IsAlive = false;
+            rostam.IsImprisoned = true;
+            yusuf.IsAlive = false;
+            mina.Health = 0;
+            mina.IsAlive = false;
+            double armanWheat = arman.InventoryMutable[Good.Wheat];
+            double rostamIron = rostam.InventoryMutable[Good.Iron];
+            double yusufBread = yusuf.InventoryMutable[Good.Bread];
+            s.AdvanceDay();
+            return arman.InventoryMutable[Good.Wheat] <= armanWheat
+                   && rostam.InventoryMutable[Good.Iron] == rostamIron
+                   && yusuf.InventoryMutable[Good.Bread] <= yusufBread
+                   && mina.Health == 0;
+        });
+
+        Check("یکپارچگی: نان اهدایی گروه واقعاً خورده می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            PopulationGroup laborers = s.PopulationGroups
+                .Single(g => g.Id == "laborers");
+            // Empty bakery and porridge: only the donation can feed them.
+            Person yusuf = s.PersonById("yusuf");
+            Person nader = s.PersonById("nader");
+            s.Player.InventoryMutable[Good.Bread] +=
+                yusuf.InventoryMutable[Good.Bread];
+            yusuf.InventoryMutable[Good.Bread] = 0;
+            s.Player.InventoryMutable[Good.Wheat] +=
+                yusuf.InventoryMutable[Good.Wheat]
+                + nader.InventoryMutable[Good.Wheat];
+            yusuf.InventoryMutable[Good.Wheat] = 0;
+            s.Player.InventoryMutable[Good.Porridge] +=
+                nader.InventoryMutable[Good.Porridge];
+            nader.InventoryMutable[Good.Porridge] = 0;
+            nader.InventoryMutable[Good.Wheat] = 0;
+            // The donated bread is part of the baker's stock moved
+            // above, so the ledger stays honest.
+            var (okGive, _) = s.Simulation.TryPlayerGiveFood(
+                "laborers", laborers.Count, s.CurrentDay);
+            double satisfactionBefore = laborers.Satisfaction;
+            (DayReport report, _) = s.AdvanceDay();
+            return okGive
+                   && laborers.InventoryMutable[Good.Bread] < 0.01
+                   && laborers.HungerStreak == 0
+                   && laborers.Satisfaction >= satisfactionBefore - 2
+                   && report.HungryCount
+                      == s.People.Count(p => p.IsAlive && !p.LeftVillage)
+                         + s.PopulationGroups
+                             .Where(g => g.Id != "laborers").Sum(g => g.Count);
+        });
+
+        Check("یکپارچگی: رابطه نامتقارن با تغییر یک طرف نابود نمی‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person amir = s.PersonById("amirhossein");
+            Person sara = s.PersonById("sara");
+            RelationshipSystem.Adjust(amir, sara, -2);
+            return RelationshipSystem.Get(amir, "sara") == 33
+                   && RelationshipSystem.Get(sara, "amirhossein") == 12;
+        });
+
+        Check("یکپارچگی: خلأ قدرت حاکم مرده برنمی‌گرداند و کرش نمی‌کند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            foreach (Person person in s.People)
+                person.IsAlive = false;
+            bool vacuum = s.RulingChief is null
+                          && s.PoliticsStatusFa.Contains("خلأ قدرت");
+            s.AdvanceDay();
+            return vacuum && s.RulingChief is null;
+        });
+
+        Check("یکپارچگی: حاکم رفته یا زندانی جایگزین می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PersonById("farhad").LeftVillage = true;
+            bool michaelRules = s.RulingChief?.Id == "michael";
+            s.PersonById("michael").IsImprisoned = true;
+            return michaelRules
+                   && s.RulingChief is not null
+                   && s.RulingChief.Id != "farhad"
+                   && s.RulingChief.Id != "michael";
+        });
+
+        Check("یکپارچگی: اجرای صفرروزه خطای روشن می‌دهد", () =>
+        {
+            try
+            {
+                Simulation.Run(drought: false, days: 0);
+                return false;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return true;
+            }
+        });
+
+        Check("یکپارچگی: ذخیره با RNG صفر و شناسه رویداد تکراری رد می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.AdvanceDay();
+            JsonNode node = JsonNode.Parse(SaveGame.ToJson(s))!;
+            node["Simulation"]!["RngState"] = 0;
+            bool rngRejected;
+            try
+            {
+                SaveGame.FromJson(node.ToJsonString(), "تست RNG صفر");
+                rngRejected = false;
+            }
+            catch (SaveGameException)
+            {
+                rngRejected = true;
+            }
+            JsonNode node2 = JsonNode.Parse(SaveGame.ToJson(s))!;
+            var events = node2["Events"]!.AsArray();
+            bool dupRejected = true;
+            if (events.Count > 0)
+            {
+                events.Add(JsonNode.Parse(events[0]!.ToJsonString()));
+                try
+                {
+                    SaveGame.FromJson(node2.ToJsonString(), "تست رویداد تکراری");
+                    dupRejected = false;
+                }
+                catch (SaveGameException)
+                {
+                    dupRejected = true;
+                }
+            }
+            return rngRejected && dupRejected;
+        });
+
+        Check("یکپارچگی: گزارش روز با داده رویداد ذخیره و بار می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Developer);
+            s.AdvanceDay();
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست گزارش روز");
+            bool same = loaded.LastReport is not null
+                        && s.LastReport is not null
+                        && loaded.LastReport.EventData.Count
+                           == s.LastReport.EventData.Count
+                        && loaded.LastReport.Events.SequenceEqual(
+                               s.LastReport.Events);
+            // Old save without the new field still loads.
+            JsonNode node = JsonNode.Parse(SaveGame.ToJson(s))!;
+            node["LastReport"]!.AsObject().Remove("EventData");
+            GameSession oldLoaded = SaveGame.FromJson(
+                node.ToJsonString(), "تست گزارش قدیمی");
+            return same && oldLoaded.LastReport is not null
+                   && oldLoaded.LastReport.EventData.Count == 0;
+        });
+
+        Check("یکپارچگی: رضایت میانگین مرده و رفته را حساب نمی‌کند", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            foreach (Person person in s.People) person.Satisfaction = 80;
+            foreach (PopulationGroup group in s.PopulationGroups)
+                group.Satisfaction = 80;
+            Person dead = s.PersonById("arman");
+            dead.Satisfaction = 0;
+            dead.IsAlive = false;
+            Person left = s.PersonById("sara");
+            left.Satisfaction = 0;
+            left.LeftVillage = true;
+            return Math.Abs(s.MeanSatisfaction - 80) < 1e-9;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
