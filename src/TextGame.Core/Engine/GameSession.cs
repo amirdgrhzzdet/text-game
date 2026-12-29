@@ -307,6 +307,11 @@ public sealed class GameSession
                           && p.IsAlive && !p.IsImprisoned).ToList();
 
     /// <summary>Power in the village as the player can honestly see it.</summary>
+    /// <summary>The three living village cases as the player may
+    /// honestly see them; derived from existing state, no new flags.</summary>
+    public IReadOnlyList<VillageCase> VillageCases =>
+        VillageCaseBoard.For(this);
+
     public string PoliticsStatusFa => _simulation.PoliticsStatusFa(
         playerView: !IsDeveloperMode, developerView: IsDeveloperMode)
         + " " + _simulation.GovernanceStatusFa(IsDeveloperMode);

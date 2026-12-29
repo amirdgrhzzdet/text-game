@@ -119,7 +119,7 @@ public sealed partial class Simulation
         _ => "امیرحسین هنوز وارد نقشه نشده است.",
     };
 
-    private static string PlotOutcomeFa(int outcome) => outcome switch
+    internal static string PlotOutcomeFa(int outcome) => outcome switch
     {
         1 => "شورش مایکل و گرفتن قدرت",
         2 => "زهر دادن به فرهاد",

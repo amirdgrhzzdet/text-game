@@ -806,6 +806,66 @@ public static class SelfCheck
                 && michael.ProgressOf("plot-resolved-day") == 1;
         });
 
+        Check("پرونده‌های روستا: روز اول حالت عادی راز زیرزمین و کودتا لو نمی‌رود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            IReadOnlyList<VillageCase> cases = s.VillageCases;
+            string all = string.Join(" ", cases.Select(c =>
+                c.TitleFa + c.StatusFa + c.NextStepFa));
+            return cases.Count == 3
+                && cases.All(c => !c.Revealed)
+                && !all.Contains("زیرزمین") && !all.Contains("کودتا")
+                && !all.Contains("نقشه مایکل") && !all.Contains("احتکار");
+        });
+
+        Check("پرونده‌های روستا: با دانش بازیکن، پرونده زیرزمین و شب کودتا باز می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.TeachPlayer("bahram-cellar", KnowledgeSource.Told, 0.8,
+                "زیر خانه بهرام انبار گندم است.");
+            s.TeachPlayer("michael-plot", KnowledgeSource.Rumor, 0.55,
+                "شایعه نقشه مایکل را شنیدی.");
+            s.PersonById("michael").GoalProgressMutable["plot-stage"] = 1;
+            VillageCase cellar = s.VillageCases.Single(c => c.Id == "cellar");
+            VillageCase coup = s.VillageCases.Single(c => c.Id == "coup");
+            GameSession dev = GameSession.NewGame(42, GameMode.Developer);
+            return cellar.Revealed && cellar.TitleFa.Contains("زیرزمین")
+                && coup.Revealed && coup.TitleFa.Contains("کودتا")
+                && coup.State == VillageCaseState.Crisis
+                && dev.VillageCases.Single(c => c.Id == "cellar").Revealed;
+        });
+
+        Check("پرونده‌های روستا: جانشینی خالی بحرانی و جانشین‌دار در حال شکل‌گیری است", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PersonById("yusuf").IsAlive = false;
+            s.AdvanceDay();
+            VillageCase vacant = s.VillageCases.Single(c => c.Id == "succession");
+            Person? successor = null;
+            for (int i = 0; i < 9 && successor is null; i++)
+            {
+                s.AdvanceDay();
+                successor = s.Baker;
+            }
+            if (successor is null) return false;
+            VillageCase filled = s.VillageCases.Single(c => c.Id == "succession");
+            return vacant.State == VillageCaseState.Crisis
+                && filled.State == VillageCaseState.Forming
+                && filled.StatusFa.Contains(successor.Name);
+        });
+
+        Check("پرونده‌های روستا: نتیجه کودتا پرونده شب کودتا را می‌بندد", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person michael = s.PersonById("michael");
+            michael.GoalProgressMutable["plot-stage"] = 2;
+            michael.GoalProgressMutable["plot-outcome"] = 5;
+            VillageCase coup = s.VillageCases.Single(c => c.Id == "coup");
+            return coup.State == VillageCaseState.Closed
+                && coup.Revealed
+                && coup.StatusFa.Contains("شکست مایکل");
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

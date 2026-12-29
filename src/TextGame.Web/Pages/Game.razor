@@ -93,6 +93,86 @@
             <b>هدف امروز:</b> @ObjectiveFa
         </section>
 
+        <section class="cases" aria-label="پرونده‌های روستا">
+            <div class="case-tabs" role="tablist" aria-label="انتخاب پرونده">
+                @foreach (VillageCase villageCase in _session.VillageCases)
+                {
+                    <button role="tab" aria-selected="@(SelectedCase.Id == villageCase.Id)"
+                            class="case-tab case-tab-@villageCase.Id @(SelectedCase.Id == villageCase.Id ? "active" : "")"
+                            @onclick="() => _caseId = villageCase.Id">
+                        @villageCase.TitleFa
+                        <small>@villageCase.StateLabelFa</small>
+                    </button>
+                }
+            </div>
+            @{
+                VillageCase shown = SelectedCase;
+            }
+            <article class="case-scene case-@shown.Id @(shown.Revealed ? "revealed" : "vague") state-@shown.State.ToString().ToLowerInvariant()">
+                <div class="case-motif" aria-hidden="true">
+                    @if (shown.Id == "cellar" && shown.Revealed)
+                    {
+                        <svg viewBox="0 0 200 120" focusable="false">
+                            <path d="M25 112 V62 a75 52 0 0 1 150 0 V112" class="motif-arch" />
+                            <path d="M45 112 V70 a55 38 0 0 1 110 0 V112" class="motif-arch inner" />
+                            <ellipse cx="72" cy="98" rx="20" ry="14" class="motif-sack" />
+                            <ellipse cx="112" cy="102" rx="24" ry="12" class="motif-sack" />
+                            <path d="M58 86 q14-10 28 0 M96 92 q16-9 32 0" class="motif-line" />
+                            <rect x="86" y="34" width="28" height="7" rx="3" class="motif-door" />
+                        </svg>
+                    }
+                    else if (shown.Id == "cellar")
+                    {
+                        <svg viewBox="0 0 200 120" focusable="false">
+                            <path d="M55 112 V38 M100 112 V28 M145 112 V38" class="motif-stalk" />
+                            <path d="M55 52 q-20-8-24-28 q20 2 24 20 q4-18 24-20 q-4 20-24 28 M100 44 q-20-8-24-28 q20 2 24 20 q4-18 24-20 q-4 20-24 28 M145 52 q-20-8-24-28 q20 2 24 20 q4-18 24-20 q-4 20-24 28" class="motif-grain" />
+                            <circle cx="168" cy="92" r="13" class="motif-coin" />
+                            <path d="M161 92 h14" class="motif-line" />
+                        </svg>
+                    }
+                    else if (shown.Id == "succession")
+                    {
+                        <svg viewBox="0 0 200 120" focusable="false">
+                            <path d="M18 112 V66 a42 38 0 0 1 84 0 V112" class="motif-oven" />
+                            <path d="M38 112 V76 a22 20 0 0 1 44 0 V112" class="motif-firebox" />
+                            <path d="M60 104 q-12-16 0-30 q3 10 9 13 q-2-12 6-19 q14 16 2 36 q-8 8-17 0" class="motif-flame" />
+                            <path d="M118 78 h52 l-14 10 h-18 v10 h12 v14 h-24 v-14 h12 V88 h-20 Z" class="motif-anvil" />
+                            <path d="M142 34 l24 26 M158 28 l14 14" class="motif-hammer" />
+                        </svg>
+                    }
+                    else if (shown.Revealed)
+                    {
+                        <svg viewBox="0 0 200 120" focusable="false">
+                            <circle cx="164" cy="28" r="15" class="motif-moon" />
+                            <path d="M42 112 V64 L92 34 L142 64 V112" class="motif-house" />
+                            <path d="M30 66 L92 28 L154 66" class="motif-roof" />
+                            <rect x="82" y="82" width="20" height="30" class="motif-door" />
+                            <path d="M52 96 L132 40 M132 96 L52 40" class="motif-sword" />
+                            <path d="M92 28 V10 h26 l-7 7 7 7 H92" class="motif-banner" />
+                        </svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 200 120" focusable="false">
+                            <circle cx="166" cy="26" r="12" class="motif-moon dim" />
+                            <path d="M48 112 V66 L94 38 L140 66 V112" class="motif-house" />
+                            <path d="M36 68 L94 32 L152 68" class="motif-roof" />
+                            <rect x="84" y="84" width="18" height="28" class="motif-door" />
+                            <path d="M48 112 L178 112 L140 92 L66 92 Z" class="motif-shadow" />
+                        </svg>
+                    }
+                </div>
+                <div class="case-body">
+                    <div class="case-head">
+                        <h2>@shown.TitleFa</h2>
+                        <span class="case-state">@shown.StateLabelFa</span>
+                    </div>
+                    <p>@Fa(shown.StatusFa)</p>
+                    <p class="case-next"><b>قدم بعدی ممکن:</b> @Fa(shown.NextStepFa)</p>
+                </div>
+            </article>
+        </section>
+
         @if (_tab == "map")
         {
             <section class="panel">
@@ -595,6 +675,21 @@
     private GameSession? _session;
     private DialogueScene? _scene;
     private string _tab = "map";
+    private string? _caseId;
+
+    // Presentation only: the case the player is looking at. Until
+    // they pick one, the hottest case is in front.
+    private VillageCase SelectedCase =>
+        _session!.VillageCases.FirstOrDefault(c => c.Id == _caseId)
+        ?? _session.VillageCases
+            .OrderByDescending(c => c.State switch
+            {
+                VillageCaseState.Crisis => 3,
+                VillageCaseState.Forming => 2,
+                VillageCaseState.Quiet => 1,
+                _ => 0,
+            })
+            .First();
     private readonly List<string> _usedChoices = new();
     private readonly List<string> _dialogueHistory = new();
     private string? _error;

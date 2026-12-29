@@ -248,3 +248,98 @@ button.start {
     padding: 0.7rem 1rem; margin: 0.6rem 0; background: var(--panel-2);
 }
 .feedback-item p { white-space: pre-wrap; }
+
+/* Village cases: each arc is its own scene, not three identical
+   cards. Programmed shapes only; a vague case keeps a vague motif
+   so the picture never leaks a secret the player has not learned. */
+.cases { margin-bottom: 1rem; }
+.case-tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.5rem; }
+.case-tab { border-radius: 999px; text-align: center; line-height: 1.5; }
+.case-tab small { display: block; color: var(--muted); font-size: 0.75rem; }
+.case-tab.active { font-weight: bold; color: #fff7e8; }
+.case-tab.active small { color: #ffe9bd; }
+.case-tab-cellar.active { background: #5a4020; border-color: #c99a4a; }
+.case-tab-succession.active { background: #7a3c14; border-color: #e08a3c; }
+.case-tab-coup.active { background: #232c4d; border-color: #7d8fd0; }
+.case-scene {
+    display: flex; gap: 1rem; align-items: stretch;
+    border-radius: 1rem; padding: 1rem; overflow: hidden;
+    border: 1px solid var(--line);
+}
+.case-motif { flex: 0 0 200px; display: flex; align-items: center; }
+.case-motif svg { width: 100%; height: auto; display: block; }
+.case-body { flex: 1 1 auto; min-width: 0; }
+.case-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.case-head h2 { margin: 0; font-size: 1.25rem; }
+.case-state {
+    border: 1px solid currentColor; border-radius: 999px;
+    padding: 0.05rem 0.7rem; font-size: 0.82rem; white-space: nowrap;
+}
+.case-body p { margin: 0.35rem 0; }
+.case-next { color: var(--muted); }
+.state-crisis .case-state { color: #ffb59d; }
+.state-forming .case-state { color: #ffd98a; }
+.state-quiet .case-state { color: #b9d6a4; }
+.state-closed .case-state { color: #cbbfa8; }
+
+/* Cellar: dusty wheat and a coin while it is only a question;
+   dark earth, brick arch and sacks once the secret is known. */
+.case-cellar.vague {
+    background: linear-gradient(150deg, #3d3018, #2a2113);
+    border-color: #8a6a2f;
+}
+.case-cellar.vague .case-head h2 { color: #e8c877; }
+.case-cellar.revealed {
+    background:
+        repeating-linear-gradient(0deg, rgba(0,0,0,0.22) 0 2px, transparent 2px 26px),
+        linear-gradient(160deg, #241708, #120b04);
+    border-color: #6b4a1f; box-shadow: inset 0 0 60px rgba(0,0,0,0.65);
+}
+.case-cellar.revealed .case-head h2 { color: #d9a441; }
+.motif-stalk { stroke: #c9a24d; stroke-width: 4; fill: none; stroke-linecap: round; }
+.motif-grain { fill: rgba(217,164,65,0.35); stroke: #e8c877; stroke-width: 2; }
+.motif-coin { fill: #8a6a2f; stroke: #e8c877; stroke-width: 2; }
+.motif-arch { fill: rgba(90,60,30,0.35); stroke: #a97c3f; stroke-width: 5; }
+.motif-arch.inner { fill: rgba(0,0,0,0.45); stroke: #6b4a1f; }
+.motif-sack { fill: #7a5a30; stroke: #c99a4a; stroke-width: 2; }
+.motif-line { stroke: #e8c877; stroke-width: 2; fill: none; }
+
+/* Succession: warm workshop, oven fire and anvil; a crisis dims
+   the fire because the workshop stands empty. */
+.case-succession {
+    background: linear-gradient(150deg, #40220f, #241407);
+    border-color: #a35a24;
+}
+.case-succession .case-head h2 { color: #ffb066; }
+.case-succession.state-crisis { filter: saturate(0.55) brightness(0.88); }
+.motif-oven { fill: rgba(163,90,36,0.30); stroke: #e08a3c; stroke-width: 4; }
+.motif-firebox { fill: #1c0d03; stroke: #a35a24; stroke-width: 3; }
+.motif-flame { fill: #f08c2e; stroke: #ffd98a; stroke-width: 2; }
+.motif-anvil { fill: #4d4238; stroke: #cbbfa8; stroke-width: 2; }
+.motif-hammer { stroke: #cbbfa8; stroke-width: 5; stroke-linecap: round; }
+
+/* Coup: a house and its long shadow while it is only a shadow;
+   night, moon, banner and crossed swords once it is known. */
+.case-coup {
+    background: linear-gradient(160deg, #1b2340, #0d1122);
+    border-color: #46538a;
+}
+.case-coup .case-head h2 { color: #b9c6f5; }
+.case-coup .case-next { color: #9aa8d8; }
+.motif-house { fill: rgba(70,83,138,0.35); stroke: #7d8fd0; stroke-width: 3; }
+.motif-roof { fill: none; stroke: #aebcf0; stroke-width: 5; stroke-linecap: round; }
+.motif-door { fill: #0d1122; stroke: #7d8fd0; stroke-width: 2; }
+.motif-moon { fill: #e8ecff; }
+.motif-moon.dim { fill: #8d99c9; }
+.motif-shadow { fill: rgba(0,0,0,0.55); }
+.motif-sword { stroke: #d7defc; stroke-width: 4; stroke-linecap: round; }
+.motif-banner { fill: #8a2f2f; stroke: #d98a8a; stroke-width: 2; }
+
+@media (max-width: 640px) {
+    .case-scene { flex-direction: column; gap: 0.4rem; padding: 0.8rem; }
+    .case-motif { flex-basis: auto; max-width: 220px; margin: 0 auto; width: 100%; }
+    .case-tab { flex: 1 1 30%; padding: 0.35rem 0.4rem; font-size: 0.9rem; }
+}
