@@ -777,6 +777,55 @@ public sealed class GameSession
         return result;
     }
 
+    // ------------------------------------------------ market haggle
+    // Loop 1: bargaining plus the scale mini-game. The rules live in
+    // Simulation (MarketHaggle.cs); the session only gates where the
+    // player stands and writes the result into the diary.
+
+    /// <summary>Bundles on the market stalls right now, if the player
+    /// is standing in the market.</summary>
+    public IReadOnlyList<HaggleOffer> MarketHaggleOffers =>
+        PlayerLocationId == "market" && !PlayerDown
+            ? _simulation.MarketHaggleOffers(CurrentDay)
+            : [];
+
+    public HaggleView? CurrentHaggle => _simulation.CurrentHaggle;
+
+    public HaggleView StartHaggle(string sellerId, Good good)
+    {
+        if (PlayerDown)
+            return _simulation.StartHaggle(sellerId, good, CurrentDay, "nowhere");
+        HaggleView view = _simulation.StartHaggle(
+            sellerId, good, CurrentDay, PlayerLocationId);
+        if (view.Stage == HaggleStage.Bargaining)
+            Log($"پای بساط {view.SellerName} برای {view.Quantity:0} واحد {view.GoodLabelFa} چانه را شروع کردی.");
+        return view;
+    }
+
+    public HaggleView HaggleOffer(HaggleMove move) =>
+        _simulation.HaggleOffer(move, CurrentDay);
+
+    public HaggleView HagglePushTooFar()
+    {
+        HaggleView view = _simulation.HagglePushTooFar(CurrentDay);
+        if (view.Stage == HaggleStage.Closed) Log(view.MessageFa);
+        return view;
+    }
+
+    public HaggleView HaggleWalkAway() => _simulation.HaggleWalkAway();
+
+    public HaggleView HaggleAcceptPrice() =>
+        _simulation.HaggleAcceptPrice(CurrentDay);
+
+    public HaggleView HaggleSubmitScale(double position)
+    {
+        HaggleView view = _simulation.HaggleSubmitScale(position, CurrentDay);
+        if (view.Stage == HaggleStage.Settled)
+            Log($"معامله بازار با {view.SellerName}: {view.Quantity:0} واحد {view.GoodLabelFa} " +
+                $"با {view.FinalPrice:0.00} سکه ({view.ResultLabelFa}).");
+        return view;
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

@@ -866,6 +866,113 @@ public static class SelfCheck
                 && coup.StatusFa.Contains("شکست مایکل");
         });
 
+        static GameSession MarketSession()
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "market";
+            s.Player.LocationId = "market";
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        Check("چانه بازار: معامله موفق پول و کالا را درست جابه‌جا می‌کند و دفتر بالانس می‌ماند", () =>
+        {
+            GameSession s = MarketSession();
+            Person nader = s.PersonById("nader");
+            double moneyBefore = s.Player.Money + nader.Money;
+            double porridgeBefore = s.Player.Inventory[Good.Porridge]
+                + nader.Inventory[Good.Porridge];
+            HaggleView view = s.StartHaggle("nader", Good.Porridge);
+            if (view.Stage != HaggleStage.Bargaining) return false;
+            view = s.HaggleOffer(HaggleMove.Gentle);
+            if (view.CurrentPrice >= view.AskingPrice) return false;
+            view = s.HaggleAcceptPrice();
+            if (view.Stage != HaggleStage.Weighing) return false;
+            view = s.HaggleSubmitScale(view.ScaleCenter);
+            return view.Stage == HaggleStage.Settled
+                && view.ResultLabelFa == "کم‌فروشی لو رفت"
+                && Math.Abs(s.Player.Money + nader.Money - moneyBefore) < 1e-9
+                && Math.Abs(s.Player.Inventory[Good.Porridge]
+                    + nader.Inventory[Good.Porridge] - porridgeBefore) < 1e-9
+                && s.Player.Inventory[Good.Porridge] >= 3
+                && s.ActionLog.Any(l => l.Contains("معامله بازار"));
+        });
+
+        Check("چانه بازار: صبر تمام‌شده در را می‌بندد و همان روز ریست نمی‌شود", () =>
+        {
+            GameSession s = MarketSession();
+            Person nader = s.PersonById("nader");
+            HaggleView view = s.StartHaggle("nader", Good.Wheat);
+            for (int i = 0; i < 6 && view.PatienceLeft > 0; i++)
+                view = s.HaggleOffer(HaggleMove.Bold);
+            if (view.PatienceLeft != 0) return false;
+            double conceded = view.CurrentPrice;
+            view = s.HaggleWalkAway();
+            // Returning the same day resumes at the conceded price
+            // with no patience left, so the door stays closed.
+            HaggleView again = s.StartHaggle("nader", Good.Wheat);
+            if (again.Stage != HaggleStage.Closed) return false;
+            GameSession s2 = MarketSession();
+            s2.StartHaggle("nader", Good.Wheat);
+            HaggleView pushed = s2.HagglePushTooFar();
+            return pushed.Stage == HaggleStage.Closed
+                && s2.PersonById("nader").ProgressOf("haggle-markup-until")
+                    == s2.CurrentDay + 1
+                && conceded < view.AskingPrice;
+        });
+
+        Check("چانه بازار: ترازوی دقیق و بد اثر متفاوت و محدود دارد", () =>
+        {
+            HaggleView Settle(double offset)
+            {
+                GameSession s = MarketSession();
+                s.StartHaggle("nader", Good.Porridge);
+                HaggleView weighing = s.HaggleAcceptPrice();
+                return s.HaggleSubmitScale(weighing.ScaleCenter + offset);
+            }
+            HaggleView exact = Settle(0);
+            HaggleView bad = Settle(0.45);
+            return exact.Stage == HaggleStage.Settled
+                && bad.Stage == HaggleStage.Settled
+                && exact.FinalPrice < exact.CurrentPrice
+                && bad.FinalPrice > bad.CurrentPrice
+                && bad.FinalPrice <= bad.CurrentPrice * 1.08 + 0.01
+                && exact.FinalPrice >= exact.CurrentPrice * 0.88 - 0.01;
+        });
+
+        Check("چانه بازار: فروشنده غیرفعال مینی‌گیم ندارد", () =>
+        {
+            GameSession s = MarketSession();
+            s.PersonById("nader").IsImprisoned = true;
+            bool noOffer = s.MarketHaggleOffers.All(o => o.SellerId != "nader");
+            HaggleView view = s.StartHaggle("nader", Good.Porridge);
+            GameSession s2 = MarketSession();
+            s2.PersonById("bahram").IsAlive = false;
+            s2.PersonById("bahram").LocationId = "market";
+            HaggleView dead = s2.StartHaggle("bahram", Good.Wheat);
+            return noOffer
+                && view.Stage == HaggleStage.Closed
+                && dead.Stage == HaggleStage.Closed;
+        });
+
+        Check("چانه بازار: ورودی نامعتبر ترازو پول خلق نمی‌کند", () =>
+        {
+            GameSession s = MarketSession();
+            Person nader = s.PersonById("nader");
+            double moneyBefore = s.Player.Money + nader.Money;
+            s.StartHaggle("nader", Good.Porridge);
+            HaggleView weighing = s.HaggleAcceptPrice();
+            HaggleView nan = s.HaggleSubmitScale(double.NaN);
+            if (nan.Stage != HaggleStage.Weighing
+                || Math.Abs(s.Player.Money + nader.Money - moneyBefore) > 1e-9)
+                return false;
+            HaggleView huge = s.HaggleSubmitScale(999);
+            return huge.Stage == HaggleStage.Settled
+                && huge.FinalPrice <= huge.CurrentPrice * 1.08 + 0.01
+                && Math.Abs(s.Player.Money + nader.Money - moneyBefore) < 1e-9
+                && s.Player.Money >= 0 && nader.Money >= 0;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

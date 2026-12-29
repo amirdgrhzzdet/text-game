@@ -211,6 +211,139 @@
                 }
                 @if (_session.PlayerLocationId == "market")
                 {
+                    <section class="haggle-scene" aria-label="چانه‌زنی بازار و ترازو">
+                        <div class="haggle-head">
+                            <h3>بساط بازار؛ چانه و ترازو</h3>
+                            @if (_haggle is { Stage: HaggleStage.Bargaining or HaggleStage.Weighing })
+                            {
+                                <span class="haggle-patience patience-@Math.Clamp(_haggle.PatienceLeft, 0, 5)">
+                                    @Fa(_haggle.PatienceLabelFa)
+                                    @if (_session.IsDeveloperMode) { <text> (@Fa(_haggle.PatienceLeft))</text> }
+                                </span>
+                            }
+                        </div>
+                        <div class="haggle-body">
+                            <div class="haggle-art" aria-hidden="true">
+                                <svg viewBox="0 0 320 200" focusable="false">
+                                    <rect x="8" y="158" width="304" height="12" rx="4" class="haggle-stall" />
+                                    <path d="M28 158 L52 66 H268 L292 158" class="haggle-awning" />
+                                    <path d="M52 66 q27 16 54 0 q27 16 54 0 q27 16 54 0 q27 16 54 0" class="haggle-awning-edge" />
+                                    <ellipse cx="58" cy="146" rx="30" ry="17" class="haggle-sack" />
+                                    <ellipse cx="262" cy="146" rx="30" ry="17" class="haggle-sack" />
+                                    <path d="M40 136 q18-12 36 0 M244 136 q18-12 36 0" class="haggle-sack-line" />
+                                    <circle cx="160" cy="76" r="22" class="haggle-face" />
+                                    <path d="M140 60 q20-16 40 0 l-3-12 q-17-8-34 0 Z" class="haggle-hat" />
+                                    <circle cx="152" cy="74" r="2.6" class="haggle-eye" />
+                                    <circle cx="168" cy="74" r="2.6" class="haggle-eye" />
+                                    @if (_haggle is null || _haggle.PatienceLeft >= 3)
+                                    {
+                                        <path d="M150 86 q10 7 20 0" class="haggle-mouth" />
+                                        <path d="M144 67 h12 M164 67 h12" class="haggle-brow" />
+                                    }
+                                    else if (_haggle.PatienceLeft >= 1)
+                                    {
+                                        <path d="M150 88 h20" class="haggle-mouth" />
+                                        <path d="M144 65 l12 4 M176 65 l-12 4" class="haggle-brow" />
+                                    }
+                                    else
+                                    {
+                                        <path d="M150 90 q10-7 20 0" class="haggle-mouth" />
+                                        <path d="M144 63 l12 6 M176 63 l-12 6" class="haggle-brow angry" />
+                                    }
+                                    @if (_haggle is { Stage: HaggleStage.Weighing or HaggleStage.Settled })
+                                    {
+                                        <path d="@DialArc(0, 1, 46)" class="haggle-dial" />
+                                        <path d="@DialArc(_haggle.ScaleCenter - _haggle.ScaleZoneHalfWidth, _haggle.ScaleCenter + _haggle.ScaleZoneHalfWidth, 46)" class="haggle-zone" />
+                                        <g class="haggle-needle @(_haggle.Stage == HaggleStage.Weighing ? "swinging" : "")"
+                                           style="@NeedleStyle()">
+                                            <line x1="160" y1="158" x2="160" y2="116" />
+                                            <circle cx="160" cy="158" r="6" />
+                                        </g>
+                                        <path d="M96 150 h128 M112 150 l-14 22 h52 l-14-22 M184 150 l-14 22 h52 l-14-22" class="haggle-pans" />
+                                    }
+                                    else
+                                    {
+                                        <path d="M96 150 h128 M112 150 l-14 22 h52 l-14-22 M184 150 l-14 22 h52 l-14-22" class="haggle-pans" />
+                                        <line x1="160" y1="150" x2="160" y2="104" class="haggle-post" />
+                                        <circle cx="160" cy="150" r="6" class="haggle-post" />
+                                    }
+                                </svg>
+                            </div>
+                            <div class="haggle-main">
+                                @if (_haggle is null || _haggle.Stage is HaggleStage.Settled or HaggleStage.Closed)
+                                {
+                                    @if (_haggle is not null)
+                                    {
+                                        <p class="haggle-result">@Fa(_haggle.ResultLabelFa)</p>
+                                        <p>@Fa(_haggle.MessageFa)</p>
+                                    }
+                                    else
+                                    {
+                                        <p>سر بساط بایست، چانه بزن و بعد کیسه را خودت روی ترازو نگه دار؛ کم‌فروشی را بگیری، جبرانش با فروشنده است.</p>
+                                    }
+                                    <div class="choices">
+                                        @foreach (HaggleOffer offer in _session.MarketHaggleOffers)
+                                        {
+                                            <button disabled="@_session.PlayerDown"
+                                                    @onclick="() => StartHaggle(offer.SellerId, offer.Good)">
+                                                چانه با @offer.SellerName سر @Fa(offer.Quantity) واحد @offer.GoodLabelFa
+                                                <small>قیمت اول: @Fa(offer.AskingPrice, "0.00") سکه</small>
+                                            </button>
+                                        }
+                                        @if (_session.MarketHaggleOffers.Count == 0)
+                                        {
+                                            <p class="muted">الان فروشنده‌ای پای بساط نیست که سر جنسش چانه بزنی.</p>
+                                        }
+                                    </div>
+                                }
+                                else if (_haggle.Stage == HaggleStage.Bargaining)
+                                {
+                                    <p class="haggle-price">
+                                        @Fa(_haggle.Quantity) واحد @_haggle.GoodLabelFa از @_haggle.SellerName:
+                                        <b>@Fa(_haggle.CurrentPrice, "0.00") سکه</b>
+                                        @if (_haggle.CurrentPrice < _haggle.AskingPrice)
+                                        {
+                                            <span class="muted">(قیمت اول @Fa(_haggle.AskingPrice, "0.00") بود)</span>
+                                        }
+                                    </p>
+                                    <p>@Fa(_haggle.MessageFa)</p>
+                                    <div class="choices haggle-moves">
+                                        <button disabled="@(_haggle.PatienceLeft <= 0)" @onclick="() => HaggleOfferMove(HaggleMove.Gentle)">
+                                            ملایم چانه بزن <small>کمی پایین‌تر؛ حوصله‌اش کم می‌شود</small>
+                                        </button>
+                                        <button disabled="@(_haggle.PatienceLeft <= 0)" @onclick="() => HaggleOfferMove(HaggleMove.Bold)">
+                                            جسورانه پایین بکش <small>ارزان‌تر، ولی زودتر عصبانی می‌شود</small>
+                                        </button>
+                                        <button disabled="@(_haggle.PatienceLeft <= 0)" @onclick="() => HaggleOfferMove(HaggleMove.Rival)">
+                                            تهدید به رقیبش کن <small>«می‌روم پیش آن یکی»</small>
+                                        </button>
+                                        <button class="primary" @onclick="HaggleAccept">
+                                            همین قیمت؛ بکشیمش روی ترازو
+                                        </button>
+                                        @if (_haggle.PatienceLeft <= 0)
+                                        {
+                                            <button class="danger" @onclick="HagglePush">
+                                                باز هم اصرار کن <small>ممکن است در را ببندد و فردا گران‌تر حساب کند</small>
+                                            </button>
+                                        }
+                                        <button @onclick="HaggleLeave">فعلاً برو</button>
+                                    </div>
+                                }
+                                else if (_haggle.Stage == HaggleStage.Weighing)
+                                {
+                                    <p class="haggle-price">
+                                        قیمت چانه‌زده: <b>@Fa(_haggle.CurrentPrice, "0.00") سکه</b>
+                                        برای @Fa(_haggle.Quantity) واحد @_haggle.GoodLabelFa
+                                    </p>
+                                    <p>@Fa(_haggle.MessageFa)</p>
+                                    <button class="primary haggle-stop" @onclick="HaggleStopScale">
+                                        عقربه را همین‌جا نگه دار
+                                    </button>
+                                    <p class="muted">ناحیه سبز وزن واقعی است؛ دقیق بزنی کم‌فروشی لو می‌رود، بد بزنی دست بالا با فروشنده می‌ماند.</p>
+                                }
+                            </div>
+                        </div>
+                    </section>
                     <div class="row">
                         <span>خرید آش گندم (هر واحد @Fa(_session.Prices[Good.Porridge], "0.00") سکه):</span>
                         <input type="number" min="1" max="30" step="1" @bind="_porridgeCount" />
@@ -699,6 +832,9 @@
     private bool _showFeedback;
     private int _breadCount = 1;
     private int _porridgeCount = 1;
+    private HaggleView? _haggle;
+    private DateTime _scaleStartedAt;
+    private double _stoppedPosition = 0.5;
     private readonly List<string> _narrative = new();
 
     private static string Icon(string id) => id switch
@@ -1001,6 +1137,91 @@
     {
         if (_session is null) return;
         Guard(() => Say(_session.BuyPorridge(Math.Clamp(_porridgeCount, 1, 30))));
+    }
+
+    // Market haggle presentation only: the rules, prices and the
+    // true weight live in Core. The page swings the needle and
+    // reports where the player stopped it.
+    private void StartHaggle(string sellerId, Good good)
+    {
+        if (_session is null) return;
+        Guard(() => _haggle = _session.StartHaggle(sellerId, good));
+    }
+
+    private void HaggleOfferMove(HaggleMove move)
+    {
+        if (_session is null) return;
+        Guard(() => _haggle = _session.HaggleOffer(move));
+    }
+
+    private void HagglePush()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _haggle = _session.HagglePushTooFar();
+            Say(_haggle.MessageFa);
+        });
+    }
+
+    private void HaggleLeave()
+    {
+        if (_session is null) return;
+        Guard(() => _haggle = _session.HaggleWalkAway());
+    }
+
+    private void HaggleAccept()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _haggle = _session.HaggleAcceptPrice();
+            if (_haggle.Stage == HaggleStage.Weighing)
+                _scaleStartedAt = DateTime.UtcNow;
+        });
+    }
+
+    private double ScalePeriodSeconds =>
+        _haggle is null ? 2.2 : 2.2 / Math.Clamp(_haggle.ScaleSpeed, 0.5, 2.0);
+
+    private double NeedlePositionNow()
+    {
+        double elapsed = (DateTime.UtcNow - _scaleStartedAt).TotalSeconds;
+        double phase = elapsed / ScalePeriodSeconds % 2.0;
+        return phase <= 1.0 ? phase : 2.0 - phase;
+    }
+
+    private void HaggleStopScale()
+    {
+        if (_session is null || _haggle is null) return;
+        _stoppedPosition = NeedlePositionNow();
+        Guard(() =>
+        {
+            _haggle = _session.HaggleSubmitScale(_stoppedPosition);
+            if (_haggle.Stage == HaggleStage.Settled) Say(_haggle.MessageFa);
+        });
+    }
+
+    private string NeedleStyle()
+    {
+        if (_haggle is { Stage: HaggleStage.Weighing })
+            return $"animation-duration:{ScalePeriodSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}s";
+        double angle = -55 + _stoppedPosition * 110;
+        return $"transform:rotate({angle.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}deg)";
+    }
+
+    private static (double X, double Y) DialPoint(double position, double radius)
+    {
+        double angle = (-55 + Math.Clamp(position, 0, 1) * 110) * Math.PI / 180.0;
+        return (160 + radius * Math.Sin(angle), 158 - radius * Math.Cos(angle));
+    }
+
+    private static string DialArc(double from, double to, double radius)
+    {
+        (double x1, double y1) = DialPoint(from, radius);
+        (double x2, double y2) = DialPoint(to, radius);
+        string F(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        return $"M{F(x1)} {F(y1)} A{F(radius)} {F(radius)} 0 0 1 {F(x2)} {F(y2)}";
     }
 
     private void BuyEquipment(string sellerId, string itemId)
