@@ -1527,6 +1527,192 @@ public static class SelfCheck
                     s.PersonById("michael"), s.Player.Id) > 10;
         });
 
+        // ------------------------------------- tactical battle board
+        static GameSession BoardSession(int seed = 42)
+        {
+            GameSession session = GameSession.NewGame(seed, GameMode.Normal);
+            session.Player.Money += 200;
+            session.Player.InventoryMutable[Good.Bread] += 20;
+            session.Recruit(4, "infantry");
+            session.Recruit(3, "archers");
+            session.Recruit(3, "cavalry");
+            session.StartBattle("michael");
+            return session;
+        }
+
+        Check("صفحه نبرد: بدون نبرد میدان جعلی نیست و واحدها جمع ارتش‌اند", () =>
+        {
+            GameSession idle = GameSession.NewGame(42, GameMode.Normal);
+            if (idle.BattleBoard.Active || idle.BattleBoard.Units.Count != 0)
+                return false;
+            GameSession s = BoardSession();
+            BattleBoardView board = s.BattleBoard;
+            int mine = board.Units.Where(u => u.Side == "mine")
+                .Sum(u => u.Troops);
+            int enemy = board.Units.Where(u => u.Side == "enemy")
+                .Sum(u => u.Troops);
+            return board.Active
+                && mine == s.Armies.Single(a => a.LeaderId == "player").Troops
+                && enemy == s.Armies.Single(a => a.LeaderId == "michael").Troops
+                && board.Units.Where(u => u.Side == "mine")
+                    .All(u => u.Orders.Count >= 5)
+                && board.Units.Where(u => u.Side == "enemy")
+                    .All(u => u.Orders.Count == 0);
+        });
+
+        Check("صفحه نبرد: دستورها متفاوت و محدودند و زمین در راهنما دیده می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.Player.Money += 200;
+            s.Recruit(4, "infantry");
+            s.Recruit(3, "cavalry");
+            s.PlayerLocationId = "forest";
+            s.Player.LocationId = "forest";
+            s.StartBattle("nader");
+            BattleBoardView board = s.BattleBoard;
+            BattleUnitView cavalry = board.Units
+                .Single(u => u.Id == "mine-cavalry");
+            bool forestHint = cavalry.Orders
+                .Single(o => o.Id == "flank").HintFa.Contains("جنگل");
+            int before = board.Units.Sum(u => u.Troops);
+            BattleBoardView after = s.ExecuteBattleBoard(
+                new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "advance",
+                    ["mine-cavalry"] = "flank",
+                });
+            return forestHint
+                && after.Units.All(u => u.Column is >= 0 and <= 4
+                                        && u.Lane is >= 0 and <= 2
+                                        && u.Troops >= 0)
+                && after.Units.Sum(u => u.Troops) <= before
+                && after.MessageFa.Contains("هم‌زمان");
+        });
+
+        Check("صفحه نبرد: برتری نیرو و دستور تهاجمی تلفات بیشتری می‌سازد", () =>
+        {
+            int aggressiveLosses = 0, passiveLosses = 0;
+            for (int seed = 1; seed <= 24; seed++)
+            {
+                GameSession attack = BoardSession(seed);
+                int enemyBefore = attack.BattleBoard.Units
+                    .Where(u => u.Side == "enemy").Sum(u => u.Troops);
+                for (int i = 0; i < 4 && attack.InBattle; i++)
+                    attack.ExecuteBattleBoard(new Dictionary<string, string>
+                    {
+                        ["mine-infantry"] = "advance",
+                        ["mine-archers"] = "volley",
+                        ["mine-cavalry"] = "flank",
+                    });
+                aggressiveLosses += enemyBefore - attack.BattleBoard.Units
+                    .Where(u => u.Side == "enemy").Sum(u => u.Troops);
+
+                GameSession passive = BoardSession(seed);
+                for (int i = 0; i < 4 && passive.InBattle; i++)
+                    passive.ExecuteBattleBoard(new Dictionary<string, string>
+                    {
+                        ["mine-infantry"] = "shield",
+                        ["mine-archers"] = "rally",
+                        ["mine-cavalry"] = "rally",
+                    });
+                passiveLosses += enemyBefore - passive.BattleBoard.Units
+                    .Where(u => u.Side == "enemy").Sum(u => u.Troops);
+            }
+            return aggressiveLosses > passiveLosses;
+        });
+
+        Check("صفحه نبرد: تلفات عدد صحیح، حساب جمعیت و نان بالانس است", () =>
+        {
+            GameSession s = BoardSession();
+            int before = s.Armies.Single(a => a.LeaderId == "player").Troops;
+            double foodBefore = s.Player.Inventory[Good.Bread]
+                                + s.Player.Inventory[Good.Wheat];
+            BattleBoardView view = s.BattleBoard;
+            for (int i = 0; i < 6 && s.InBattle; i++)
+                view = s.ExecuteBattleBoard(new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "rally",
+                    ["mine-archers"] = "rally",
+                    ["mine-cavalry"] = "rally",
+                });
+            double foodAfter = s.Player.Inventory[Good.Bread]
+                               + s.Player.Inventory[Good.Wheat];
+            // A long battle ate real bread from the player's store.
+            bool ate = foodAfter < foodBefore || !s.InBattle;
+            if (s.InBattle)
+                view = s.ExecuteBattleBoard(new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "retreat",
+                    ["mine-archers"] = "retreat",
+                    ["mine-cavalry"] = "retreat",
+                });
+            ArmyInfo mine = s.Armies.Single(a => a.LeaderId == "player");
+            int killed = (int)Math.Round(
+                s.Player.ProgressOf("battle-my-killed"));
+            int fled = (int)Math.Round(
+                s.Player.ProgressOf("battle-my-fled"));
+            return ate && view.Finished
+                && mine.Troops + mine.Wounded + killed + fled == before
+                && !System.Text.RegularExpressions.Regex.IsMatch(
+                    view.MessageFa, @"\d+\.\d+\s*نفر");
+        });
+
+        Check("صفحه نبرد: عقب‌نشینی همه نبرد را بدون نابودی تمام می‌کند", () =>
+        {
+            GameSession s = BoardSession();
+            int before = s.Armies.Single(a => a.LeaderId == "player").Troops;
+            BattleBoardView view = s.ExecuteBattleBoard(
+                new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "retreat",
+                    ["mine-archers"] = "retreat",
+                    ["mine-cavalry"] = "retreat",
+                });
+            ArmyInfo mine = s.Armies.Single(a => a.LeaderId == "player");
+            return view.Finished && !s.InBattle
+                && mine.Troops > 0 && mine.Troops <= before
+                && view.ResultFa.Contains("عقب‌نشینی");
+        });
+
+        Check("صفحه نبرد: روحیه شکسته واحد را می‌گریزاند", () =>
+        {
+            GameSession s = BoardSession();
+            s.Player.GoalProgressMutable["bb-mine-infantry-morale"] = 5;
+            s.Player.GoalProgressMutable["bb-mine-infantry-troops"] = 6;
+            BattleBoardView view = s.ExecuteBattleBoard(
+                new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "advance",
+                    ["mine-archers"] = "volley",
+                    ["mine-cavalry"] = "flank",
+                });
+            BattleUnitView infantry = view.Units
+                .Single(u => u.Id == "mine-infantry");
+            return infantry.State == "routed" && infantry.Troops == 0
+                && s.Player.ProgressOf("battle-my-fled") > 0;
+        });
+
+        Check("صفحه نبرد: ورودی نامعتبر سرباز و نان خلق نمی‌کند", () =>
+        {
+            GameSession s = BoardSession();
+            int troopsBefore = s.BattleBoard.Units.Sum(u => u.Troops);
+            double foodBefore = s.Player.Inventory[Good.Bread]
+                                + s.Player.Inventory[Good.Wheat];
+            BattleBoardView view = s.ExecuteBattleBoard(
+                new Dictionary<string, string>
+                {
+                    ["mine-infantry"] = "fly-to-the-moon",
+                    ["mine-archers"] = "shield",
+                    ["mine-cavalry"] = "volley",
+                    ["mine-dragon"] = "advance",
+                    ["enemy-infantry"] = "flee",
+                });
+            return view.Units.Sum(u => u.Troops) <= troopsBefore
+                && s.Player.Inventory[Good.Bread]
+                   + s.Player.Inventory[Good.Wheat] <= foodBefore
+                && view.Units.All(u => u.Troops >= 0 && u.Wounded >= 0);
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

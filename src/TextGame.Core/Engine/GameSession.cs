@@ -393,6 +393,36 @@ public sealed class GameSession
         return message;
     }
 
+    // Tactical battle board (BattleBoard.cs); the session only gates
+    // that a downed player cannot command. Orders are chosen in the
+    // interface and can be changed freely until execution; the core
+    // validates every one of them.
+    public BattleBoardView BattleBoard => _simulation.BattleBoard();
+
+    public BattleBoardView ExecuteBattleBoard(
+        IReadOnlyDictionary<string, string> orders)
+    {
+        BattleBoardView view = PlayerDown
+            ? _simulation.BattleBoard()
+            : _simulation.ExecuteBattleBoard(orders, CurrentDay);
+        if (view.EventsFa.Count > 0 || view.Finished)
+            Log(view.MessageFa);
+        return view;
+    }
+
+    /// <summary>Developer mode only: a real test army and battle so
+    /// the board can be seen and checked. Normal play never gets
+    /// soldiers or bread from nowhere.</summary>
+    public string DeveloperTestBattle()
+    {
+        if (!IsDeveloperMode)
+            return "نبرد آزمایشی فقط در حالت توسعه‌دهنده است.";
+        (bool ok, string message) =
+            _simulation.DeveloperTestBattle(CurrentDay);
+        if (ok) Log(message);
+        return message;
+    }
+
     public string ReligionStatusFa => _simulation.ReligionStatusFa();
     public string PlayerGenderFa => _simulation.PlayerGenderFa;
     public string AppearanceFa => _simulation.AppearanceFa;

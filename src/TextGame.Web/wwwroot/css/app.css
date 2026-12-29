@@ -758,3 +758,188 @@ button.start {
     .evidence-scene { padding: 0.8rem; }
     .evidence-sources { grid-template-columns: 1fr; }
 }
+
+/* Tactical battle board: an epic open field — sky, terrain of the
+   real place, two banners and programmed units that march, shoot
+   and break. Unlike the stall, oven, forge, council and evidence
+   card; daylight and dust instead of lamplight. */
+.battle-scene {
+    border: 1px solid #7a5a34; border-radius: 1rem;
+    padding: 0.9rem; margin-top: 1rem; overflow: hidden;
+    background: linear-gradient(170deg, #241a10, #140d07);
+}
+.battle-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.battle-head h3 { margin: 0; color: #f0d9a8; font-size: 1.15rem; }
+.battle-round {
+    border: 1px solid rgba(240,217,168,0.6); color: #f7e8c4;
+    border-radius: 999px; padding: 0.05rem 0.7rem; font-size: 0.85rem;
+}
+.battle-commanders { margin: 0.3rem 0 0.6rem; }
+.battle-field {
+    position: relative; height: 300px; border-radius: 0.8rem;
+    overflow: hidden; border: 1px solid rgba(240,217,168,0.35);
+    background:
+        linear-gradient(180deg, #7fb2d9 0%, #cfe3ee 34%, #e8d9a8 46%,
+            #b98d4f 62%, #8a6238 100%);
+}
+.terrain-forest .battle-field, .terrain-forest-road .battle-field {
+    background: linear-gradient(180deg, #6f9fc4 0%, #bcd6c8 34%,
+        #7d9a58 52%, #4c6636 100%);
+}
+.terrain-farm .battle-field {
+    background: linear-gradient(180deg, #7fb2d9 0%, #d8e6ee 32%,
+        #e3c56e 55%, #b98d3f 100%);
+}
+.terrain-mine .battle-field, .terrain-smithy .battle-field {
+    background: linear-gradient(180deg, #8aa3b8 0%, #cfd4d2 34%,
+        #9a8a76 58%, #6b5a48 100%);
+}
+.terrain-market .battle-field {
+    background: linear-gradient(180deg, #86b4d4 0%, #e6ddc4 36%,
+        #c2a06a 60%, #96754a 100%);
+}
+.battle-sky {
+    position: absolute; inset: 0 0 auto 0; height: 34%;
+    background: radial-gradient(ellipse 90px 34px at 82% 30%,
+        rgba(255,236,170,0.95), transparent 70%);
+}
+.battle-decor span { position: absolute; display: block; }
+.decor-tree {
+    width: 0; height: 0;
+    border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-bottom: 52px solid #33512a;
+}
+.decor-tree.t1 { left: 6%; top: 22%; }
+.decor-tree.t2 { left: 44%; top: 16%; transform: scale(0.8); }
+.decor-tree.t3 { left: 70%; top: 20%; }
+.decor-tree.t4 { left: 90%; top: 26%; transform: scale(0.7); }
+.decor-house {
+    width: 52px; height: 34px; background: #a87f52;
+    border-top: 14px solid #6e4526; border-radius: 2px;
+}
+.decor-house.h1 { left: 4%; top: 26%; }
+.decor-house.h2 { left: 46%; top: 22%; transform: scale(0.8); }
+.decor-house.h3 { left: 86%; top: 27%; }
+.decor-wheat {
+    width: 6px; height: 44px; background: #d9a83f; border-radius: 3px;
+    box-shadow: 10px 4px 0 #c99a34, -10px 6px 0 #e3b84e;
+}
+.decor-wheat.w1 { left: 10%; top: 58%; }
+.decor-wheat.w2 { left: 38%; top: 66%; }
+.decor-wheat.w3 { left: 62%; top: 58%; }
+.decor-wheat.w4 { left: 88%; top: 66%; }
+.decor-hill {
+    left: 30%; top: 12%; width: 46%; height: 42%;
+    background: #7d6a54; border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+.decor-rock {
+    width: 34px; height: 22px; background: #6f6252;
+    border-radius: 45% 55% 8px 8px;
+}
+.decor-rock.r1 { left: 14%; top: 62%; }
+.decor-rock.r2 { left: 78%; top: 68%; transform: scale(0.75); }
+.battle-flag {
+    position: absolute; top: 8%; width: 4px; height: 74px;
+    background: #4a3421;
+}
+.battle-flag::after {
+    content: ""; position: absolute; top: 0; width: 34px; height: 22px;
+}
+.flag-mine { left: 3%; }
+.flag-mine::after { left: 4px; background: #2e6b46;
+    clip-path: polygon(0 0, 100% 22%, 78% 50%, 100% 78%, 0 100%); }
+.flag-enemy { right: 3%; }
+.flag-enemy::after { right: 4px; background: #8a2432;
+    clip-path: polygon(100% 0, 0 22%, 22% 50%, 0 78%, 100% 100%); }
+.battle-unit {
+    position: absolute; width: 76px; margin-left: -52px;
+    text-align: center; z-index: 2;
+    animation: battle-march 0.9s ease-out;
+}
+@keyframes battle-march {
+    from { transform: translate(var(--dx, 0), var(--dy, 0)); }
+    to { transform: translate(0, 0); }
+}
+.battle-unit svg { width: 64px; height: auto; display: block; margin: 0 auto;
+    filter: drop-shadow(0 3px 2px rgba(40,24,8,0.45)); }
+.battle-unit.side-enemy { margin-left: -24px; }
+.battle-unit.side-enemy svg { transform: scaleX(-1); }
+.unit-head { fill: #c98f5e; stroke: #7a4a26; stroke-width: 2; }
+.unit-body { fill: #7a5a34; stroke: #4a3421; stroke-width: 2; }
+.side-mine .unit-body, .side-mine .unit-horse { fill: #2e6b46; }
+.side-enemy .unit-body, .side-enemy .unit-horse { fill: #8a2432; }
+.unit-horse { stroke: #3a2a18; stroke-width: 2; }
+.unit-shield { fill: #b98d4f; stroke: #6e4f24; stroke-width: 2.5; }
+.side-mine .unit-shield { fill: #3f7d55; }
+.side-enemy .unit-shield { fill: #a83a48; }
+.unit-bow { fill: none; stroke: #5a3a1a; stroke-width: 3.5; stroke-linecap: round; }
+.unit-arrow, .unit-spear { stroke: #4a3421; stroke-width: 2.5; stroke-linecap: round; }
+.battle-unit.volleying::after {
+    content: ""; position: absolute; top: 8px; width: 46px; height: 3px;
+    background: repeating-linear-gradient(90deg, #3a2a18 0 8px, transparent 8px 14px);
+    animation: battle-arrows 0.7s ease-out;
+}
+.side-mine.volleying::after { left: 58px; transform: rotate(-14deg); }
+.side-enemy.volleying::after { right: 58px; transform: rotate(14deg); }
+@keyframes battle-arrows {
+    from { opacity: 0; translate: 0 10px; }
+    40% { opacity: 1; }
+    to { opacity: 0; translate: 0 -12px; }
+}
+.battle-unit.was-hit svg { animation: battle-hit 0.55s ease-in-out 0.35s; }
+@keyframes battle-hit {
+    0%, 100% { translate: 0 0; }
+    30% { translate: -4px 2px; }
+    60% { translate: 4px -1px; }
+}
+.battle-unit.state-routed, .battle-unit.state-gone { opacity: 0.45; }
+.battle-unit.state-retreated { opacity: 0.7; }
+.unit-count {
+    display: inline-block; min-width: 1.7rem; padding: 0 0.35rem;
+    border-radius: 999px; font-weight: bold; color: #fff7e0;
+    background: rgba(30,20,10,0.78); border: 1px solid rgba(240,217,168,0.7);
+}
+.unit-label {
+    display: block; font-size: 0.72rem; color: #2b1d0e;
+    text-shadow: 0 1px 0 rgba(255,244,214,0.8); font-weight: bold;
+}
+.battle-units {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.45rem; margin-top: 0.6rem;
+}
+.battle-unit-card {
+    border: 1px solid rgba(201,164,74,0.45); border-radius: 0.8rem;
+    padding: 0.5rem 0.65rem; background: rgba(30,20,10,0.55);
+    display: grid; gap: 0.15rem;
+}
+.battle-unit-card.side-mine { border-color: rgba(127,208,160,0.55); }
+.battle-unit-card.side-enemy { border-color: rgba(208,122,138,0.55); }
+.battle-unit-card.state-routed, .battle-unit-card.state-gone { opacity: 0.6; }
+.battle-orders { margin-top: 0.7rem; }
+.battle-order-buttons {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 0.45rem; margin-top: 0.4rem;
+}
+.battle-order-buttons button { min-height: 3.1rem; touch-action: manipulation; }
+.battle-order-buttons button.selected {
+    background: #b98d4f; color: #241708; font-weight: bold;
+    border-color: #f0d9a8;
+}
+.battle-execute {
+    width: 100%; padding: 0.95rem; font-size: 1.1rem;
+    border-radius: 0.8rem; touch-action: manipulation; margin-top: 0.7rem;
+}
+.battle-result { color: #ffd98a; font-weight: bold; font-size: 1.15rem; }
+@media (max-width: 640px) {
+    .battle-scene { padding: 0.8rem; }
+    .battle-field { height: 264px; }
+    .battle-unit { width: 60px; margin-left: -42px; }
+    .battle-unit.side-enemy { margin-left: -18px; }
+    .battle-unit svg { width: 50px; }
+    .unit-label { font-size: 0.64rem; }
+    .battle-order-buttons { grid-template-columns: 1fr 1fr; }
+    .battle-units { grid-template-columns: 1fr 1fr; }
+}

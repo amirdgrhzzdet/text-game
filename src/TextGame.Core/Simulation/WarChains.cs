@@ -302,6 +302,7 @@ public sealed partial class Simulation
         Player.GoalProgressMutable["battle-enemy-fled"] = 0;
         Player.GoalProgressMutable["battle-my-morale"] = MoraleOf(Player);
         Player.GoalProgressMutable["battle-enemy-morale"] = MoraleOf(enemy);
+        InitBattleBoard(enemy);
         RecordEvent("battle-start", day, Player.LocationId,
             "player", enemyId, $"نبرد بازیکن با {enemy.Name} آغاز شد.");
         return (true,
@@ -446,115 +447,35 @@ public sealed partial class Simulation
         return new Casualties(killed, wounded, fallen - killed - wounded);
     }
 
-    /// <summary>One turn of battle: your order against the enemy
-    /// commander's scored answer, with epic narration.</summary>
+    /// <summary>One turn of battle with a single army-wide order:
+    /// the same tactical board, with every unit given that order in
+    /// its own kind's form. There is one battle engine, not two.</summary>
     public (bool Ok, string Message) BattleRound(string order, int day)
     {
         if (Player is null || !InBattle)
             return (false, "نبردی در جریان نیست.");
-        Person enemy = _byId[BattleEnemyId()];
-        // Whole people only; old saves with fractional battle troops
-        // round to whole soldiers here.
-        int myTroops = Math.Max(0,
-            (int)Math.Round(Player.ProgressOf("battle-my-troops")));
-        int enemyTroops = Math.Max(0,
-            (int)Math.Round(Player.ProgressOf("battle-enemy-troops")));
-        int myWounded = Math.Max(0,
-            (int)Math.Round(Player.ProgressOf("battle-my-wounded")));
-        int enemyWounded = Math.Max(0,
-            (int)Math.Round(Player.ProgressOf("battle-enemy-wounded")));
-        double myPressure = Player.ProgressOf("battle-my-pressure");
-        double enemyPressure = Player.ProgressOf("battle-enemy-pressure");
-        double myMorale = Player.ProgressOf("battle-my-morale");
-        double enemyMorale = Player.ProgressOf("battle-enemy-morale");
-        double round = Player.ProgressOf("battle-round");
-
-        void SaveBattleState()
-        {
-            Player.GoalProgressMutable["battle-my-troops"] = myTroops;
-            Player.GoalProgressMutable["battle-enemy-troops"] = enemyTroops;
-            Player.GoalProgressMutable["battle-my-wounded"] = myWounded;
-            Player.GoalProgressMutable["battle-enemy-wounded"] = enemyWounded;
-            Player.GoalProgressMutable["battle-my-pressure"] = myPressure;
-            Player.GoalProgressMutable["battle-enemy-pressure"] = enemyPressure;
-            Player.GoalProgressMutable["battle-my-morale"] = myMorale;
-            Player.GoalProgressMutable["battle-enemy-morale"] = enemyMorale;
-        }
-
-        if (order == "retreat")
-        {
-            double expected = BattleDamage(enemyTroops,
-                CommanderSkillOf(enemy), enemyMorale, "charge", "retreat")
-                * 0.6;
-            Casualties mine = ResolveCasualties(
-                expected, myTroops, ref myPressure, rout: true);
-            myTroops -= mine.Total;
-            myWounded += mine.Wounded;
-            Player.GoalProgressMutable["battle-my-killed"] =
-                Player.ProgressOf("battle-my-killed") + mine.Killed;
-            Player.GoalProgressMutable["battle-my-fled"] =
-                Player.ProgressOf("battle-my-fled") + mine.Fled;
-            SaveBattleState();
-            return EndBattle(day, enemy, won: false, retreated: true,
-                $"عقب نشستی؛ در راه برگشت از نیروی تو {mine.Fa}. " +
-                $"لشکرت زنده ماند، ولی میدان مال {enemy.Name} شد.");
-        }
-        if (!BattleOrders.Contains(order))
+        if (order != "retreat" && !BattleOrders.Contains(order))
             return (false, "چنین دستوری نیست.");
-
-        string enemyOrder = CommanderChooses(enemy, enemyTroops,
-            myTroops, enemyMorale, myMorale,
-            round > 1 ? BattleOrders[(int)Player.ProgressOf("battle-last-order")] : null);
-        double myDamage = BattleDamage(myTroops,
-            CommanderSkillOf(Player), myMorale, order, enemyOrder, Player);
-        double enemyDamage = BattleDamage(enemyTroops,
-            CommanderSkillOf(enemy), enemyMorale, enemyOrder, order, enemy);
-        if (order == "rally")
-            myMorale = Math.Min(100, myMorale + 14);
-        if (enemyOrder == "rally")
-            enemyMorale = Math.Min(100, enemyMorale + 14);
-        Casualties theirs = ResolveCasualties(
-            myDamage, enemyTroops, ref enemyPressure);
-        Casualties mine2 = ResolveCasualties(
-            enemyDamage, myTroops, ref myPressure);
-        enemyTroops -= theirs.Total;
-        enemyWounded += theirs.Wounded;
-        myTroops -= mine2.Total;
-        myWounded += mine2.Wounded;
-        Player.GoalProgressMutable["battle-my-killed"] =
-            Player.ProgressOf("battle-my-killed") + mine2.Killed;
-        Player.GoalProgressMutable["battle-my-fled"] =
-            Player.ProgressOf("battle-my-fled") + mine2.Fled;
-        Player.GoalProgressMutable["battle-enemy-killed"] =
-            Player.ProgressOf("battle-enemy-killed") + theirs.Killed;
-        Player.GoalProgressMutable["battle-enemy-fled"] =
-            Player.ProgressOf("battle-enemy-fled") + theirs.Fled;
-        enemyMorale = Math.Clamp(enemyMorale - theirs.Total * 2.2
-                                 + (mine2.Total > theirs.Total ? 4 : 0), 0, 100);
-        myMorale = Math.Clamp(myMorale - mine2.Total * 2.2
-                              + (theirs.Total > mine2.Total ? 4 : 0), 0, 100);
-        SaveBattleState();
-        Player.GoalProgressMutable["battle-round"] = round + 1;
-        Player.GoalProgressMutable["battle-last-order"] =
-            Array.IndexOf(BattleOrders, order);
-        Player.Health = Clamp(Player.Health - mine2.Total * 1.2, 0, 100);
-
-        string narration =
-            $"دور {round:0}: تو فرمان «{OrderNameFa(order)}» دادی و {enemy.Name} با «{OrderNameFa(enemyOrder)}» جواب داد.\n" +
-            $"از نیروی او {theirs.Fa}؛ از نیروی تو {mine2.Fa}.\n" +
-            $"حالا {myTroops} نفر سالم" +
-            (myWounded > 0 ? $" و {myWounded} زخمی" : "") +
-            $" با روحیه {MoraleLabelFa(myMorale)} در برابر {enemyTroops} نفر سالم" +
-            (enemyWounded > 0 ? $" و {enemyWounded} زخمی" : "") +
-            $" با روحیه {MoraleLabelFa(enemyMorale)} ایستاده‌اند.";
-
-        if (enemyTroops <= 0 || enemyMorale <= 8)
-            return EndBattle(day, enemy, won: true, retreated: false,
-                narration + $"\nلشکر {enemy.Name} شکست و گریخت؛ میدان مال توست.");
-        if (myTroops <= 0 || myMorale <= 8 || Player.Health <= 1)
-            return EndBattle(day, enemy, won: false, retreated: false,
-                narration + $"\nلشکرت شکست و پراکنده شد؛ {enemy.Name} میدان را نگه داشت.");
-        return (true, narration);
+        var orders = new Dictionary<string, string>();
+        foreach (string kind in new[] { "infantry", "archers", "cavalry" })
+            orders[$"mine-{kind}"] = (order, kind) switch
+            {
+                ("charge", _) => "advance",
+                ("shield-wall", "infantry") => "shield",
+                ("shield-wall", "archers") => "volley",
+                ("shield-wall", _) => "rally",
+                ("flank", "cavalry") => "flank",
+                ("flank", "archers") => "volley",
+                ("flank", _) => "advance",
+                ("volley", "archers") => "volley",
+                ("volley", "infantry") => "shield",
+                ("volley", _) => "flank",
+                ("rally", _) => "rally",
+                ("retreat", _) => "retreat",
+                _ => "advance",
+            };
+        BattleBoardView view = ExecuteBattleBoard(orders, day);
+        return (true, view.MessageFa);
     }
 
     private (bool Ok, string Message) EndBattle(

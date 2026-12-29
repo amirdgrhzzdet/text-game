@@ -1124,18 +1124,117 @@
                     <button @onclick='() => AppointCommander("amirhossein")'>امیرحسین را فرمانده کن</button>
                     <button @onclick='() => AppointCommander("davud")'>داوود را فرمانده کن</button>
                 </div>
-                @if (_session.InBattle)
+                @if (_session.IsDeveloperMode && !_session.InBattle)
                 {
-                    <p>@Fa(_session.BattleStatusFa)</p>
                     <div class="choices">
-                        <button @onclick='() => BattleRound("charge")'>حمله مستقیم</button>
-                        <button @onclick='() => BattleRound("shield-wall")'>دیوار سپر</button>
-                        <button @onclick='() => BattleRound("flank")'>دور زدن از پهلو</button>
-                        <button @onclick='() => BattleRound("volley")'>باران تیر</button>
-                        <button @onclick='() => BattleRound("rally")'>جمع کردن نیرو و روحیه</button>
-                        <button @onclick='() => BattleRound("retreat")'>عقب‌نشینی</button>
+                        <button @onclick="DeveloperTestBattle">نبرد آزمایشی توسعه‌دهنده (لشکر آماده در برابر مایکل)</button>
                     </div>
-                    <p class="muted">حمله، باران تیر را می‌شکند؛ دیوار سپر، حمله را کند می‌کند؛ دور زدن، دیوار سپر را دور می‌زند؛ باران تیر، دور زدن را می‌زند. فرمانده دشمن این‌ها را می‌داند.</p>
+                }
+                @if (_board is not null && (_board.Active || _board.Finished))
+                {
+                    <section class="battle-scene terrain-@_board.TerrainId" aria-label="صفحه نبرد تاکتیکی">
+                        <div class="battle-head">
+                            <h3>صفحه نبرد — @_board.TerrainFa</h3>
+                            <span class="battle-round">دور @Fa(_board.Round)</span>
+                        </div>
+                        <p class="battle-commanders">فرمانده تو: <b>@_board.CommanderFa</b> | فرمانده دشمن: <b>@_board.EnemyCommanderFa</b> (@_board.EnemyName)</p>
+                        <div class="battle-field" dir="ltr">
+                            <div class="battle-sky"></div>
+                            <div class="battle-decor" aria-hidden="true">
+                                @if (_board.TerrainId == "forest" || _board.TerrainId == "forest-road")
+                                {
+                                    <span class="decor-tree t1"></span><span class="decor-tree t2"></span><span class="decor-tree t3"></span><span class="decor-tree t4"></span>
+                                }
+                                else if (_board.TerrainId == "market")
+                                {
+                                    <span class="decor-house h1"></span><span class="decor-house h2"></span><span class="decor-house h3"></span>
+                                }
+                                else if (_board.TerrainId == "farm")
+                                {
+                                    <span class="decor-wheat w1"></span><span class="decor-wheat w2"></span><span class="decor-wheat w3"></span><span class="decor-wheat w4"></span>
+                                }
+                                else if (_board.TerrainId == "mine" || _board.TerrainId == "smithy")
+                                {
+                                    <span class="decor-hill"></span><span class="decor-rock r1"></span><span class="decor-rock r2"></span>
+                                }
+                                else
+                                {
+                                    <span class="decor-house h1"></span><span class="decor-tree t3"></span><span class="decor-house h3"></span>
+                                }
+                            </div>
+                            <div class="battle-flag flag-mine" aria-hidden="true"></div>
+                            <div class="battle-flag flag-enemy" aria-hidden="true"></div>
+                            @foreach (BattleUnitView unit in _board.Units)
+                            {
+                                <div class="battle-unit side-@unit.Side kind-@unit.Kind state-@unit.State @(unit.WasHit ? "was-hit" : "") @(unit.LastOrder == "volley" ? "volleying" : "")"
+                                     style="left:@(9 + unit.Column * 19.5)%;top:@(6 + unit.Lane * 30)%;--dx:@((unit.PrevColumn - unit.Column) * 52)px;--dy:@((unit.PrevLane - unit.Lane) * 34)px"
+                                     title="@unit.KindFa">
+                                    <svg viewBox="0 0 64 48" aria-hidden="true">
+                                        @if (unit.Kind == "cavalry")
+                                        {
+                                            <path class="unit-horse" d="M8 34 L16 22 L34 20 L44 12 L50 16 L44 24 L46 36 L40 36 L38 28 L22 28 L18 38 L12 38 Z" />
+                                            <circle class="unit-head" cx="30" cy="10" r="5" />
+                                            <path class="unit-spear" d="M34 14 L52 4" />
+                                        }
+                                        else if (unit.Kind == "archers")
+                                        {
+                                            <circle class="unit-head" cx="26" cy="10" r="6" />
+                                            <path class="unit-body" d="M18 42 L22 18 L32 18 L36 42 Z" />
+                                            <path class="unit-bow" d="M40 6 Q52 22 40 40" />
+                                            <path class="unit-arrow" d="M40 6 L40 40 M28 23 L50 23" />
+                                        }
+                                        else
+                                        {
+                                            <circle class="unit-head" cx="26" cy="10" r="6" />
+                                            <path class="unit-body" d="M18 42 L22 18 L32 18 L36 42 Z" />
+                                            <path class="unit-shield" d="M38 14 L52 18 L50 34 L45 42 L40 34 Z" />
+                                            <path class="unit-spear" d="M16 42 L14 8" />
+                                        }
+                                    </svg>
+                                    <span class="unit-count">@Fa(unit.Troops)</span>
+                                    <span class="unit-label">@unit.KindFa</span>
+                                </div>
+                            }
+                        </div>
+                        <div class="battle-units">
+                            @foreach (BattleUnitView unit in _board.Units)
+                            {
+                                <div class="battle-unit-card side-@unit.Side state-@unit.State">
+                                    <b>@(unit.Side == "mine" ? "تو" : _board.EnemyName) — @unit.KindFa</b>
+                                    <span>@Fa(unit.Troops) نفر سالم@(unit.Wounded > 0 ? $"، {Fa(unit.Wounded)} زخمی" : "")</span>
+                                    <span>روحیه: @(_session.IsDeveloperMode ? Fa(unit.Morale, "0") : unit.MoraleLabelFa)</span>
+                                    <span class="muted">@Fa(unit.StateFa)</span>
+                                </div>
+                            }
+                        </div>
+                        <p class="muted">@Fa(_board.SupplyFa)</p>
+                        @if (_board.Finished)
+                        {
+                            <p class="battle-result">@_board.ResultFa</p>
+                            <p>@Fa(_board.MessageFa)</p>
+                            <button class="primary battle-execute" @onclick="CloseBattleBoard">برگشتن از میدان</button>
+                        }
+                        else
+                        {
+                            <p>@Fa(_board.MessageFa)</p>
+                            @foreach (BattleUnitView unit in _board.Units.Where(u => u.Side == "mine" && u.Orders.Count > 0))
+                            {
+                                <div class="battle-orders">
+                                    <b>دستور @unit.KindFa تو (@Fa(unit.Troops) نفر)</b>
+                                    <div class="battle-order-buttons">
+                                        @foreach (BattleOrderOption option in unit.Orders)
+                                        {
+                                            <button class="@(BoardOrderOf(unit) == option.Id ? "selected" : "")"
+                                                    @onclick="() => ChooseBoardOrder(unit.Id, option.Id)">@option.LabelFa</button>
+                                        }
+                                    </div>
+                                    <p class="muted">@unit.Orders.First(o => o.Id == BoardOrderOf(unit)).HintFa</p>
+                                </div>
+                            }
+                            <button class="primary battle-execute" disabled="@_session.PlayerDown" @onclick="ExecuteBattleBoard">اجرا — هر دو لشکر هم‌زمان</button>
+                            <p class="muted">دستور دشمن را نمی‌بینی؛ سواره کماندار را له می‌کند، باران تیر پیاده در حرکت را می‌زند، دیوار سپر حمله و تیر را می‌گیرد ولی از پهلو دور زده می‌شود. عقب‌نشینی همه واحدها نبرد را تمام می‌کند و لشکرت زنده می‌ماند.</p>
+                        }
+                    </section>
                 }
             </section>
 
@@ -1338,6 +1437,8 @@
     private ForgeView? _forge;
     private CouncilView? _council;
     private EvidenceView? _evidence;
+    private BattleBoardView? _board;
+    private readonly Dictionary<string, string> _boardOrders = new();
     private DateTime _forgeStartedAt;
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
@@ -1395,6 +1496,7 @@
     {
         _session = GameSession.NewGame(mode, _girl);
         _scene = null;
+        _board = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
         _narrative.Clear();
@@ -1431,6 +1533,7 @@
         GameSession loaded = SaveGame.FromJson(json, sourceName);
         _session = loaded;
         _scene = null;
+        _board = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
         _narrative.Clear();
@@ -1586,13 +1689,64 @@
     private void StartBattle(string enemyId)
     {
         if (_session is null) return;
-        Guard(() => Say(_session.StartBattle(enemyId)));
+        Guard(() =>
+        {
+            Say(_session.StartBattle(enemyId));
+            _board = _session.InBattle ? _session.BattleBoard : null;
+            ResetBoardOrders();
+        });
     }
 
     private void BattleRound(string order)
     {
         if (_session is null) return;
         Guard(() => Say(_session.BattleRound(order)));
+    }
+
+    private void ResetBoardOrders()
+    {
+        _boardOrders.Clear();
+        if (_board is null) return;
+        foreach (BattleUnitView unit in _board.Units
+                     .Where(u => u.Side == "mine" && u.Orders.Count > 0))
+            _boardOrders[unit.Id] = unit.Kind switch
+            {
+                "archers" => "volley",
+                "cavalry" => "flank",
+                _ => "shield",
+            };
+    }
+
+    private string BoardOrderOf(BattleUnitView unit) =>
+        _boardOrders.TryGetValue(unit.Id, out string? order)
+            ? order
+            : unit.Orders[0].Id;
+
+    private void ChooseBoardOrder(string unitId, string order) =>
+        _boardOrders[unitId] = order;
+
+    private void ExecuteBattleBoard()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _board = _session.ExecuteBattleBoard(_boardOrders);
+            ResetBoardOrders();
+            if (_board.Finished) Say(_board.MessageFa);
+        });
+    }
+
+    private void CloseBattleBoard() => _board = null;
+
+    private void DeveloperTestBattle()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            Say(_session.DeveloperTestBattle());
+            _board = _session.BattleBoard;
+            ResetBoardOrders();
+        });
     }
 
     private bool _girl;
