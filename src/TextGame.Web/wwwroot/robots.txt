@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
 
-# بعد از گرفتن دامنه، خط زیر را با نشانی واقعی نقشه سایت فعال کن:
-# Sitemap: https://example.com/sitemap.xml
+Sitemap: https://amirdgrhzzdet.github.io/text-game/sitemap.xml
