@@ -70,7 +70,7 @@ public static class Dialogue
         DialogueSection section = content.Story.Named(sectionName).FirstOrDefault()
             ?? throw new DialogueContentException(
                 $"در فایل content/story/intro.txt بخش [{sectionName}] پیدا نشد.");
-        return ApplySection(session, session.Player, content.Story, section);
+        return ApplySection(session, session.Player, content.Story, section).Text;
     }
 
     /// <summary>
@@ -195,13 +195,14 @@ public static class Dialogue
                 "هنوز آن‌قدر از این موضوع نمی‌دانی که چنین حرفی بزنی؛ اول از مردم، شایعه یا تحقیق بفهم چه خبر است.",
                 null);
 
-        string result = ApplySection(session, npc, file, section);
-        if (!result.Contains("کافی نیست"))
+        (string result, bool applied) = ApplySection(session, npc, file, section);
+        if (applied)
             LearnFromConversation(session, npc, choiceId);
         if (choiceId == "leave")
             return new DialogueTurn(result, null);
-        // A choice that could not be paid for is not spent.
-        if (!result.Contains("کافی نیست"))
+        // A choice whose effects could not be carried out is not spent:
+        // the player can try again once the money, bread or grudge is there.
+        if (applied)
             session.MarkDone(UsedTodayKey(session, npc, choiceId));
         if (choiceDef is not null)
             session.RememberDialogueChoice(npc.Id, Render(session, npc, choiceDef.Text));
@@ -255,7 +256,7 @@ public static class Dialogue
                          file.Named("قول-جایزه").FirstOrDefault() is { } reward
             ? Render(session, giver, string.Join("\n", reward.TextLines), extra)
             : "";
-        return ApplySection(session, giver, file, section, extra).TrimEnd();
+        return ApplySection(session, giver, file, section, extra).Text.TrimEnd();
     }
 
     internal static string CommitmentFailed(GameSession session, Commitment commitment, int memoryDay)
@@ -265,7 +266,7 @@ public static class Dialogue
         DialogueSection section = file.Named("قول-انجام-نشد").FirstOrDefault()
             ?? throw MissingSection(giver, "قول-انجام-نشد");
         return ApplySection(session, giver, file, section,
-            CommitmentPlaceholders(commitment), memoryDay);
+            CommitmentPlaceholders(commitment), memoryDay).Text;
     }
 
     private static Dictionary<string, string> CommitmentPlaceholders(Commitment commitment) => new()
@@ -279,21 +280,45 @@ public static class Dialogue
     // ------------------------------------------------------------- internals
 
     private static DialogueFile PersonFile(DialogueContent content, Person npc) =>
-        content.People.TryGetValue(npc.Id, out DialogueFile? file)
+        content.People.TryGetValue(npc.DialogueFileId, out DialogueFile? file)
             ? file
             : throw new DialogueContentException(
-                $"فایل دیالوگ {npc.Name} پیدا نشد: content/dialogues/{npc.Id}.txt — " +
+                $"فایل دیالوگ {npc.Name} پیدا نشد: content/dialogues/{npc.DialogueFileId}.txt — " +
                 "هر شخصیت باید فایل خودش را داشته باشد.");
 
     private static DialogueContentException MissingSection(Person npc, string name) => new(
         $"برای گفتگو با {npc.Name} بخش [{name}] پیدا نشد؛ " +
         $"آن را در {npc.Id}.txt یا common.txt بنویس (یا شرط‌هایش را بررسی کن).");
 
-    /// <summary>First section whose conditions hold: person's file, then common.</summary>
+    /// <summary>First section whose conditions hold: person's file, then common.
+    /// Greetings are the one exception: a stateful conditional greeting
+    /// (broken promise, grudge, trust, debt...) must not be shadowed by a
+    /// character file that only has an unconditional «همیشه» greeting, so
+    /// for «سلام» stateful conditionals from both files come first. The
+    /// generic common greetings (first/repeat visit, plain relationship)
+    /// still yield to the character's own greeting, so their voice is
+    /// not replaced by a generic line on an ordinary day.</summary>
     private static DialogueSection? PickSectionRaw(
-        GameSession session, Person npc, DialogueFile file, DialogueContent content, string name) =>
-        file.Named(name).Concat(content.Common.Named(name))
+        GameSession session, Person npc, DialogueFile file, DialogueContent content, string name)
+    {
+        IEnumerable<DialogueSection> candidates =
+            file.Named(name).Concat(content.Common.Named(name));
+        if (name == "سلام")
+            candidates = file.Named(name).Where(s => !IsGenericGreeting(s))
+                .Concat(content.Common.Named(name).Where(s => !IsGenericGreeting(s)))
+                .Concat(file.Named(name).Where(IsGenericGreeting))
+                .Concat(content.Common.Named(name).Where(IsGenericGreeting));
+        return candidates
             .FirstOrDefault(s => s.Conditions.All(c => ConditionHolds(session, npc, c)));
+    }
+
+    /// <summary>A greeting that says nothing about the current state:
+    /// unconditional, «همیشه», first/repeat visit, or a plain
+    /// relationship comparison.</summary>
+    private static bool IsGenericGreeting(DialogueSection section) =>
+        section.Conditions.All(c => c.Alternatives.All(alt =>
+            alt is "همیشه" or "دیدار-اول" or "دیدار-تکراری"
+            || alt.StartsWith("رابطه ")));
 
     private static string? PickSection(
         GameSession session, Person npc, DialogueFile file, DialogueContent content, string name) =>
@@ -304,25 +329,62 @@ public static class Dialogue
     /// <summary>
     /// Executes a section's effects in written order, then renders its
     /// text (so {پول-بازیکن} and friends show the state after the effect).
+    /// The whole section is one transaction: every effect is checked
+    /// first (money both ways, the full debt, a mediation enemy and its
+    /// 3 coins, guest bread actually in hand), and if any of them
+    /// cannot be carried out, none of them run and a neutral fallback
+    /// text is shown instead of the section's success words. Applied
+    /// tells the caller whether the choice really happened, so no one
+    /// has to guess it back from the rendered text.
     /// </summary>
-    private static string ApplySection(
+    internal static (string Text, bool Applied) ApplySection(
         GameSession session, Person npc, DialogueFile file, DialogueSection section,
         Dictionary<string, string>? extra = null, int? memoryDay = null)
     {
-        double moneyCost = section.Effects
+        double playerMoneyNeeded = section.Effects
             .Where(e => e.Kind == "پول" && e.Number < 0).Sum(e => -e.Number);
         double moneyGain = section.Effects
             .Where(e => e.Kind == "پول" && e.Number > 0).Sum(e => e.Number);
-        if (session.Player.Money < moneyCost || npc.Money < moneyGain)
+        bool impossible = false;
+        int guestBread = 0;
+        foreach (DialogueEffect effect in section.Effects)
+        {
+            switch (effect.Kind)
+            {
+                case "پرداخت-بدهی-او":
+                    if (npc.Debt <= 0
+                        || session.People.All(p => p.Id != npc.DebtCreditorId))
+                        impossible = true;
+                    else
+                        playerMoneyNeeded += npc.Debt;
+                    break;
+                case "میانجیگری-کینه":
+                    if (StrongestGrudge(session, npc).Enemy is null)
+                        impossible = true;
+                    else
+                        playerMoneyNeeded += 3;
+                    break;
+                case "نان-مهمان":
+                    guestBread++;
+                    break;
+            }
+        }
+        if (npc.InventoryMutable[Good.Bread] < guestBread)
+            impossible = true;
+        bool moneyShort = session.Player.Money < playerMoneyNeeded
+                          || npc.Money < moneyGain;
+        if (impossible || moneyShort)
         {
             DialogueSection fallback = DialogueContent.Load().Common
-                .Named("پول-کافی-نیست").First();
-            return Render(session, npc, string.Join("\n", fallback.TextLines), extra);
+                .Named(moneyShort && !impossible ? "پول-کافی-نیست" : "انجام-نشد")
+                .First();
+            return (Render(session, npc, string.Join("\n", fallback.TextLines), extra),
+                false);
         }
 
         foreach (DialogueEffect effect in section.Effects)
             ApplyEffect(session, npc, file, effect, extra, memoryDay);
-        return Render(session, npc, string.Join("\n", section.TextLines), extra);
+        return (Render(session, npc, string.Join("\n", section.TextLines), extra), true);
     }
 
     private static void ApplyEffect(
@@ -381,8 +443,13 @@ public static class Dialogue
                 session.MarkDone(effect.Arg);
                 break;
             case "نان-مهمان":
-                npc.InventoryMutable[Good.Bread] -= 1;
-                player.InventoryMutable[Good.Bread] += 1;
+                // ApplySection already checked the bread is there; this
+                // guard keeps the inventory from ever going negative.
+                if (npc.InventoryMutable[Good.Bread] >= 1)
+                {
+                    npc.InventoryMutable[Good.Bread] -= 1;
+                    player.InventoryMutable[Good.Bread] += 1;
+                }
                 break;
             case "نان-مهمان-اگر-دارد":
                 if (npc.InventoryMutable[Good.Bread] >= 1)
@@ -424,7 +491,8 @@ public static class Dialogue
                 {
                     Person creditor = session.PersonById(npc.DebtCreditorId);
                     double amount = npc.Debt;
-                    session.Simulation.TryPlayerGiveMoney(creditor, amount);
+                    if (!session.Simulation.TryPlayerGiveMoney(creditor, amount))
+                        break;
                     npc.Debt = 0;
                     npc.DebtCreditorId = "";
                     RelationshipSystem.AdjustTrust(npc, player.Id, 18);
@@ -438,7 +506,8 @@ public static class Dialogue
                 (Person? enemy, double grudge) = StrongestGrudge(session, npc);
                 if (enemy is not null && player.Money >= 3)
                 {
-                    session.Simulation.TryPlayerGiveMoney(npc, 3);
+                    if (!session.Simulation.TryPlayerGiveMoney(npc, 3))
+                        break;
                     RelationshipSystem.Reconcile(npc, enemy, 35, day);
                     RelationshipSystem.AdjustTrust(npc, player.Id, 8);
                 }
@@ -667,16 +736,22 @@ public static class Dialogue
         Dictionary<string, string>? extra = null)
     {
         // System notes in parentheses are for the writer, not the
-        // player: "(رابطه +۲)" and friends never reach the screen.
+        // player: "(رابطه +۲)" and friends never reach the screen. Only
+        // a real system note is dropped — one carrying a numeric delta
+        // (+۲, -۵, +{افزایش-رابطه}) or an exact system phrase — so a
+        // literary parenthetical that merely mentions رابطه or قول
+        // stays in the scene where the writer put it.
         text = string.Join("\n", text.Split('\n').Where(line =>
         {
             string trimmed = line.Trim();
             if (!trimmed.StartsWith('(') || !trimmed.EndsWith(')'))
                 return true;
-            string[] systemWords =
-                ["رابطه", "اعتماد", "کینه", "چیزی عوض", "اطلاعات گرفتی",
-                 "پیامد", "رضایت", "خاطره", "قول", "دانش"];
-            return !systemWords.Any(word => trimmed.Contains(word));
+            bool numericDelta = System.Text.RegularExpressions.Regex.IsMatch(
+                trimmed, @"[+\-−]\s*([0-9۰-۹]|\{)");
+            string[] systemPhrases =
+                ["اطلاعات گرفتی", "هیچ تغییری نکرد", "چیزی عوض نشد"];
+            return !numericDelta
+                   && !systemPhrases.Any(phrase => trimmed.Contains(phrase));
         }));
         var values = new Dictionary<string, string>
         {
@@ -821,7 +896,7 @@ public static class Dialogue
     private static int CommitmentDeadlineDays(Person npc)
     {
         DialogueContent content = DialogueContent.Load();
-        if (content.People.TryGetValue(npc.Id, out DialogueFile? file) &&
+        if (content.People.TryGetValue(npc.DialogueFileId, out DialogueFile? file) &&
             file.Named("قول").FirstOrDefault() is { } section &&
             section.Fields.TryGetValue("مهلت", out string? days))
             return (int)DialogueContent.ParseNumber(days, section.Source);

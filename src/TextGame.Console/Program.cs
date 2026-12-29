@@ -467,7 +467,7 @@ static void BuyFood(GameSession session)
     string foodName = bread ? "نان" : "آش گندم";
     double price = bread ? session.Prices[Good.Bread] : session.Prices[Good.Porridge];
     double stock = bread
-        ? session.PersonById("yusuf").Inventory[Good.Bread]
+        ? (session.Baker?.Inventory[Good.Bread] ?? 0)
         : session.PersonById("nader").Inventory[Good.Porridge];
     WriteLine(session.IsDeveloperMode
         ? $"قیمت هر {foodName} {price:0.00} سکه است، {stock:0.0} واحد موجود است و تو {session.Player.Money:0.00} سکه داری."

@@ -178,7 +178,7 @@ internal sealed class DialogueContent
     private void ValidateCommon()
     {
         foreach (string required in new[]
-                 { "سلام", "وضعیت", "انتخاب‌ها", "پاسخ: leave", "ثبت-گفتگو", "انتخاب-ناشناخته", "پول-کافی-نیست" })
+                 { "سلام", "وضعیت", "انتخاب‌ها", "پاسخ: leave", "ثبت-گفتگو", "انتخاب-ناشناخته", "پول-کافی-نیست", "انجام-نشد" })
         {
             bool present = required == "انتخاب‌ها"
                 ? Common.Choices.Count > 0
@@ -205,9 +205,9 @@ internal sealed class DialogueContent
     {
         foreach (Person person in people)
         {
-            if (!People.TryGetValue(person.Id, out DialogueFile? file))
+            if (!People.TryGetValue(person.DialogueFileId, out DialogueFile? file))
                 throw new DialogueContentException(
-                    $"فایل دیالوگ {person.Name} پیدا نشد: content/dialogues/{person.Id}.txt — " +
+                    $"فایل دیالوگ {person.Name} پیدا نشد: content/dialogues/{person.DialogueFileId}.txt — " +
                     "هر شخصیت باید فایل خودش را داشته باشد.");
             foreach (DialogueChoiceDef choice in MergedChoices(file))
             {
@@ -215,13 +215,13 @@ internal sealed class DialogueContent
                     !Common.Named($"پاسخ: {choice.Id}").Any())
                     throw new DialogueContentException(
                         $"برای انتخاب «{choice.Id}» در گفتگو با {person.Name} هیچ پاسخی نوشته نشده؛ " +
-                        $"بخش [پاسخ: {choice.Id}] را در {person.Id}.txt یا common.txt اضافه کن.");
+                        $"بخش [پاسخ: {choice.Id}] را در {person.DialogueFileId}.txt یا common.txt اضافه کن.");
             }
             foreach (DialogueSection section in file.Sections)
                 foreach (DialogueEffect effect in section.Effects)
                     if (effect.Kind == "قول" && !file.Named("قول").Any())
                         throw new DialogueContentException(
-                            $"در {person.Id}.txt پیامد «قول» هست ولی بخش [قول] (عنوان و هدف تعهد) نیست.");
+                            $"در {person.DialogueFileId}.txt پیامد «قول» هست ولی بخش [قول] (عنوان و هدف تعهد) نیست.");
         }
     }
 

@@ -19,7 +19,8 @@ public sealed partial class Simulation
             .FirstOrDefault(o => o.Item.Id == itemId);
         if (offer.Item is null)
             return (false, "این فروشنده چنین وسیله‌ای ندارد.");
-        Person seller = _byId[sellerId];
+        if (!_byId.TryGetValue(sellerId, out Person? seller) || !IsActive(seller))
+            return (false, "فروشنده امروز نیست که چیزی بفروشد.");
         if (Player.Money < offer.Price)
             return (false,
                 $"پولت برای {item.NameFa} کافی نیست؛ قیمتش {offer.Price:0.0} سکه است و تو {Player.Money:0.00} سکه داری.");
@@ -78,7 +79,8 @@ public sealed partial class Simulation
         if (Player is null) return (false, "بازیکنی در کار نیست.");
         double wood = Player.InventoryMutable[Good.Wood];
         if (wood < 0.5) return (false, "چوبی برای فروش نداری؛ اول در جنگل درخت ببر.");
-        Person buyer = _byId[buyerId];
+        if (!_byId.TryGetValue(buyerId, out Person? buyer) || !IsActive(buyer))
+            return (false, "خریدار امروز نیست که چوبت را بخرد.");
         double price = ComputePrices()[Good.Wood];
         double amount = Math.Min(wood, buyer.Money / price);
         if (amount < 0.5)

@@ -590,6 +590,142 @@ public static class SelfCheck
             return Math.Abs(s.MeanSatisfaction - 80) < 1e-9;
         });
 
+        Check("جانشینی: نانوایی چند روز خالی می‌ماند و جانشین از مردم روستا می‌آید", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            int populationBefore = s.VillagePopulation;
+            int groupsBefore = s.PopulationGroups.Sum(g => g.Count);
+            s.PersonById("yusuf").IsAlive = false;
+            s.Travel("bakery");
+            int vacantDays = 0;
+            Person? successor = null;
+            string support = "";
+            for (int i = 0; i < 9 && successor is null; i++)
+            {
+                s.AdvanceDay();
+                if (s.Baker is null)
+                {
+                    vacantDays++;
+                    if (support.Length == 0)
+                        support = s.SupportVacantWorkshop(10);
+                }
+                else successor = s.Baker;
+            }
+            if (successor is null) return false;
+            // One death, one promotion out of the groups: the
+            // headcount is exact, nobody was created from nothing.
+            bool headcount = s.VillagePopulation == populationBefore - 1
+                && s.PopulationGroups.Sum(g => g.Count) == groupsBefore - 1;
+            bool weaker = successor.Id.StartsWith("successor-baker")
+                && successor.Name != "یوسف" && successor.Skill < 12;
+            DialogueScene scene = Dialogue.Start(s, successor.Id);
+            bool talks = scene.Choices.Any(c => c.Id == "baker-talk");
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره جانشین نانوا");
+            bool saved = loaded.Baker?.Id == successor.Id
+                && loaded.Baker?.Name == successor.Name
+                && loaded.VillagePopulation == s.VillagePopulation;
+            loaded.AdvanceDay(); // ledger invariants run inside
+            return vacantDays >= 3 && support.Contains("سکه")
+                && headcount && weaker && talks && saved;
+        });
+
+        Check("جانشینی: آهنگر جانشین ضعیف‌تر است و ذخیره قدیمی بدون جانشینی بار می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(7, GameMode.Normal);
+            s.PersonById("davud").IsAlive = false;
+            Person? successor = null;
+            for (int i = 0; i < 9 && successor is null; i++)
+            {
+                s.AdvanceDay();
+                successor = s.Smith;
+            }
+            if (successor is null) return false;
+            bool weaker = successor.Id.StartsWith("successor-blacksmith")
+                && successor.Skill < 12
+                && Equipment.ShopOf(successor.Id).All(o => o.Item.Level <= 2);
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s), "تست ذخیره جانشین آهنگر");
+            bool saved = loaded.Smith?.Id == successor.Id;
+            // Old save shape: no Roles field at all still loads.
+            GameSession plain = GameSession.NewGame(42, GameMode.Normal);
+            JsonNode node = JsonNode.Parse(SaveGame.ToJson(plain))!;
+            node.AsObject().Remove("Roles");
+            GameSession oldLoaded = SaveGame.FromJson(
+                node.ToJsonString(), "تست ذخیره قبل از جانشینی");
+            oldLoaded.AdvanceDay();
+            return weaker && saved && oldLoaded.Baker?.Id == "yusuf";
+        });
+
+        Check("دیالوگ: پرداخت بدهی بیشتر از پول، متن موفقیت چاپ نمی‌کند و انتخاب نمی‌سوزد", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "sara");
+            Person sara = s.PersonById("sara");
+            sara.Debt = 50;
+            sara.DebtCreditorId = "nader";
+            s.Player.Money = 10;
+            Dialogue.Start(s, "sara");
+            DialogueTurn turn = Dialogue.ChooseTurn(s, "sara", "pay-debt", []);
+            bool honest = turn.Result.Contains("کافی نیست")
+                && !turn.Result.Contains("ماتش برد")
+                && sara.Debt == 50 && s.Player.Money == 10;
+            // Not spent for today: asking again reaches the same
+            // honest refusal instead of «امروز این را گفته‌ای».
+            DialogueTurn again = Dialogue.ChooseTurn(s, "sara", "pay-debt", []);
+            bool notSpent = again.Result.Contains("کافی نیست")
+                && sara.Debt == 50 && s.Player.Money == 10;
+            return honest && notSpent;
+        });
+
+        Check("دیالوگ: میانجیگری بدون پول کافی انجام نمی‌شود", () =>
+        {
+            // Developer mode opens the choice so the transaction check
+            // itself, not the choice condition, is what refuses.
+            GameSession s = SessionWith(GameMode.Developer, "sara");
+            Person sara = s.PersonById("sara");
+            sara.GrudgesMutable["nader"] = 60;
+            s.Player.Money = 1;
+            Dialogue.Start(s, "sara");
+            DialogueTurn turn = Dialogue.ChooseTurn(s, "sara", "mediate", []);
+            DialogueTurn again = Dialogue.ChooseTurn(s, "sara", "mediate", []);
+            return turn.Result.Contains("کافی نیست")
+                && !turn.Result.Contains("غرامت را می‌گیرم")
+                && again.Result.Contains("کافی نیست")
+                && s.Player.Money == 1
+                && sara.GrudgesMutable["nader"] == 60;
+        });
+
+        Check("دیالوگ: نان مهمان بدون نان، موجودی را منفی نمی‌کند", () =>
+        {
+            GameSession s = SessionWith(GameMode.Normal, "yusuf");
+            Person yusuf = s.PersonById("yusuf");
+            yusuf.InventoryMutable[Good.Bread] = 0;
+            double playerBread = s.Player.InventoryMutable[Good.Bread];
+            var section = new DialogueSection
+                { Name = "پاسخ: request", Source = "بررسی داخلی" };
+            section.TextLines.Add("یک نان مهمان شد.");
+            section.Effects.Add(new DialogueEffect(
+                "نان-مهمان", "", 0, "", "بررسی داخلی"));
+            (string text, bool applied) = Dialogue.ApplySection(
+                s, yusuf, DialogueContent.Load().Common, section);
+            return !applied && text.Contains("شدنی نیست")
+                && yusuf.InventoryMutable[Good.Bread] == 0
+                && s.Player.InventoryMutable[Good.Bread] == playerBread;
+        });
+
+        Check("دیالوگ: سلام شرطی عمومی زیر سلام همیشه شخصیت گم نمی‌شود", () =>
+        {
+            GameSession angry = SessionWith(GameMode.Normal, "arman");
+            angry.PersonById("arman").GrudgesMutable[angry.Player.Id] = 60;
+            string grudgeGreeting = Dialogue.Start(angry, "arman").Opening;
+            GameSession calm = SessionWith(GameMode.Normal, "arman");
+            string ownGreeting = Dialogue.Start(calm, "arman").Opening;
+            // The stateful common greeting wins when its condition
+            // holds; on an ordinary day Arman's own voice stays.
+            return grudgeGreeting.Contains("چشم‌های سرد")
+                && ownGreeting.Contains("نگاهی به آسمان");
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

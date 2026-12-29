@@ -260,6 +260,39 @@ public sealed class GameSession
     }
     public Person PersonById(string id) => _simulation.PersonById(id);
 
+    /// <summary>Who holds the bakery / smithy now; null while the
+    /// workshop stands empty waiting for a successor.</summary>
+    public Person? Baker => _simulation.RoleHolder(Job.Baker);
+    public Person? Smith => _simulation.RoleHolder(Job.Blacksmith);
+
+    /// <summary>Closed-workshop text for the place the player is in,
+    /// or empty when the trade is staffed.</summary>
+    public string VacancyHereFa => PlayerLocationId switch
+    {
+        "bakery" => _simulation.VacancyLabelFa(Job.Baker),
+        "smithy" => _simulation.VacancyLabelFa(Job.Blacksmith),
+        _ => "",
+    };
+
+    /// <summary>Put real money into the empty workshop here, so the
+    /// successor who steps in starts with capital and remembers.</summary>
+    public string SupportVacantWorkshop(double amount)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی کمک کنی.";
+        Job? job = PlayerLocationId switch
+        {
+            "bakery" => Job.Baker,
+            "smithy" => Job.Blacksmith,
+            _ => null,
+        };
+        if (job is null)
+            return "اینجا کارگاه خالی‌ای نیست؛ کمک جانشینی در نانوایی یا آهنگریِ بسته معنا دارد.";
+        (bool ok, string message) =
+            _simulation.PlayerSupportVacantWorkshop(job.Value, amount);
+        if (ok) Log(message);
+        return message;
+    }
+
     internal void Log(string entry) => ActionLogMutable.Add($"روز {CurrentDay}: {entry}");
 
     public Location PlayerLocation => Locations.ById(PlayerLocationId);
@@ -513,7 +546,9 @@ public sealed class GameSession
     /// <summary>Real information about the place the player is standing in.</summary>
     public string LocationInfo()
     {
-        Person baker = PersonById("yusuf");
+        // The bakery's stock lives with whoever holds it now; while
+        // it stands empty, the predecessor's leftover is what remains.
+        Person baker = Baker ?? _simulation.RolePerson(Job.Baker);
         Person trader = PersonById("nader");
         string info;
         if (IsDeveloperMode)
@@ -593,10 +628,17 @@ public sealed class GameSession
     public string BuyEquipment(string sellerId, string itemId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی خرید کنی.";
-        string needed = sellerId == "davud" ? "smithy" : "market";
+        // "davud" means the smithy: whoever holds it now sells there.
+        if (sellerId == "davud")
+        {
+            if (Smith is null)
+                return "آهنگری بسته است و هنوز کسی جایش را نگرفته؛ تبر و شمشیری فروخته نمی‌شود.";
+            sellerId = Smith.Id;
+        }
+        string needed = sellerId == "nader" ? "market" : "smithy";
         if (PlayerLocationId != needed)
-            return sellerId == "davud"
-                ? "تبر و شمشیر داوود در آهنگری فروخته می‌شود؛ اول به آهنگری برو."
+            return needed == "smithy"
+                ? "تبر و شمشیر آهنگر در آهنگری فروخته می‌شود؛ اول به آهنگری برو."
                 : "وسیله‌های نادر در بازار فروخته می‌شود؛ اول به بازار برو.";
         (bool ok, string message) = _simulation.PlayerBuyEquipment(sellerId, itemId);
         if (ok) Log(message);
@@ -622,9 +664,15 @@ public sealed class GameSession
     public string SellWood(string buyerId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی بفروشی.";
-        string needed = buyerId == "davud" ? "smithy" : "market";
+        if (buyerId == "davud")
+        {
+            if (Smith is null)
+                return "آهنگری بسته است و هنوز کسی جایش را نگرفته؛ چوبت را در بازار به نادر بفروش.";
+            buyerId = Smith.Id;
+        }
+        string needed = buyerId == "nader" ? "market" : "smithy";
         if (PlayerLocationId != needed)
-            return "چوب را در آهنگری به داوود یا در بازار به نادر بفروش.";
+            return "چوب را در آهنگری به آهنگر یا در بازار به نادر بفروش.";
         (bool ok, string message) = _simulation.PlayerSellWood(buyerId);
         if (ok) Log(message);
         return message;
@@ -731,7 +779,7 @@ public sealed class GameSession
         if (PlayerLocationId != "bakery")
         {
             Log($"خواستی نان بخری، ولی در {PlayerLocation.Name} نان نمی‌فروشند.");
-            return "نان فقط در نانوایی یوسف فروخته می‌شود؛ اول از جاده به نانوایی برو.";
+            return "نان فقط در نانوایی فروخته می‌شود؛ اول از جاده به نانوایی برو.";
         }
         if (!_simulation.TryPlayerBuyBread(quantity, out double cost, out string failure))
         {

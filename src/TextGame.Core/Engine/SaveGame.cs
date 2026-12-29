@@ -48,6 +48,16 @@ public static class SaveGame
     private sealed class PersonDto
     {
         public string Id { get; set; } = "";
+        // Optional identity: only successors promoted from the
+        // background population need it, because they are not part
+        // of the fixed cast a fresh simulation starts with. Old
+        // saves have none and load exactly as before.
+        public string? Name { get; set; }
+        public int? Age { get; set; }
+        public Job? Job { get; set; }
+        public int[]? Traits { get; set; }
+        public int[]? Temperament { get; set; }
+        public string? DialogueFileId { get; set; }
         public double Money { get; set; }
         public double Satisfaction { get; set; }
         public double Health { get; set; }
@@ -192,6 +202,19 @@ public static class SaveGame
         public DayPart CurrentPart { get; set; } = DayPart.Morning;
         // Optional: saves from before multi-turn dialogue load with none.
         public Dictionary<string, string>? LastDialogueChoices { get; set; }
+        // Optional: saves from before role succession load with the
+        // original holders and no vacancy counted yet.
+        public List<RoleStateDto>? Roles { get; set; }
+    }
+
+    private sealed class RoleStateDto
+    {
+        public Job Job { get; set; }
+        public string HolderId { get; set; } = "";
+        public int VacantSinceDay { get; set; }
+        public int ReadyDay { get; set; }
+        public int SuccessorCount { get; set; }
+        public double PlayerFund { get; set; }
     }
 
     private sealed class DayReportDto
@@ -242,6 +265,21 @@ public static class SaveGame
     private static PersonDto ToDto(Person person) => new()
     {
         Id = person.Id,
+        Name = person.Id.StartsWith("successor-") ? person.Name : null,
+        Age = person.Id.StartsWith("successor-") ? person.Age : null,
+        Job = person.Id.StartsWith("successor-") ? person.Job : null,
+        Traits = person.Id.StartsWith("successor-")
+            ? [person.Traits.Caution, person.Traits.Greed, person.Traits.Social,
+               person.Traits.Risk, person.Traits.Ambition]
+            : null,
+        Temperament = person.Id.StartsWith("successor-")
+            ? [person.Temperament.Pride, person.Temperament.Faith,
+               person.Temperament.Strictness, person.Temperament.Idealism,
+               person.Temperament.Talkative, person.Temperament.Corruptibility,
+               person.Temperament.Loyalty]
+            : null,
+        DialogueFileId = person.Id.StartsWith("successor-")
+            ? person.DialogueFileId : null,
         Money = person.Money,
         Satisfaction = person.Satisfaction,
         Health = person.Health,
@@ -423,6 +461,15 @@ public static class SaveGame
                     Confronted = c.Confronted,
                 }
                 : null,
+            Roles = session.Simulation.RoleStates.Select(kv => new RoleStateDto
+            {
+                Job = kv.Key,
+                HolderId = kv.Value.HolderId,
+                VacantSinceDay = kv.Value.VacantSinceDay,
+                ReadyDay = kv.Value.ReadyDay,
+                SuccessorCount = kv.Value.SuccessorCount,
+                PlayerFund = kv.Value.PlayerFund,
+            }).ToList(),
             ActionLog = new List<string>(session.ActionLogMutable),
             LastDialogueChoices = new Dictionary<string, string>(session.LastDialogueChoices),
             DoneOnce = session.DoneOnceKeys.ToList(),
@@ -536,6 +583,28 @@ public static class SaveGame
         var simulation = new Simulation(droughtScenario: true, seed: worldSeed, player: player);
         FillMissingGoods(dto);
         Validate(dto, sourceName, simulation);
+        // Successors are not in the fixed cast: rebuild them from
+        // the identity stored in the save before applying state.
+        foreach (PersonDto personDto in dto.People)
+        {
+            if (simulation.People.Any(p => p.Id == personDto.Id)) continue;
+            int[] t = personDto.Traits!;
+            int[] m = personDto.Temperament!;
+            var successor = new Person(personDto.Id, personDto.Name!,
+                personDto.Age!.Value, personDto.Job!.Value,
+                new Traits(t[0], t[1], t[2], t[3], t[4]))
+            {
+                Temperament = new Temperament(m[0], m[1], m[2], m[3], m[4], m[5], m[6]),
+                DialogueFileId = personDto.DialogueFileId!,
+                GoalIds = personDto.Job == Job.Baker
+                    ? ["keep-bakery", "learn-baking", "feed-family"]
+                    : ["keep-smithy", "learn-smithing", "feed-family"],
+                NeedIds = personDto.Job == Job.Baker
+                    ? ["food", "wheat", "fuel"] : ["food", "iron", "fuel"],
+                HouseholdMouths = 2,
+            };
+            simulation.RestoreSuccessor(successor);
+        }
         ApplyDto(player, dto.Player);
         foreach (PersonDto personDto in dto.People)
         {
@@ -544,6 +613,13 @@ public static class SaveGame
                 throw new SaveGameException(
                     $"در فایل ذخیره شخصیتی با شناسه {personDto.Id} هست که در این نسخه بازی نیست.");
             ApplyDto(person, personDto);
+        }
+        // Saves from before succession: the original masters keep
+        // full craft instead of suddenly baking like beginners.
+        foreach (string masterId in new[] { "yusuf", "davud" })
+        {
+            Person master = simulation.PersonById(masterId);
+            master.GoalProgressMutable.TryAdd("role-mastery", 30);
         }
         SimulationDto sim = dto.Simulation;
         if (dto.Population is null)
@@ -610,6 +686,16 @@ public static class SaveGame
             AnimalPopulations = sim.AnimalPopulations ?? new(),
             EncounterAnimalId = sim.EncounterAnimalId ?? "",
             EncounterHealth = sim.EncounterHealth,
+            Roles = (dto.Roles ?? [])
+                .Where(r => r.Job is Job.Baker or Job.Blacksmith)
+                .ToDictionary(r => r.Job, r => new Simulation.RoleState
+                {
+                    HolderId = r.HolderId,
+                    VacantSinceDay = r.VacantSinceDay,
+                    ReadyDay = r.ReadyDay,
+                    SuccessorCount = r.SuccessorCount,
+                    PlayerFund = r.PlayerFund,
+                }),
             EventState = new EventSystem.Snapshot
             {
                 Events = (dto.Events ?? []).Select(e => new GameEvent(
@@ -768,7 +854,16 @@ public static class SaveGame
             "عددهای شبیه‌سازی درست نیستند");
 
         var peopleIds = simulation.People.Select(p => p.Id).ToHashSet();
+        // Successors promoted from the background population carry
+        // their identity in the save; they are real extra people,
+        // not corruption. Anything else unknown is still rejected.
+        var successorIds = (dto.People ?? [])
+            .Where(p => p is not null && p.Id is not null
+                        && p.Id.StartsWith("successor-")
+                        && !peopleIds.Contains(p.Id))
+            .Select(p => p.Id).ToHashSet();
         var knownIds = new HashSet<string>(peopleIds) { "player" };
+        knownIds.UnionWith(successorIds);
 
         void ValidatePerson(PersonDto? person, string who)
         {
@@ -821,15 +916,36 @@ public static class SaveGame
         ValidatePerson(playerDto, "بازیکن");
 
         Require(people.All(p => p is not null), "در فهرست مردم جای خالی هست");
-        Require(people.Count == peopleIds.Count
-                && people.Select(p => p.Id).ToHashSet().SetEquals(peopleIds),
-            "فهرست مردم کامل نیست؛ هر ۱۳ شخصیت باید دقیقاً یک بار باشند");
+        var expectedIds = new HashSet<string>(peopleIds);
+        expectedIds.UnionWith(successorIds);
+        Require(people.Count == expectedIds.Count
+                && people.Select(p => p.Id).ToHashSet().SetEquals(expectedIds),
+            "فهرست مردم کامل نیست؛ هر ۱۳ شخصیت و جانشین‌هایشان باید دقیقاً یک بار باشند");
         foreach (PersonDto person in people)
+        {
             ValidatePerson(person, $"شخصیت {person.Id}");
+            if (successorIds.Contains(person.Id))
+                Require(!string.IsNullOrEmpty(person.Name)
+                        && person.Age is >= 16 and <= 90
+                        && person.Job is Job.Baker or Job.Blacksmith
+                        && person.Traits is { Length: 5 }
+                        && person.Traits.All(v => v is >= 0 and <= 100)
+                        && person.Temperament is { Length: 7 }
+                        && person.Temperament.All(v => v is >= 0 and <= 100)
+                        && person.DialogueFileId is "successor-baker" or "successor-blacksmith",
+                    $"هویت جانشین «{person.Id}» کامل نیست");
+        }
+        Require(dto.Roles is null || dto.Roles.All(r => r is not null
+                    && r.Job is Job.Baker or Job.Blacksmith
+                    && knownIds.Contains(r.HolderId)
+                    && r.VacantSinceDay >= 0 && r.ReadyDay >= 0
+                    && r.SuccessorCount >= 0
+                    && double.IsFinite(r.PlayerFund) && r.PlayerFund >= 0),
+            "وضعیت جانشینی نقش‌ها (Roles) درست نیست");
 
         if (dto.Commitment is { } commitment)
         {
-            Require(peopleIds.Contains(commitment.GiverId),
+            Require(knownIds.Contains(commitment.GiverId),
                 $"تعهددهنده («{commitment.GiverId}») در این نسخه بازی نیست");
             Require(Enum.IsDefined(commitment.Status), "وضعیت تعهد (Status) شناخته نشد");
             Require(double.IsFinite(commitment.Target) && commitment.Target > 0
@@ -842,7 +958,7 @@ public static class SaveGame
 
         foreach ((string id, KnownMoneyDto known) in knownMoney)
         {
-            if (known is null || !peopleIds.Contains(id)
+            if (known is null || !knownIds.Contains(id)
                 || string.IsNullOrEmpty(known.Estimate)
                 || known.Day < 1 || known.Day > dto.SavedOnDay)
                 throw Bad($"تحقیق پول برای «{id}» درست نیست");

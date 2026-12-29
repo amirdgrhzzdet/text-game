@@ -208,11 +208,17 @@ public sealed partial class Simulation
         string needed = item.SellerId == "davud" ? "smithy" : "market";
         if (Player.LocationId != needed)
             return (false, item.SellerId == "davud"
-                ? "این را داوود در آهنگری می‌فروشد."
+                ? "این را آهنگر در آهنگری می‌فروشد."
                 : "این را نادر در بازار می‌فروشد.");
         if (Player.Money < item.Price)
             return (false, $"برای «{item.NameFa}» {item.Price:0} سکه لازم داری.");
-        Pay(Player, _byId[item.SellerId], item.Price);
+        // Smithy goods come from whoever holds the smithy now.
+        Person? seller = item.SellerId == "davud"
+            ? RoleHolder(Job.Blacksmith)
+            : _byId[item.SellerId];
+        if (seller is null || !IsActive(seller))
+            return (false, "فروشنده امروز نیست؛ مغازه‌اش بسته است.");
+        Pay(Player, seller, item.Price);
         Player.GoalProgressMutable[$"item-{itemId}"] = 1;
         return (true, $"«{item.NameFa}» را خریدی: {item.EffectFa}.");
     }

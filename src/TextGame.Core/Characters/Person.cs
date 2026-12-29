@@ -56,11 +56,19 @@ public sealed class Person
         Age = age;
         Job = job;
         Traits = traits;
+        DialogueFileId = id;
         foreach (Good good in Enum.GetValues<Good>())
             InventoryMutable[good] = 0;
     }
 
     public string Id { get; }
+
+    /// <summary>Which content/dialogues file speaks for this person.
+    /// The 13 named villagers have their own file; a successor promoted
+    /// from the background population shares the temporary successor
+    /// file for their trade until the writers give them their own.</summary>
+    public string DialogueFileId { get; internal set; }
+
     public string Name { get; }
     public int Age { get; }
     public Job Job { get; }

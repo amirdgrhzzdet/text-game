@@ -66,6 +66,58 @@ public sealed partial class Simulation
     private int _michaelCalmedUntilDay;
     private double _crisisImportThreshold = 190;
 
+    // Role succession (SuccessionChains.cs): who holds each vital
+    // one-person trade, since when it stands empty, when a successor
+    // from the background population can step in, and money the player
+    // put into the empty workshop meanwhile. Saved; old saves load
+    // with the original holders and no vacancy counted yet.
+    internal sealed class RoleState
+    {
+        public string HolderId = "";
+        public int VacantSinceDay;
+        public int ReadyDay;
+        public int SuccessorCount;
+        public double PlayerFund;
+    }
+
+    private readonly Dictionary<Job, RoleState> _roles = new()
+    {
+        [Job.Baker] = new RoleState { HolderId = "yusuf" },
+        [Job.Blacksmith] = new RoleState { HolderId = "davud" },
+    };
+
+    internal IReadOnlyDictionary<Job, RoleState> RoleStates => _roles;
+
+    /// <summary>The person who actually holds a vital trade now, or
+    /// null while the workshop stands empty. Production, market and
+    /// player trade all go through the holder, never a fixed name:
+    /// when Yusuf is gone and a successor has stepped in, the
+    /// successor bakes, sells and is paid.</summary>
+    public Person? RoleHolder(Job job) =>
+        _roles.TryGetValue(job, out RoleState? role)
+        && _byId.TryGetValue(role.HolderId, out Person? holder)
+        && IsActive(holder)
+            ? holder
+            : null;
+
+    /// <summary>The last holder of a trade, active or not. While the
+    /// workshop is empty their leftover stock is what remains; the
+    /// IsActive checks everywhere stop money moving in their name.</summary>
+    internal Person RolePerson(Job job) => _byId[_roles[job].HolderId];
+
+    /// <summary>True while a vital trade has no one able to work it:
+    /// the holder is dead, imprisoned or gone and no successor has
+    /// arrived yet. The shortage is real until they do.</summary>
+    public bool RoleVacant(Job job) =>
+        _roles.ContainsKey(job) && RoleHolder(job) is null;
+
+    /// <summary>How well the holder works the trade, 0.65..1. The
+    /// original masters work at full strength; a successor starts
+    /// weak and learns over weeks, so losing the master costs.</summary>
+    internal static double CraftFactor(Person holder) =>
+        Clamp(0.65 + 0.35 * Math.Min(30, Math.Max(holder.Skill,
+            holder.ProgressOf("role-mastery"))) / 30.0, 0.65, 1.0);
+
     // Ledger counters, used by the invariant checks.
     private readonly Dictionary<Good, double> _initialStock = new();
     private readonly Dictionary<Good, double> _produced = new();
@@ -202,6 +254,11 @@ public sealed partial class Simulation
         // Temperament, goals, needs, family and land come from the
         // character profiles; decisions read them every day.
         foreach (Person person in people) CharacterProfiles.Apply(person);
+        // Yusuf and Davud are masters of their trade from day one; a
+        // successor promoted from the village starts far below this.
+        foreach (Person person in people)
+            if (person.Job is Job.Baker or Job.Blacksmith)
+                person.GoalProgressMutable["role-mastery"] = 30;
         return people;
     }
 
@@ -320,6 +377,7 @@ public sealed partial class Simulation
         if (_droughtScenario && day == 61) events.Add("بارندگی برگشت");
 
         AssignLocations(day, drought);
+        SuccessionMorning(day, events);
         Produce(rainFactor, drought, events);
         Dictionary<Good, double> prices = ComputePrices();
         Decisions(prices, drought, day, events);
@@ -383,9 +441,9 @@ public sealed partial class Simulation
         if (Player is null) { failure = "بازیکنی در این شبیه‌سازی نیست."; return false; }
         if (!IsValidAmount(quantity))
         { failure = "مقدار خرید باید عددی بیشتر از صفر باشد."; return false; }
-        Person baker = _byId["yusuf"];
-        if (!IsActive(baker))
-        { failure = "نانوا امروز نیست که نان بفروشد."; return false; }
+        Person? baker = RoleHolder(Job.Baker);
+        if (baker is null)
+        { failure = "نانوایی بسته است؛ نانوا نیست که نان بفروشد و هنوز کسی جایش را نگرفته است."; return false; }
         double price = ComputePrices()[Good.Bread];
         cost = quantity * price;
         if (!double.IsFinite(cost))
@@ -666,19 +724,21 @@ public sealed partial class Simulation
         // Baker converts his own wheat: 1 wheat -> 1.25 bread. He bakes for
         // the whole village ration plus a few loaves to sell, so a normal
         // day really has bread for everyone; scarcity comes from wheat.
-        Person baker = _byId["yusuf"];
-        if (IsActive(baker))
+        Person? baker = RoleHolder(Job.Baker);
+        if (baker is not null)
         {
             // Bread the player already took today is not silently replaced:
-            // today's baking was for today's ration. A dead, imprisoned
-            // or absent baker bakes nothing; the stock simply runs down.
+            // today's baking was for today's ration. An empty bakery
+            // bakes nothing; the leftover stock simply runs down. A
+            // successor's oven capacity is smaller until they learn.
             double needWheat = Math.Max(0, (VillagePopulation + 5 - baker.InventoryMutable[Good.Bread] - _playerBreadBoughtToday) / 1.25);
-            double usedWheat = Math.Min(baker.InventoryMutable[Good.Wheat], Math.Min(needWheat, 95));
+            double usedWheat = Math.Min(baker.InventoryMutable[Good.Wheat],
+                Math.Min(needWheat, 95 * CraftFactor(baker)));
             baker.InventoryMutable[Good.Wheat] -= usedWheat;
             baker.InventoryMutable[Good.Bread] += usedWheat * 1.25;
             _convertedIn[Good.Wheat] += usedWheat;
             _convertedOut[Good.Bread] += usedWheat * 1.25;
-            baker.Skill = Math.Min(60, baker.Skill + 0.05);
+            LearnCraft(baker);
         }
 
         // Trader cooks wheat porridge, the second food: 1 wheat -> 1 porridge.
@@ -693,32 +753,33 @@ public sealed partial class Simulation
         _convertedOut[Good.Porridge] += cooked;
 
         // Blacksmith converts his own iron: 3 iron -> 1 tool, while spares are low.
-        Person smith = _byId["davud"];
-        if (IsActive(smith) && smith.InventoryMutable[Good.Tools] < 3 && smith.InventoryMutable[Good.Iron] >= 1.5)
+        Person? smith = RoleHolder(Job.Blacksmith);
+        if (smith is not null && smith.InventoryMutable[Good.Tools] < 3 && smith.InventoryMutable[Good.Iron] >= 1.5)
         {
-            double made = Math.Min(0.25, smith.InventoryMutable[Good.Iron] / 3);
+            double made = Math.Min(0.25 * CraftFactor(smith), smith.InventoryMutable[Good.Iron] / 3);
             smith.InventoryMutable[Good.Iron] -= made * 3;
             smith.InventoryMutable[Good.Tools] += made;
             _convertedIn[Good.Iron] += made * 3;
             _convertedOut[Good.Tools] += made;
         }
 
-        if (IsActive(smith))
-            smith.Skill = Math.Min(60, smith.Skill + 0.05);
+        if (smith is not null)
+            LearnCraft(smith);
 
         // Tool replacement for the most worn worker, bought from the smith.
         // No money, no tool: that pressure is what can drive Kaveh to theft.
         double toolPrice = PriceOf(Good.Tools, TotalStock(Good.Tools));
-        if (worn is not null && IsActive(smith) && worn.ToolHealth < 35
+        if (worn is not null && smith is not null && worn.ToolHealth < 35
             && smith.InventoryMutable[Good.Tools] >= 1
             && worn.Money >= toolPrice)
         {
             smith.InventoryMutable[Good.Tools] -= 1;
             _consumed[Good.Tools] += 1; // the worn-out tool is discarded
-            worn.ToolHealth = 100;
+            // A successor's tool is honestly weaker than the master's.
+            worn.ToolHealth = 55 + 45 * CraftFactor(smith);
             Pay(worn, smith, toolPrice);
             events.Add($"{worn.Name} ابزار تازه خرید");
-            worn.MemoryMutable.Add($"ابزار تازه از داوود خرید");
+            worn.MemoryMutable.Add($"ابزار تازه از {smith.Name} خرید");
         }
     }
 
@@ -726,8 +787,11 @@ public sealed partial class Simulation
 
     private void Market(Dictionary<Good, double> prices, bool drought, int day, List<string> events)
     {
-        Person baker = _byId["yusuf"];
-        Person smith = _byId["davud"];
+        // Holder-or-predecessor: while the trade is empty IsActive is
+        // false, so no buying, selling or wages happen in a dead
+        // person's name; leftover stock is all that remains.
+        Person baker = RolePerson(Job.Baker);
+        Person smith = RolePerson(Job.Blacksmith);
         Person trader = _byId["nader"];
         Person? chief = RulingChief;
 
@@ -868,7 +932,7 @@ public sealed partial class Simulation
         // Smith makes export metal goods when iron is plentiful (fix 3).
         if (IsActive(smith) && smith.InventoryMutable[Good.Iron] > 4 && smith.InventoryMutable[Good.Tools] >= 3)
         {
-            double made = Math.Min(0.4, smith.InventoryMutable[Good.Iron] / 3);
+            double made = Math.Min(0.4 * CraftFactor(smith), smith.InventoryMutable[Good.Iron] / 3);
             smith.InventoryMutable[Good.Iron] -= made * 3;
             _convertedIn[Good.Iron] += made * 3;
             _convertedOut[Good.Tools] += made;
@@ -1119,7 +1183,7 @@ public sealed partial class Simulation
     {
         Person bahram = _byId["bahram"];
         if (!IsActive(bahram)) return;
-        Person baker = _byId["yusuf"];
+        Person baker = RolePerson(Job.Baker);
         Person farhad = _byId["farhad"];
 
         // Livestock from his father's inheritance: a weekly outside sale.
@@ -1437,7 +1501,7 @@ public sealed partial class Simulation
     private (double BreadRation, double PorridgeRation, int HungryCount) Consume(
         Dictionary<Good, double> prices, int day, List<string> events)
     {
-        Person baker = _byId["yusuf"];
+        Person baker = RolePerson(Job.Baker);
         Person trader = _byId["nader"];
         // Someone who left the village no longer eats its ration;
         // the imprisoned still eat, the dead do not.
@@ -1509,7 +1573,7 @@ public sealed partial class Simulation
         bool playerTookBread = _playerBreadBoughtToday >= 3 && food < 0.8;
         foreach (Person person in active)
         {
-            if (person.Id != "yusuf" && IsActive(baker))
+            if (person.Id != baker.Id && IsActive(baker))
                 Pay(person, baker, ration * prices[Good.Bread]);
             if (person.Id != "nader" && porridgeEach > 0 && IsActive(trader))
                 Pay(person, trader, porridgeEach * prices[Good.Porridge]);
@@ -1752,7 +1816,9 @@ public sealed partial class Simulation
         }
 
         double expectedMoney = _initialMoney + _externalMoneyIn - _externalMoneyOut;
-        double actualMoney = _people.Sum(p => p.Money) + Population.Groups.Sum(g => g.Money) + (Player?.Money ?? 0);
+        // Money waiting in an empty workshop is still village money.
+        double actualMoney = _people.Sum(p => p.Money) + Population.Groups.Sum(g => g.Money)
+            + (Player?.Money ?? 0) + _roles.Values.Sum(r => r.PlayerFund);
         if (Math.Abs(expectedMoney - actualMoney) > 1e-6)
             throw new InvariantException(
                 $"روز {day}: دفتر پول بالانس نیست (انتظار {expectedMoney:0.00}، واقعی {actualMoney:0.00})");
@@ -1784,6 +1850,7 @@ public sealed partial class Simulation
         public string EncounterAnimalId = "";
         public double EncounterHealth;
         public EventSystem.Snapshot EventState = new();
+        public Dictionary<Job, RoleState> Roles = new();
     }
 
     internal Snapshot Capture() => new()
@@ -1810,6 +1877,14 @@ public sealed partial class Simulation
         EncounterAnimalId = EncounterAnimalId,
         EncounterHealth = EncounterHealth,
         EventState = Events.Capture(),
+        Roles = _roles.ToDictionary(kv => kv.Key, kv => new RoleState
+        {
+            HolderId = kv.Value.HolderId,
+            VacantSinceDay = kv.Value.VacantSinceDay,
+            ReadyDay = kv.Value.ReadyDay,
+            SuccessorCount = kv.Value.SuccessorCount,
+            PlayerFund = kv.Value.PlayerFund,
+        }),
     };
 
     internal void Restore(Snapshot snapshot)
@@ -1844,6 +1919,9 @@ public sealed partial class Simulation
         EncounterAnimalId = snapshot.EncounterAnimalId;
         EncounterHealth = snapshot.EncounterHealth;
         Events.Restore(snapshot.EventState);
+        foreach ((Job job, RoleState role) in snapshot.Roles)
+            if (_roles.ContainsKey(job) && _byId.ContainsKey(role.HolderId))
+                _roles[job] = role;
     }
 
     // ---------------------------------------------------------------- helpers

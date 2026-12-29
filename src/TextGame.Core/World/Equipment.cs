@@ -50,6 +50,11 @@ public static class Equipment
         {
             "davud" => Catalog.Where(i => i.Level <= 3)
                 .Select(i => (i, i.BasePrice)).ToList(),
+            // A successor smith honestly cannot make or stock the
+            // master's steel yet; the shelf is smaller until they learn.
+            _ when sellerId.StartsWith("successor-blacksmith") =>
+                Catalog.Where(i => i.Level <= 2)
+                    .Select(i => (i, i.BasePrice)).ToList(),
             "nader" => Catalog
                 .Select(i => (i, Math.Round(i.BasePrice * 1.35, 1))).ToList(),
             _ => [],
