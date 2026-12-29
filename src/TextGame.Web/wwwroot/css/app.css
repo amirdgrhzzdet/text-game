@@ -414,3 +414,92 @@ button.start {
     .haggle-art { flex-basis: auto; max-width: 340px; margin: 0 auto; width: 100%; }
     .haggle-scene { padding: 0.8rem; }
 }
+
+/* Bakery queue: an oven scene of its own — clay oven, living flame,
+   the counter loaves and a line of villagers whose faces change
+   with their share. Programmed shapes only, warmer and redder than
+   the market stall. */
+.queue-scene {
+    border: 1px solid #b45a32; border-radius: 1rem;
+    padding: 0.9rem; margin-bottom: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 340px 200px at 12% 30%, rgba(255,122,40,0.20), transparent 70%),
+        repeating-linear-gradient(0deg, rgba(214,120,64,0.06) 0 22px, transparent 22px 44px),
+        linear-gradient(165deg, #3d1c0e, #221006);
+}
+.queue-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.queue-head h3 { margin: 0; color: #ffc98a; font-size: 1.15rem; }
+.queue-patience {
+    border: 1px solid currentColor; border-radius: 999px;
+    padding: 0.05rem 0.7rem; font-size: 0.85rem; white-space: nowrap;
+}
+.queue-patience.patience-9, .queue-patience.patience-8,
+.queue-patience.patience-7, .queue-patience.patience-6 { color: #b9d6a4; }
+.queue-patience.patience-5, .queue-patience.patience-4 { color: #ffd98a; }
+.queue-patience.patience-3, .queue-patience.patience-2 { color: #ffb066; }
+.queue-patience.patience-1, .queue-patience.patience-0 { color: #ffb59d; }
+.queue-art { max-width: 560px; margin: 0 auto; }
+.queue-art svg { width: 100%; height: auto; display: block; }
+.queue-scene p { margin: 0.35rem 0; }
+.queue-pool b { color: #ffc98a; font-size: 1.1rem; }
+.queue-result { color: #ffc98a; font-weight: bold; font-size: 1.05rem; }
+.queue-start { width: 100%; padding: 0.85rem; font-size: 1.05rem; touch-action: manipulation; }
+.queue-rows { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.6rem 0; }
+.queue-row {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: center; justify-content: space-between;
+    border: 1px solid rgba(255,201,138,0.28); border-radius: 0.8rem;
+    padding: 0.55rem 0.7rem; background: rgba(0,0,0,0.22);
+}
+.queue-row.fed { border-color: rgba(151,201,106,0.65); }
+.queue-row.hungry { border-color: rgba(255,140,100,0.55); }
+.queue-row-info { flex: 1 1 220px; min-width: 0; }
+.queue-row-info small { display: block; color: #d8bfa4; margin-top: 0.15rem; }
+.queue-bar {
+    display: block; height: 7px; border-radius: 999px; margin-top: 0.35rem;
+    background: rgba(255,255,255,0.14); overflow: hidden;
+}
+.queue-bar span {
+    display: block; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #e07b39, #ffc98a);
+    transition: width 0.25s ease;
+}
+.queue-row.fed .queue-bar span { background: linear-gradient(90deg, #7fae56, #b9d6a4); }
+.queue-row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.queue-row-actions button {
+    padding: 0.65rem 0.9rem; font-size: 1rem; border-radius: 0.7rem;
+    touch-action: manipulation;
+}
+.queue-moves button { text-align: right; }
+.queue-oven { fill: #6e3a22; stroke: #c97a4a; stroke-width: 3; }
+.queue-firebox { fill: #2a1206; stroke: #a85a32; stroke-width: 2.5; }
+.queue-flame {
+    fill: #ff8a3c; stroke: #ffc98a; stroke-width: 2;
+    transform-origin: 66px 168px;
+    animation: queue-flicker 1.1s ease-in-out infinite alternate;
+}
+.queue-ember { fill: none; stroke: #ffb066; stroke-width: 3; stroke-linecap: round; }
+@keyframes queue-flicker {
+    from { transform: scaleY(0.94) skewX(-1.5deg); opacity: 0.9; }
+    to { transform: scaleY(1.05) skewX(1.5deg); opacity: 1; }
+}
+.queue-counter { fill: #7a4a26; }
+.queue-loaf { fill: #d99a4e; stroke: #f0cd8a; stroke-width: 1.6; }
+.queue-loaf.held { fill: #e8b05e; }
+.queue-face { fill: #d9a878; stroke: #8a5a30; stroke-width: 2; }
+.queue-scarf { fill: #7a4a5e; stroke: #b47a8e; stroke-width: 1.6; }
+.queue-eye { fill: #2a1a08; }
+.queue-mouth { fill: none; stroke: #6b3a1f; stroke-width: 2.6; stroke-linecap: round; }
+.queue-body { fill: #5e4632; stroke: #a97c5a; stroke-width: 2; }
+.queue-person.fed .queue-body { fill: #4e5e3a; }
+.queue-person.hungry .queue-body { fill: #5e3a3a; }
+.queue-person.hungry .queue-face { fill: #c9a184; }
+@media (max-width: 640px) {
+    .queue-scene { padding: 0.8rem; }
+    .queue-row { flex-direction: column; align-items: stretch; }
+    .queue-row-info { flex: none; }
+    .queue-row-actions button { flex: 1 1 30%; padding: 0.8rem 0.4rem; }
+}

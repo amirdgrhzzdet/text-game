@@ -203,6 +203,128 @@
                 <h2>کارهای امروز در @_session.PlayerLocation.Name</h2>
                 @if (_session.PlayerLocationId == "bakery")
                 {
+                    <section class="queue-scene" aria-label="صف نانوایی و تقسیم سهمیه نان">
+                        <div class="queue-head">
+                            <h3>صف نانوایی؛ سهمیه امروز دست توست</h3>
+                            @if (_queue is { Stage: BakeryQueueStage.Distributing })
+                            {
+                                <span class="queue-patience patience-@Math.Clamp(_queue.PatienceLeft, 0, 9)">
+                                    @Fa(_queue.PatienceLabelFa)
+                                    @if (_session.IsDeveloperMode) { <text> (@Fa(_queue.PatienceLeft))</text> }
+                                </span>
+                            }
+                        </div>
+                        <div class="queue-art" aria-hidden="true">
+                            <svg viewBox="0 0 360 190" focusable="false">
+                                <path d="M14 178 V84 a52 58 0 0 1 104 0 V178" class="queue-oven" />
+                                <path d="M36 178 V104 a30 34 0 0 1 60 0 V178" class="queue-firebox" />
+                                <path d="M66 168 q-16-22 0-44 q4 14 12 18 q-3-16 8-26 q18 22 2 52 q-11 11-22 0" class="queue-flame" />
+                                <path d="M52 150 q14-10 28 0" class="queue-ember" />
+                                <rect x="118" y="158" width="228" height="10" rx="4" class="queue-counter" />
+                                @for (int i = 0; i < Math.Min(_queue?.PoolLeft ?? 0, 10); i++)
+                                {
+                                    <ellipse cx="@(136 + i * 21)" cy="150" rx="10" ry="6" class="queue-loaf" />
+                                }
+                                @if (_queue is not null)
+                                {
+                                    @for (int i = 0; i < _queue.Rows.Count; i++)
+                                    {
+                                        BakeryQueueRow row = _queue.Rows[i];
+                                        int x = 150 + i * 44;
+                                        string mood = row.Coverage >= 0.95 ? "fed" : row.Coverage >= 0.45 ? "half" : "hungry";
+                                        <g class="queue-person @mood">
+                                            <circle cx="@x" cy="72" r="13" class="queue-face" />
+                                            <path d="M@(x - 13) 70 q13-14 26 0 l-2-9 q-11-7-22 0 Z" class="queue-scarf" />
+                                            <circle cx="@(x - 4)" cy="71" r="1.8" class="queue-eye" />
+                                            <circle cx="@(x + 4)" cy="71" r="1.8" class="queue-eye" />
+                                            @if (mood == "fed")
+                                            {
+                                                <path d="M@(x - 5) 79 q5 4 10 0" class="queue-mouth" />
+                                            }
+                                            else if (mood == "half")
+                                            {
+                                                <path d="M@(x - 5) 80 h10" class="queue-mouth" />
+                                            }
+                                            else
+                                            {
+                                                <path d="M@(x - 5) 82 q5-4 10 0" class="queue-mouth" />
+                                            }
+                                            <path d="M@(x - 12) 158 V104 a12 14 0 0 1 24 0 V158" class="queue-body" />
+                                            @if (row.Allocated > 0)
+                                            {
+                                                <ellipse cx="@x" cy="122" rx="11" ry="6" class="queue-loaf held" />
+                                            }
+                                        </g>
+                                    }
+                                }
+                            </svg>
+                        </div>
+                        @if (_queue is null || _queue.Stage is BakeryQueueStage.Done or BakeryQueueStage.Closed)
+                        {
+                            @if (_queue is not null && _queue.Stage == BakeryQueueStage.Done)
+                            {
+                                <p class="queue-result">@Fa(_queue.ResultLabelFa)</p>
+                                <p>@Fa(_queue.MessageFa)</p>
+                            }
+                            else if (_session.BakeryQueueStatus.Available)
+                            {
+                                <p>صف سهمیه جلوی تنور ایستاده است: خانواده‌ها، کارگرها، بافنده‌ها و سربازها. نان پیشخوان محدود است و هر تصمیم تو صبر صف را کم می‌کند؛ سرباز سیر و کودک گرسنه را مردم فراموش نمی‌کنند.</p>
+                                <div class="choices">
+                                    <button class="primary queue-start" disabled="@_session.PlayerDown" @onclick="StartBakeryQueue">
+                                        تقسیم صف امروز را شروع کن
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="muted">@Fa(_queue?.MessageFa ?? _session.BakeryQueueStatus.ReasonFa)</p>
+                            }
+                        }
+                        else if (_queue.Stage == BakeryQueueStage.Distributing)
+                        {
+                            <p class="queue-pool">
+                                روی پیشخوان: <b>@Fa(_queue.PoolLeft) نان</b>
+                                <span class="muted">(از @Fa(_queue.PoolTotal) نان صف؛ باقی نان نانوایی سهم بقیه روستاست)</span>
+                            </p>
+                            <p>@Fa(_queue.MessageFa)</p>
+                            <div class="queue-rows">
+                                @foreach (BakeryQueueRow row in _queue.Rows)
+                                {
+                                    int remaining = row.Need - row.Allocated;
+                                    <div class="queue-row @(row.Coverage >= 0.95 ? "fed" : row.Coverage < 0.45 ? "hungry" : "")">
+                                        <div class="queue-row-info">
+                                            <b>@row.NameFa</b> (@Fa(row.Count) نفر)
+                                            <small>@Fa(row.HungerLabelFa)؛ @Fa(row.CoverageLabelFa) — @Fa(row.Allocated) از @Fa(row.Need) نان</small>
+                                            <span class="queue-bar"><span style="width:@((row.Coverage * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
+                                        </div>
+                                        <div class="queue-row-actions">
+                                            <button disabled="@(remaining <= 0 || _queue.PoolLeft <= 0)"
+                                                    @onclick="() => QueueAllocate(row.GroupId, 1)">یک نان</button>
+                                            <button disabled="@(remaining <= 0 || _queue.PoolLeft <= 0)"
+                                                    @onclick="() => QueueAllocate(row.GroupId, Math.Min(5, Math.Min(remaining, _queue.PoolLeft)))">پنج نان</button>
+                                            <button disabled="@(remaining <= 0 || _queue.PoolLeft <= 0)"
+                                                    @onclick="() => QueueAllocate(row.GroupId, Math.Min(remaining, _queue.PoolLeft))">سهم کامل</button>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <div class="choices queue-moves">
+                                <button disabled="@(_queue.PlayerTookShare || _queue.PoolLeft <= 0)" @onclick="QueueTakeOwn">
+                                    سهم خودم را بردار <small>یک نان، پولش را می‌دهی؛ صف نگاه می‌کند</small>
+                                </button>
+                                <button disabled="@_queue.PlayerTookShare" @onclick="QueueGiveOwn">
+                                    سهمم هم برای صف بماند
+                                </button>
+                                <button @onclick="QueueBuyExtra">
+                                    با پول خودم پنج نان اضافه به صف برسان
+                                    <small>از ذخیره بقیه روستا برداشته می‌شود</small>
+                                </button>
+                                <button class="primary" @onclick="QueueClose">
+                                    صف را ببند <small>نان باقی‌مانده سهم بقیه روستا می‌ماند</small>
+                                </button>
+                            </div>
+                        }
+                    </section>
                     <div class="row">
                         <span>خرید نان (هر نان @Fa(_session.Prices[Good.Bread], "0.00") سکه):</span>
                         <input type="number" min="1" max="30" step="1" @bind="_breadCount" />
@@ -833,6 +955,7 @@
     private int _breadCount = 1;
     private int _porridgeCount = 1;
     private HaggleView? _haggle;
+    private BakeryQueueView? _queue;
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
     private readonly List<string> _narrative = new();
@@ -1222,6 +1345,56 @@
         (double x2, double y2) = DialPoint(to, radius);
         string F(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         return $"M{F(x1)} {F(y1)} A{F(radius)} {F(radius)} 0 0 1 {F(x2)} {F(y2)}";
+    }
+
+    // Bakery queue presentation only: the counter, the patience and
+    // every consequence live in Core (BakeryQueue.cs).
+    private void StartBakeryQueue()
+    {
+        if (_session is null) return;
+        Guard(() => _queue = _session.StartBakeryQueue());
+    }
+
+    private void QueueAllocate(string groupId, int loaves)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _queue = _session.BakeryQueueAllocate(groupId, loaves);
+            if (_queue.Stage == BakeryQueueStage.Done) Say(_queue.MessageFa);
+        });
+    }
+
+    private void QueueTakeOwn()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _queue = _session.BakeryQueueTakeOwnShare();
+            if (_queue.Stage == BakeryQueueStage.Done) Say(_queue.MessageFa);
+        });
+    }
+
+    private void QueueGiveOwn()
+    {
+        if (_session is null) return;
+        Guard(() => _queue = _session.BakeryQueueGiveOwnShare());
+    }
+
+    private void QueueBuyExtra()
+    {
+        if (_session is null) return;
+        Guard(() => _queue = _session.BakeryQueueBuyExtra(5));
+    }
+
+    private void QueueClose()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _queue = _session.BakeryQueueClose();
+            Say(_queue.MessageFa);
+        });
     }
 
     private void BuyEquipment(string sellerId, string itemId)

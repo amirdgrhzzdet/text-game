@@ -826,6 +826,66 @@ public sealed class GameSession
         return view;
     }
 
+    // ------------------------------------------------ bakery queue
+    // Loop 2: the ration queue mini-game. The rules live in
+    // Simulation (BakeryQueue.cs); the session only gates where the
+    // player stands and writes the result into the diary.
+
+    /// <summary>Whether today's queue can start here, and if not, why.</summary>
+    public BakeryQueueStatus BakeryQueueStatus =>
+        PlayerDown
+            ? new BakeryQueueStatus(false, "بیهوشی و نمی‌توانی صف را تقسیم کنی.")
+            : _simulation.BakeryQueueAvailability(
+                CurrentDay, PlayerLocationId, CurrentPart);
+
+    public BakeryQueueView? CurrentBakeryQueue => _simulation.CurrentBakeryQueue;
+
+    public BakeryQueueView StartBakeryQueue()
+    {
+        BakeryQueueView view = PlayerDown
+            ? _simulation.StartBakeryQueue(CurrentDay, "nowhere", CurrentPart)
+            : _simulation.StartBakeryQueue(
+                CurrentDay, PlayerLocationId, CurrentPart);
+        if (view.Stage == BakeryQueueStage.Distributing)
+            Log($"پای پیشخوان {view.BakerName} تقسیم صف سهمیه را شروع کردی؛ " +
+                $"{view.PoolTotal} نان روی پیشخوان بود.");
+        return view;
+    }
+
+    public BakeryQueueView BakeryQueueAllocate(string groupId, int loaves)
+    {
+        BakeryQueueView view =
+            _simulation.BakeryQueueAllocate(groupId, loaves, CurrentDay);
+        LogBakeryQueueResult(view);
+        return view;
+    }
+
+    public BakeryQueueView BakeryQueueTakeOwnShare()
+    {
+        BakeryQueueView view = _simulation.BakeryQueueTakeOwnShare(CurrentDay);
+        LogBakeryQueueResult(view);
+        return view;
+    }
+
+    public BakeryQueueView BakeryQueueGiveOwnShare() =>
+        _simulation.BakeryQueueGiveOwnShare(CurrentDay);
+
+    public BakeryQueueView BakeryQueueBuyExtra(int loaves) =>
+        _simulation.BakeryQueueBuyExtra(loaves, CurrentDay);
+
+    public BakeryQueueView BakeryQueueClose()
+    {
+        BakeryQueueView view = _simulation.BakeryQueueClose(CurrentDay);
+        LogBakeryQueueResult(view);
+        return view;
+    }
+
+    private void LogBakeryQueueResult(BakeryQueueView view)
+    {
+        if (view.Stage == BakeryQueueStage.Done)
+            Log($"صف نانوایی: {view.MessageFa} ({view.ResultLabelFa})");
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

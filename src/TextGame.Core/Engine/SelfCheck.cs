@@ -973,6 +973,119 @@ public static class SelfCheck
                 && s.Player.Money >= 0 && nader.Money >= 0;
         });
 
+        static GameSession BakerySession()
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "bakery";
+            s.Player.LocationId = "bakery";
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        Check("صف نانوایی: تقسیم نان موجودی را دقیق کم و به گروه می‌رساند و دفتر بالانس است", () =>
+        {
+            GameSession s = BakerySession();
+            Person baker = s.PersonById("yusuf");
+            PopulationGroup families = s.PopulationGroups
+                .Single(g => g.Id == "families");
+            double breadBefore = baker.Inventory[Good.Bread]
+                + families.Inventory[Good.Bread];
+            double moneyBefore = baker.Money + families.Money;
+            BakeryQueueView view = s.StartBakeryQueue();
+            if (view.Stage != BakeryQueueStage.Distributing) return false;
+            int pool = view.PoolLeft;
+            view = s.BakeryQueueAllocate("families", 31);
+            if (view.PoolLeft != pool - 31) return false;
+            view = s.BakeryQueueClose();
+            return view.Stage == BakeryQueueStage.Done
+                && Math.Abs(baker.Inventory[Good.Bread]
+                    + families.Inventory[Good.Bread] - breadBefore) < 1e-9
+                && Math.Abs(baker.Money + families.Money - moneyBefore) < 1e-9
+                && families.Inventory[Good.Bread] >= 31
+                && families.SupportPlayer > 0
+                && s.ActionLog.Any(l => l.Contains("صف نانوایی"));
+        });
+
+        Check("صف نانوایی: بیش از موجودی و بیش از نیاز رد می‌شود و نان خلق نمی‌شود", () =>
+        {
+            GameSession s = BakerySession();
+            Person baker = s.PersonById("yusuf");
+            double breadBefore = baker.Inventory[Good.Bread];
+            BakeryQueueView view = s.StartBakeryQueue();
+            int pool = view.PoolLeft;
+            view = s.BakeryQueueAllocate("families", 999);
+            bool rejectedBig = view.PoolLeft == pool
+                && baker.Inventory[Good.Bread] == breadBefore;
+            view = s.BakeryQueueAllocate("families", -3);
+            bool rejectedNegative = view.PoolLeft == pool;
+            view = s.BakeryQueueAllocate("families", 32);
+            bool rejectedOverNeed = view.PoolLeft == pool
+                && baker.Inventory[Good.Bread] == breadBefore;
+            view = s.BakeryQueueAllocate("no-such-group", 1);
+            return rejectedBig && rejectedNegative && rejectedOverNeed
+                && view.PoolLeft == pool
+                && baker.Inventory[Good.Bread] == breadBefore;
+        });
+
+        Check("صف نانوایی: گروه جا مانده خاطره و نارضایتی می‌گیرد و گروه سیرشده حمایت", () =>
+        {
+            GameSession s = BakerySession();
+            // A short counter: soldiers can be fed in full while the
+            // families get nothing — open injustice the queue remembers.
+            s.PersonById("yusuf").InventoryMutable[Good.Bread] = 30;
+            PopulationGroup families = s.PopulationGroups
+                .Single(g => g.Id == "families");
+            PopulationGroup soldiers = s.PopulationGroups
+                .Single(g => g.Id == "farhad-soldiers");
+            families.SupportPlayer = 20;
+            double familiesSupport = families.SupportPlayer;
+            double familiesSatisfaction = families.Satisfaction;
+            BakeryQueueView view = s.StartBakeryQueue();
+            if (view.Stage != BakeryQueueStage.Distributing) return false;
+            s.BakeryQueueAllocate("farhad-soldiers", 8);
+            s.BakeryQueueAllocate("michael-soldiers", 8);
+            view = s.BakeryQueueClose();
+            return view.Stage == BakeryQueueStage.Done
+                && view.ResultLabelFa == "صف با خشم پراکنده شد"
+                && soldiers.SupportPlayer > 0
+                && families.SupportPlayer < familiesSupport
+                && families.Satisfaction < familiesSatisfaction
+                && families.Memory.Any(m => m.Contains("سربازها سیر شدند"))
+                && families.KnownFacts.Contains("queue-injustice");
+        });
+
+        Check("صف نانوایی: همان روز تکرار و ریست نمی‌شود", () =>
+        {
+            GameSession s = BakerySession();
+            BakeryQueueView view = s.StartBakeryQueue();
+            int pool = view.PoolLeft;
+            view = s.BakeryQueueAllocate("laborers", 5);
+            // Walking away and coming back resumes the same queue.
+            BakeryQueueView resumed = s.StartBakeryQueue();
+            if (resumed.Stage != BakeryQueueStage.Distributing
+                || resumed.PoolLeft != pool - 5) return false;
+            s.BakeryQueueClose();
+            BakeryQueueView again = s.StartBakeryQueue();
+            return again.Stage == BakeryQueueStage.Closed
+                && !s.BakeryQueueStatus.Available;
+        });
+
+        Check("صف نانوایی: نانوا غایب یا نان صفر مینی‌گیم نمی‌دهد", () =>
+        {
+            GameSession s = BakerySession();
+            s.PersonById("yusuf").IsImprisoned = true;
+            bool noBaker = !s.BakeryQueueStatus.Available
+                && s.StartBakeryQueue().Stage == BakeryQueueStage.Closed;
+            GameSession s2 = BakerySession();
+            s2.PersonById("yusuf").InventoryMutable[Good.Bread] = 5;
+            bool noBread = !s2.BakeryQueueStatus.Available
+                && s2.StartBakeryQueue().Stage == BakeryQueueStage.Closed;
+            GameSession s3 = BakerySession();
+            s3.CurrentPart = DayPart.Evening;
+            bool evening = !s3.BakeryQueueStatus.Available;
+            return noBaker && noBread && evening;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
