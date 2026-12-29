@@ -862,6 +862,93 @@
                         }
                         <button @onclick="CloseDialogue">تمام کردن گفتگو</button>
                     </div>
+                    @if (CurrentEvidence is EvidenceView evidence
+                         && evidence.Stage is EvidenceStage.Choosing or EvidenceStage.Done)
+                    {
+                        <section class="evidence-scene mood-@evidence.Mood" aria-label="رو کردن مدرک در گفتگو">
+                            <div class="evidence-head">
+                                <h3>کارت مدرک روی میز</h3>
+                                <span class="evidence-target">@Fa(_scene.Npc.Name)</span>
+                            </div>
+                            <div class="evidence-art" aria-hidden="true">
+                                <svg viewBox="0 0 360 190" focusable="false">
+                                    <rect x="52" y="26" width="150" height="140" rx="8" class="evidence-doc" />
+                                    <path d="M70 52 h104 M70 72 h114 M70 92 h88 M70 112 h104" class="evidence-lines" />
+                                    <circle cx="164" cy="138" r="17" class="evidence-seal" />
+                                    <path d="M156 138 l6 6 l11-12" class="evidence-seal-mark" />
+                                    <path d="M202 166 L128 92" class="evidence-ribbon" />
+                                    <g class="evidence-person">
+                                        <circle cx="282" cy="62" r="27" class="evidence-face" />
+                                        <path d="M255 54 q27-28 54 0 l-4-17 q-23-13-46 0 Z" class="evidence-cap" />
+                                        <circle cx="272" cy="60" r="3" class="evidence-eye" />
+                                        <circle cx="292" cy="60" r="3" class="evidence-eye" />
+                                        @if (evidence.Mood is "fear" or "confession")
+                                        {
+                                            <path d="M262 48 l14 6 M302 48 l-14 6" class="evidence-brow" />
+                                            <ellipse cx="282" cy="80" rx="6" ry="8" class="evidence-mouth-open" />
+                                        }
+                                        else if (evidence.Mood == "anger")
+                                        {
+                                            <path d="M260 46 l16 8 M304 46 l-16 8" class="evidence-brow angry" />
+                                            <path d="M270 82 q12-8 24 0" class="evidence-mouth" />
+                                        }
+                                        else if (evidence.Mood is "denial" or "dismissal")
+                                        {
+                                            <path d="M270 80 h24" class="evidence-mouth" />
+                                        }
+                                        else
+                                        {
+                                            <path d="M271 78 q11 6 22 0" class="evidence-mouth" />
+                                        }
+                                        <path d="M246 166 V116 a36 34 0 0 1 72 0 V166" class="evidence-body" />
+                                    </g>
+                                </svg>
+                            </div>
+                            @if (evidence.Stage == EvidenceStage.Done)
+                            {
+                                <p class="evidence-result">@Fa(evidence.ResultLabelFa)</p>
+                                <p>@Fa(evidence.MessageFa)</p>
+                                @if (evidence.PaidLabelFa.Length > 0)
+                                {
+                                    <p class="evidence-paid">@Fa(evidence.PaidLabelFa)</p>
+                                }
+                                <button class="primary evidence-back" @onclick="ClearEvidence">
+                                    برگشتن به گفتگو
+                                </button>
+                            }
+                            else
+                            {
+                                <p>@Fa(evidence.MessageFa)</p>
+                                @foreach (EvidenceOption option in evidence.Options)
+                                {
+                                    <div class="evidence-option">
+                                        <p class="evidence-title">
+                                            @Fa(option.TitleFa)
+                                            <span class="muted">— پیش @Fa(option.TargetRoleFa)</span>
+                                        </p>
+                                        @if (option.DetailFa.Length > 0)
+                                        {
+                                            <p class="muted">@Fa(option.DetailFa)</p>
+                                        }
+                                        @if (option.BlockedReasonFa.Length > 0)
+                                        {
+                                            <p class="muted">@Fa(option.BlockedReasonFa)</p>
+                                        }
+                                        <div class="evidence-sources">
+                                            @foreach (EvidenceSourceOption source in option.Sources)
+                                            {
+                                                <button disabled="@(!source.Enabled || _session.PlayerDown)"
+                                                        @onclick="() => Confront(option.SecretId, source.Level)">
+                                                    رو کن: @Fa(source.LabelFa)
+                                                    <small>@Fa(source.Enabled ? source.DetailFa : source.DisabledReasonFa)</small>
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </section>
+                    }
                 }
                 else if (_session.PeopleHere.Count == 0)
                 {
@@ -1250,6 +1337,7 @@
     private BakeryQueueView? _queue;
     private ForgeView? _forge;
     private CouncilView? _council;
+    private EvidenceView? _evidence;
     private DateTime _forgeStartedAt;
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
@@ -1413,6 +1501,7 @@
         Guard(() =>
         {
             _scene = Dialogue.Start(_session, npcId);
+            _evidence = null;
             _usedChoices.Clear();
             _dialogueHistory.Clear();
         });
@@ -1446,9 +1535,41 @@
     private void CloseDialogue()
     {
         _scene = null;
+        _evidence = null;
         _usedChoices.Clear();
         _dialogueHistory.Clear();
     }
+
+    private void Confront(string secretId, int level)
+    {
+        if (_session is null || _scene is null) return;
+        Guard(() =>
+        {
+            _evidence = _session.ConfrontEvidence(
+                _scene.Npc.Id, secretId, level);
+            if (_evidence.Stage == EvidenceStage.Done)
+            {
+                _dialogueHistory.Add(
+                    $"{_scene.Npc.Name}: {_evidence.MessageFa}");
+                Say($"{_scene.Npc.Name}: {_evidence.MessageFa}");
+            }
+            else
+            {
+                _notice = _evidence.MessageFa;
+                _evidence = null;
+            }
+        });
+    }
+
+    private void ClearEvidence() => _evidence = null;
+
+    private EvidenceView? CurrentEvidence =>
+        _session is null || _scene is null
+            ? null
+            : _evidence is { Stage: EvidenceStage.Done }
+              && _evidence.NpcId == _scene.Npc.Id
+                ? _evidence
+                : _session.EvidenceFor(_scene.Npc.Id);
 
     private void RecruitKind(string kind)
     {

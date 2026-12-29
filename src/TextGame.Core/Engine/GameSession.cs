@@ -967,6 +967,35 @@ public sealed class GameSession
         return view;
     }
 
+    // ------------------------------------------------ evidence in dialogue
+    // Last loop: laying a known secret on the table in conversation,
+    // presented as rumour, witness or proof. The rules live in
+    // Simulation (EvidenceConfront.cs); the session only gates that
+    // the person is standing here and writes the result in the diary.
+
+    /// <summary>Secrets the player could present to this person, from
+    /// their real knowledge only; empty when they know nothing.</summary>
+    public EvidenceView EvidenceFor(string npcId) => PlayerDown
+        ? new EvidenceView(EvidenceStage.Closed, npcId, "", [], "",
+            "بیهوشی و نمی‌توانی مدرکی رو کنی.", "", "")
+        : _simulation.EvidenceOptionsFor(
+            npcId, CurrentDay, PlayerLocationId, IsDeveloperMode);
+
+    public EvidenceView ConfrontEvidence(
+        string npcId, string secretId, int level)
+    {
+        EvidenceView view = PlayerDown
+            ? new EvidenceView(EvidenceStage.Closed, npcId, "", [], "",
+                "بیهوشی و نمی‌توانی مدرکی رو کنی.", "", "")
+            : _simulation.ConfrontEvidence(npcId, secretId, level,
+                CurrentDay, PlayerLocationId, CurrentPart,
+                IsDeveloperMode);
+        if (view.Stage == EvidenceStage.Done)
+            Log($"رو کردن مدرک پیش {view.NpcName}: {view.MessageFa} " +
+                $"({view.ResultLabelFa})");
+        return view;
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

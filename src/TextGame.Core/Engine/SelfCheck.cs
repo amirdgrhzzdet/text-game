@@ -1378,6 +1378,155 @@ public static class SelfCheck
                     .Any(m => m.Contains("خیانت"));
         });
 
+        // --------------------------------------- evidence in dialogue
+        static GameSession EvidenceSession(string npcId)
+        {
+            GameSession session = GameSession.NewGame(42, GameMode.Normal);
+            Person npc = session.PersonById(npcId);
+            session.PlayerLocationId = npc.LocationId;
+            session.Player.LocationId = npc.LocationId;
+            session.MarkPeopleHereSeen();
+            return session;
+        }
+
+        Check("مدرک: بدون دانش بازیکن گزینه رو کردن نیست و منبع ساخته نمی‌شود", () =>
+        {
+            GameSession s = EvidenceSession("nader");
+            EvidenceView view = s.EvidenceFor("nader");
+            if (view.Options.Count != 0) return false;
+            view = s.ConfrontEvidence("nader", "nader-corruption", 3);
+            if (view.Stage != EvidenceStage.Closed) return false;
+            // A rumour alone never unlocks the proof source.
+            s.TeachPlayer("nader-rent-seeking", KnowledgeSource.Rumor, 0.5,
+                "می‌گویند نادر رانت می‌گیرد.");
+            view = s.EvidenceFor("nader");
+            EvidenceOption option = view.Options.Single();
+            return option.MaxLevel == 1
+                && option.Sources.Single(x => x.Level == 1).Enabled
+                && !option.Sources.Single(x => x.Level == 3).Enabled
+                && s.ConfrontEvidence("nader", "nader-corruption", 3)
+                    .Stage == EvidenceStage.Closed;
+        });
+
+        Check("مدرک: شایعه انکار و کینه می‌آورد، مدرک قطعی باج واقعی", () =>
+        {
+            GameSession weak = EvidenceSession("nader");
+            weak.TeachPlayer("nader-rent-seeking", KnowledgeSource.Rumor,
+                0.5, "می‌گویند نادر رانت می‌گیرد.");
+            double weakMoney = weak.Player.Money;
+            EvidenceView denied = weak.ConfrontEvidence(
+                "nader", "nader-corruption", 1);
+            bool weakOk = denied.Stage == EvidenceStage.Done
+                && denied.Mood == "denial"
+                && weak.Player.Money == weakMoney
+                && RelationshipSystem.GrudgeOf(
+                    weak.PersonById("nader"), weak.Player.Id) > 0;
+
+            GameSession strong = EvidenceSession("nader");
+            strong.TeachPlayer("nader-corruption",
+                KnowledgeSource.Witnessed, 0.95,
+                "دفتر رانت نادر را با چشم خودم دیدم.");
+            double totalBefore = strong.People.Sum(p => p.Money)
+                + strong.Player.Money
+                + strong.PopulationGroups.Sum(g => g.Money);
+            EvidenceView caught = strong.ConfrontEvidence(
+                "nader", "nader-corruption", 3);
+            double totalAfter = strong.People.Sum(p => p.Money)
+                + strong.Player.Money
+                + strong.PopulationGroups.Sum(g => g.Money);
+            return weakOk
+                && caught.Stage == EvidenceStage.Done
+                && caught.ResultLabelFa.Contains("گرفتمت")
+                && strong.Player.Money > weakMoney
+                && Math.Abs(totalAfter - totalBefore) < 1e-9
+                && strong.PersonById("nader")
+                    .ProgressOf("evidence-nader-corruption-burned-day") > 0;
+        });
+
+        Check("مدرک: تکرار همان راز فارم نمی‌شود و باج دوبار نمی‌آید", () =>
+        {
+            GameSession s = EvidenceSession("bahram");
+            Person bahram = s.PersonById("bahram");
+            bahram.HiddenWheat = 20;
+            s.TeachPlayer("bahram-cellar", KnowledgeSource.Witnessed,
+                0.95, "زیرزمین بهرام را دیدم.");
+            EvidenceView first = s.ConfrontEvidence(
+                "bahram", "bahram-cellar", 3);
+            double wheatAfterFirst = s.Player.Inventory[Good.Wheat];
+            EvidenceView again = s.ConfrontEvidence(
+                "bahram", "bahram-cellar", 3);
+            EvidenceView weaker = s.ConfrontEvidence(
+                "bahram", "bahram-cellar", 2);
+            return first.Stage == EvidenceStage.Done
+                && wheatAfterFirst > 0
+                && again.Stage == EvidenceStage.Closed
+                && weaker.Stage == EvidenceStage.Closed
+                && s.Player.Inventory[Good.Wheat] == wheatAfterFirst
+                && s.EvidenceFor("bahram").Options.Single()
+                    .BlockedReasonFa.Length > 0;
+        });
+
+        Check("مدرک: انکار با مدرک قوی‌تر دروغ می‌شود و یادش می‌ماند", () =>
+        {
+            GameSession s = EvidenceSession("nader");
+            s.TeachPlayer("nader-rent-seeking", KnowledgeSource.Rumor,
+                0.5, "می‌گویند نادر رانت می‌گیرد.");
+            EvidenceView denied = s.ConfrontEvidence(
+                "nader", "nader-corruption", 1);
+            if (denied.Mood != "denial") return false;
+            s.TeachPlayer("nader-corruption", KnowledgeSource.Witnessed,
+                0.95, "دفتر رانت نادر را با چشم خودم دیدم.");
+            EvidenceView caught = s.ConfrontEvidence(
+                "nader", "nader-corruption", 3);
+            return caught.Stage == EvidenceStage.Done
+                && caught.MessageFa.Contains("دروغ")
+                && s.PersonById("nader").Memory
+                    .Any(m => m.Contains("دروغم"));
+        });
+
+        Check("مدرک: رو کردن پیش حاکم با پیش متهم فرق دارد و جریمه واقعی است", () =>
+        {
+            GameSession s = EvidenceSession("farhad");
+            s.TeachPlayer("nader-corruption", KnowledgeSource.Witnessed,
+                0.95, "دفتر رانت نادر را با چشم خودم دیدم.");
+            EvidenceView view = s.EvidenceFor("farhad");
+            if (view.Options.Single().TargetRoleFa != "حاکم روستا")
+                return false;
+            double totalBefore = s.People.Sum(p => p.Money)
+                + s.Player.Money
+                + s.PopulationGroups.Sum(g => g.Money);
+            double playerBefore = s.Player.Money;
+            view = s.ConfrontEvidence("farhad", "nader-corruption", 3);
+            double totalAfter = s.People.Sum(p => p.Money)
+                + s.Player.Money
+                + s.PopulationGroups.Sum(g => g.Money);
+            return view.Stage == EvidenceStage.Done
+                && view.Mood == "action"
+                && s.Player.Money == playerBefore
+                && Math.Abs(totalAfter - totalBefore) < 1e-9
+                && EventSystem.Knows(
+                    s.PersonById("farhad"), "nader-corruption", 0.9)
+                && RelationshipSystem.GrudgeOf(
+                    s.PersonById("nader"), s.Player.Id) > 0;
+        });
+
+        Check("مدرک: مایکل با مدرک هم باج نمی‌دهد و دشمن می‌شود", () =>
+        {
+            GameSession s = EvidenceSession("michael");
+            s.TeachPlayer("michael-plot", KnowledgeSource.Witnessed,
+                0.95, "نقشه مایکل را با چشم خودم دیدم.");
+            double moneyBefore = s.Player.Money;
+            EvidenceView view = s.ConfrontEvidence(
+                "michael", "michael-plot", 3);
+            return view.Stage == EvidenceStage.Done
+                && view.Mood == "anger"
+                && s.Player.Money == moneyBefore
+                && s.PersonById("michael")
+                    .ProgressOf("michael-enemy-player-day") > 0
+                && RelationshipSystem.GrudgeOf(
+                    s.PersonById("michael"), s.Player.Id) > 10;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

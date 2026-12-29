@@ -682,3 +682,79 @@ button.start {
     .council-scene { padding: 0.8rem; }
     .council-member-actions { grid-template-columns: 1fr 1fr; }
 }
+
+/* Evidence in dialogue: a sealed document card laid on the table,
+   parchment and wax-red against dark wood — its own scene, unlike
+   the stall, the oven, the forge and the council night. */
+.evidence-scene {
+    border: 1px solid #8a5a3a; border-radius: 1rem;
+    padding: 0.9rem; margin-top: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 260px 160px at 22% 30%, rgba(255,214,150,0.16), transparent 70%),
+        radial-gradient(ellipse 300px 200px at 85% 90%, rgba(160,40,40,0.18), transparent 70%),
+        linear-gradient(165deg, #2b1d12, #170f08);
+}
+.evidence-scene.mood-anger {
+    border-color: #a83a3a;
+    background:
+        radial-gradient(ellipse 320px 200px at 80% 20%, rgba(200,50,50,0.24), transparent 70%),
+        linear-gradient(165deg, #2e1410, #170a08);
+}
+.evidence-scene.mood-fear, .evidence-scene.mood-confession {
+    border-color: #c9a44a;
+}
+.evidence-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.evidence-head h3 { margin: 0; color: #f0d9a8; font-size: 1.15rem; }
+.evidence-target {
+    border: 1px solid rgba(240,217,168,0.6); color: #f7e8c4;
+    border-radius: 999px; padding: 0.05rem 0.7rem; font-size: 0.85rem;
+}
+.evidence-art { max-width: 480px; margin: 0 auto; }
+.evidence-art svg { width: 100%; height: auto; display: block; }
+.evidence-scene p { margin: 0.35rem 0; }
+.evidence-result { color: #ffd98a; font-weight: bold; font-size: 1.1rem; }
+.evidence-paid { color: #a8e0b0; font-weight: bold; }
+.evidence-title { color: #f0d9a8; font-weight: bold; }
+.evidence-doc {
+    fill: #e8d5a8; stroke: #8a5a3a; stroke-width: 3;
+    transform-origin: 127px 96px;
+    animation: evidence-card-in 0.45s ease-out;
+}
+@keyframes evidence-card-in {
+    from { transform: rotate(-7deg) translateY(14px); opacity: 0.2; }
+    to { transform: rotate(0deg) translateY(0); opacity: 1; }
+}
+.evidence-lines { stroke: #7a5a34; stroke-width: 4; stroke-linecap: round; opacity: 0.65; }
+.evidence-seal { fill: #a82828; stroke: #6e1414; stroke-width: 2.5; }
+.evidence-seal-mark { fill: none; stroke: #ffd9d9; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.evidence-ribbon { stroke: #a82828; stroke-width: 5; stroke-linecap: round; opacity: 0.8; }
+.evidence-face { fill: #c98f5e; stroke: #7a4a26; stroke-width: 2; }
+.evidence-cap { fill: #4a3421; stroke: #8a6238; stroke-width: 2; }
+.evidence-eye { fill: #1c1006; }
+.evidence-brow { stroke: #3a2410; stroke-width: 3.5; stroke-linecap: round; }
+.evidence-brow.angry { stroke: #7a1414; }
+.evidence-mouth { fill: none; stroke: #5a3418; stroke-width: 3; stroke-linecap: round; }
+.evidence-mouth-open { fill: #5a2418; stroke: #3a1408; stroke-width: 2; }
+.evidence-body { fill: #4c3a28; stroke: #8a6238; stroke-width: 2; }
+.evidence-option {
+    border: 1px solid rgba(201,164,74,0.45); border-radius: 0.8rem;
+    padding: 0.55rem 0.7rem; margin-top: 0.6rem;
+    background: rgba(30,20,10,0.55);
+}
+.evidence-sources {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.45rem; margin-top: 0.5rem;
+}
+.evidence-sources button { min-height: 3.2rem; touch-action: manipulation; }
+.evidence-sources button small { display: block; opacity: 0.75; }
+.evidence-back {
+    width: 100%; padding: 0.9rem; font-size: 1.05rem;
+    border-radius: 0.8rem; touch-action: manipulation; margin-top: 0.5rem;
+}
+@media (max-width: 640px) {
+    .evidence-scene { padding: 0.8rem; }
+    .evidence-sources { grid-template-columns: 1fr; }
+}
