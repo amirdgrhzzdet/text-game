@@ -601,6 +601,169 @@
                         </div>
                     </section>
                 }
+                @if (_session.PlayerLocationId is "chief-house" or "square")
+                {
+                    <section class="council-scene" aria-label="شب شورا و رأی‌گیری روستا">
+                        <div class="council-head">
+                            <h3>شب شورا؛ فانوس و میز و رأی</h3>
+                            @if (_council is { Stage: CouncilStage.Lobbying })
+                            {
+                                <span class="council-actions-left">
+                                    حرف‌های پیش از رأی: @Fa(_council.ActionsLeft) تا مانده
+                                </span>
+                            }
+                            else if (_council is { Stage: CouncilStage.Voting or CouncilStage.Done })
+                            {
+                                <span class="council-tally">
+                                    موافق @Fa(_council.YesVotes) | مخالف @Fa(_council.NoVotes) | رأی نداد @Fa(_council.Abstentions)
+                                </span>
+                            }
+                        </div>
+                        <div class="council-art" aria-hidden="true">
+                            <svg viewBox="0 0 360 210" focusable="false">
+                                <circle cx="322" cy="30" r="14" class="council-moon" />
+                                <circle cx="316" cy="26" r="12" class="council-moon-shadow" />
+                                <path d="M30 24 h.1 M74 14 h.1 M128 30 h.1 M196 16 h.1 M252 34 h.1 M96 48 h.1 M286 58 h.1" class="council-stars" />
+                                <path d="M14 196 L52 92 H308 L346 196" class="council-roof" />
+                                <rect x="34" y="196" width="292" height="8" rx="3" class="council-floor" />
+                                @foreach (int lanternX in new[] { 58, 302 })
+                                {
+                                    <line x1="@lanternX" y1="92" x2="@lanternX" y2="112" class="council-lantern-string" />
+                                    <rect x="@(lanternX - 9)" y="112" width="18" height="24" rx="4" class="council-lantern" />
+                                    <circle cx="@lanternX" cy="124" r="5" class="council-lantern-flame" />
+                                }
+                                <ellipse cx="180" cy="178" rx="118" ry="24" class="council-table" />
+                                <ellipse cx="180" cy="170" rx="118" ry="24" class="council-table-top" />
+                                @if (_council is not null)
+                                {
+                                    @for (int i = 0; i < _council.Members.Count; i++)
+                                    {
+                                        CouncilMemberView member = _council.Members[i];
+                                        (int x, int y) = CouncilSeatPos(i);
+                                        string mood = !member.Present ? "absent"
+                                            : member.VoteLabelFa == "موافق" ? "yes"
+                                            : member.VoteLabelFa == "مخالف" ? "no"
+                                            : member.LeanScore > 5 ? "lean-yes"
+                                            : member.LeanScore < -5 ? "lean-no" : "unsure";
+                                        <g class="council-seat @mood">
+                                            <path d="M@(x - 13) @(y + 34) V@(y + 16) a13 13 0 0 1 26 0 V@(y + 34)" class="council-chair" />
+                                            @if (member.Present)
+                                            {
+                                                <circle cx="@x" cy="@y" r="12" class="council-face" />
+                                                <path d="M@(x - 12) @(y - 3) q12-13 24 0 l-2-8 q-10-6-20 0 Z" class="council-cap" />
+                                                <circle cx="@(x - 4)" cy="@(y + 1)" r="1.7" class="council-eye" />
+                                                <circle cx="@(x + 4)" cy="@(y + 1)" r="1.7" class="council-eye" />
+                                                @if (mood is "yes" or "lean-yes")
+                                                {
+                                                    <path d="M@(x - 5) @(y + 7) q5 4 10 0" class="council-mouth" />
+                                                }
+                                                else if (mood is "no" or "lean-no")
+                                                {
+                                                    <path d="M@(x - 5) @(y + 9) q5-4 10 0" class="council-mouth" />
+                                                }
+                                                else
+                                                {
+                                                    <path d="M@(x - 5) @(y + 8) h10" class="council-mouth" />
+                                                }
+                                                <path d="M@(x - 11) @(y + 34) V@(y + 20) a11 12 0 0 1 22 0 V@(y + 34)" class="council-body" />
+                                            }
+                                        </g>
+                                    }
+                                }
+                            </svg>
+                        </div>
+                        @if (_council is null || _council.Stage is CouncilStage.Done or CouncilStage.Closed)
+                        {
+                            @if (_council is { Stage: CouncilStage.Done })
+                            {
+                                <p class="council-topic">@Fa(_council.TopicTitleFa)</p>
+                                <p class="council-result">@Fa(_council.ResultLabelFa)</p>
+                                <p>@Fa(_council.MessageFa)</p>
+                            }
+                            else if (_session.CouncilStatus.Available)
+                            {
+                                <p>دستور جلسه امشب: <b>@Fa(_session.CouncilStatus.TopicTitleFa)</b></p>
+                                <p class="muted">پیش از رأی با چند عضو حرف بزن: استدلال، قول سکه، رشوه با خطر لو رفتن، یا مدرکی که واقعاً داری. بعد رأی‌گیری جلوی همه است.</p>
+                                <button class="primary council-start" disabled="@_session.PlayerDown" @onclick="StartCouncil">
+                                    فانوس‌ها را روشن کن؛ شورا را شروع کن
+                                </button>
+                            }
+                            else
+                            {
+                                <p class="muted">@Fa(_council?.MessageFa ?? _session.CouncilStatus.ReasonFa)</p>
+                            }
+                        }
+                        else
+                        {
+                            <p class="council-topic">@Fa(_council.TopicTitleFa) — به ریاست @_council.ChiefName</p>
+                            <p class="muted">@Fa(_council.TopicDetailFa)</p>
+                            <p>@Fa(_council.MessageFa)</p>
+                            <div class="council-members">
+                                @foreach (CouncilMemberView member in _council.Members)
+                                {
+                                    <div class="council-member @(member.Present ? "" : "absent") @(member.VoteLabelFa == "موافق" ? "voted-yes" : member.VoteLabelFa == "مخالف" ? "voted-no" : "")">
+                                        <div class="council-member-info">
+                                            <b>@member.Name</b> <span class="muted">@member.RoleFa</span>
+                                            @if (!member.Present)
+                                            {
+                                                <span class="muted"> — @Fa(member.AbsentReasonFa)</span>
+                                            }
+                                            else if (member.VoteLabelFa.Length > 0)
+                                            {
+                                                <span> — رأی: <b>@Fa(member.VoteLabelFa)</b></span>
+                                                <span class="muted">@Fa(member.VoteReasonFa)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="muted">
+                                                    — @Fa(member.LeanLabelFa)
+                                                    @if (_session.IsDeveloperMode) { <text> (@Fa(member.LeanScore, "0"))</text> }
+                                                    @if (member.WorkedWith) { <text>؛ حرفت را زده‌ای</text> }
+                                                </span>
+                                            }
+                                        </div>
+                                        @if (_council.Stage == CouncilStage.Lobbying && member.Present)
+                                        {
+                                            bool canWork = !member.WorkedWith && _council.ActionsLeft > 0 && !_session.PlayerDown;
+                                            <div class="council-member-actions">
+                                                <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Argument)">
+                                                    استدلال کن
+                                                </button>
+                                                <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Promise)">
+                                                    قول @Fa(_council.PromiseAmount, "0") سکه بده
+                                                    <small>تا سه روز دیگر؛ شکستنش کینه می‌سازد</small>
+                                                </button>
+                                                <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Bribe)">
+                                                    رشوه @Fa(_council.BribePrice, "0") سکه
+                                                    <small>ممکن است لو برود</small>
+                                                </button>
+                                                <button disabled="@(!canWork || !_council.EvidenceAvailable)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Evidence)">
+                                                    @Fa(_council.EvidenceLabelFa)
+                                                    @if (!_council.EvidenceAvailable)
+                                                    {
+                                                        <small>مدرکی در دستت نیست</small>
+                                                    }
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            @if (_council.Stage == CouncilStage.Lobbying)
+                            {
+                                <button class="primary council-vote" disabled="@_session.PlayerDown" @onclick="CouncilCallVote">
+                                    رأی‌گیری را شروع کن
+                                </button>
+                            }
+                            else if (_council.Stage == CouncilStage.Voting)
+                            {
+                                <button class="primary council-vote" disabled="@_session.PlayerDown" @onclick="CouncilRevealVote">
+                                    رأی بعدی را بشنو
+                                </button>
+                            }
+                        }
+                    </section>
+                }
                 @if (_session.PlayerLocationId is "smithy" or "market")
                 {
                     string sellerId = _session.PlayerLocationId == "smithy" ? "davud" : "nader";
@@ -1086,6 +1249,7 @@
     private HaggleView? _haggle;
     private BakeryQueueView? _queue;
     private ForgeView? _forge;
+    private CouncilView? _council;
     private DateTime _forgeStartedAt;
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
@@ -1581,6 +1745,47 @@
         : _forge.Heat >= 55 ? 2
         : _forge.Heat >= 35 ? 1
         : 0;
+
+    // Council night presentation only: the agenda, the leans, the
+    // votes and every consequence live in Core (CouncilNight.cs).
+    private void StartCouncil()
+    {
+        if (_session is null) return;
+        Guard(() => _council = _session.StartCouncil());
+    }
+
+    private void CouncilLobby(string memberId, CouncilMove move)
+    {
+        if (_session is null) return;
+        Guard(() => _council = _session.CouncilLobby(memberId, move));
+    }
+
+    private void CouncilCallVote()
+    {
+        if (_session is null) return;
+        Guard(() => _council = _session.CouncilCallVote());
+    }
+
+    private void CouncilRevealVote()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _council = _session.CouncilRevealVote();
+            if (_council.Stage == CouncilStage.Done) Say(_council.MessageFa);
+        });
+    }
+
+    private static (int X, int Y) CouncilSeatPos(int index) => index switch
+    {
+        0 => (52, 128),
+        1 => (94, 106),
+        2 => (138, 94),
+        3 => (182, 90),
+        4 => (226, 94),
+        5 => (268, 106),
+        _ => (308, 128),
+    };
 
     private void BuyEquipment(string sellerId, string itemId)
     {

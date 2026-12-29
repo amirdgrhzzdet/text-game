@@ -926,6 +926,47 @@ public sealed class GameSession
     public ForgeView ForgeReheat() =>
         _simulation.ForgeReheat(CurrentDay);
 
+    // ------------------------------------------------ council night
+    // Loop 4: the night council and its vote. The rules live in
+    // Simulation (CouncilNight.cs); the session only gates where
+    // the player stands and writes the result into the diary.
+
+    /// <summary>Whether the council can sit here tonight, and if
+    /// not, why — plus tonight's agenda when it can.</summary>
+    public CouncilStatus CouncilStatus => PlayerDown
+        ? new CouncilStatus(false, "بیهوشی و نمی‌توانی به شورا بروی.", "", "")
+        : _simulation.CouncilAvailability(
+            CurrentDay, PlayerLocationId, CurrentPart, IsDeveloperMode);
+
+    public CouncilView? CurrentCouncil => _simulation.CurrentCouncil;
+
+    public CouncilView StartCouncil()
+    {
+        CouncilView view = PlayerDown
+            ? _simulation.StartCouncil(CurrentDay, "nowhere", CurrentPart,
+                IsDeveloperMode)
+            : _simulation.StartCouncil(
+                CurrentDay, PlayerLocationId, CurrentPart, IsDeveloperMode);
+        if (view.Stage == CouncilStage.Lobbying)
+            Log($"شب شورا شروع شد؛ دستور جلسه: {view.TopicTitleFa}.");
+        return view;
+    }
+
+    public CouncilView CouncilLobby(string memberId, CouncilMove move) =>
+        _simulation.CouncilLobby(memberId, move, CurrentDay, IsDeveloperMode);
+
+    public CouncilView CouncilCallVote() =>
+        _simulation.CouncilCallVote(CurrentDay, IsDeveloperMode);
+
+    public CouncilView CouncilRevealVote()
+    {
+        CouncilView view =
+            _simulation.CouncilRevealVote(CurrentDay, IsDeveloperMode);
+        if (view.Stage == CouncilStage.Done)
+            Log($"شورا: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {
@@ -1033,6 +1074,13 @@ public sealed class GameSession
         {
             commitment.Status = CommitmentStatus.Failed;
             notes.Add(Dialogue.CommitmentFailed(this, commitment, report.Day));
+        }
+
+        // Council coin promises come due in the morning light.
+        foreach (string note in _simulation.CheckCouncilPromises(CurrentDay))
+        {
+            notes.Add(note);
+            Log(note);
         }
 
         Log(IsDeveloperMode

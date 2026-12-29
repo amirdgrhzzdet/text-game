@@ -1220,6 +1220,164 @@ public static class SelfCheck
                 && s.Player.Money >= 0 && davud.Money >= 0;
         });
 
+        static GameSession CouncilSession()
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "chief-house";
+            s.Player.LocationId = "chief-house";
+            s.CurrentPart = DayPart.Night;
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        static CouncilView CouncilVoteAll(GameSession s)
+        {
+            CouncilView view = s.CouncilCallVote();
+            for (int i = 0; i < 10 && view.Stage == CouncilStage.Voting; i++)
+                view = s.CouncilRevealVote();
+            return view;
+        }
+
+        Check("شورا: رأی موفق تصمیم را واقعاً اجرا می‌کند و دفتر بالانس است", () =>
+        {
+            GameSession s = CouncilSession();
+            Person farhad = s.PersonById("farhad");
+            farhad.GoalProgressMutable["tax-rate"] = 1.6;
+            double moneyBefore = s.People.Sum(p => p.Money) + s.Player.Money
+                + s.PopulationGroups.Sum(g => g.Money);
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying
+                || view.TopicId != "tax-relief") return false;
+            s.CouncilLobby("sara", CouncilMove.Argument);
+            s.CouncilLobby("arman", CouncilMove.Argument);
+            view = CouncilVoteAll(s);
+            double moneyAfter = s.People.Sum(p => p.Money) + s.Player.Money
+                + s.PopulationGroups.Sum(g => g.Money);
+            return view.Stage == CouncilStage.Done
+                && view.YesVotes > view.NoVotes
+                && farhad.ProgressOf("tax-rate") < 1.6
+                && Math.Abs(moneyAfter - moneyBefore) < 1e-9
+                && s.ActionLog.Any(l => l.Contains("شورا"));
+        });
+
+        Check("شورا: رشوه از پول بازیکن کم می‌شود و خاطره و خطر دارد", () =>
+        {
+            GameSession s = CouncilSession();
+            Person nader = s.PersonById("nader");
+            double moneyBefore = s.Player.Money + nader.Money;
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying) return false;
+            double leanBefore = view.Members
+                .Single(m => m.Id == "nader").LeanScore;
+            view = s.CouncilLobby("nader", CouncilMove.Bribe);
+            bool bribed = Math.Abs(s.Player.Money + nader.Money
+                    - moneyBefore) < 1e-9
+                && s.Player.Money < 40
+                && view.Members.Single(m => m.Id == "nader").LeanScore
+                    > leanBefore
+                && nader.Memory.Any(m => m.Contains("رأیم را خرید"));
+            // The incorruptible refuse with offence and take no coin.
+            double playerMoney = s.Player.Money;
+            view = s.CouncilLobby("arman", CouncilMove.Bribe);
+            return bribed
+                && s.Player.Money == playerMoney
+                && RelationshipSystem.GrudgeOf(
+                    s.PersonById("arman"), s.Player.Id) > 0;
+        });
+
+        Check("شورا: عضو غیرفعال رأی نمی‌دهد و صندلی‌اش خالی است", () =>
+        {
+            GameSession s = CouncilSession();
+            s.PersonById("sara").IsImprisoned = true;
+            s.PersonById("rostam").IsAlive = false;
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying) return false;
+            CouncilMemberView sara = view.Members.Single(m => m.Id == "sara");
+            CouncilMemberView rostam = view.Members
+                .Single(m => m.Id == "rostam");
+            if (sara.Present || rostam.Present
+                || !sara.AbsentReasonFa.Contains("زندانی")
+                || !rostam.AbsentReasonFa.Contains("مرده")) return false;
+            view = CouncilVoteAll(s);
+            int present = view.Members.Count(m => m.Present);
+            return view.Stage == CouncilStage.Done
+                && view.YesVotes + view.NoVotes + view.Abstentions == present
+                && view.Members.Single(m => m.Id == "sara").VoteLabelFa == "";
+        });
+
+        Check("شورا: همان شب تکرار و ریست نمی‌شود", () =>
+        {
+            GameSession s = CouncilSession();
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying) return false;
+            string topic = view.TopicId;
+            view = s.CouncilLobby("sara", CouncilMove.Argument);
+            int actionsLeft = view.ActionsLeft;
+            // Leaving and returning resumes the same sitting.
+            CouncilView resumed = s.StartCouncil();
+            if (resumed.Stage != CouncilStage.Lobbying
+                || resumed.TopicId != topic
+                || resumed.ActionsLeft != actionsLeft) return false;
+            view = CouncilVoteAll(s);
+            if (view.Stage != CouncilStage.Done) return false;
+            CouncilView again = s.StartCouncil();
+            return again.Stage == CouncilStage.Closed
+                && !s.CouncilStatus.Available;
+        });
+
+        Check("شورا: مدرک بدون دانش بازیکن در دسترس نیست", () =>
+        {
+            GameSession s = CouncilSession();
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying
+                || view.EvidenceAvailable) return false;
+            double leanBefore = view.Members
+                .Single(m => m.Id == "davud").LeanScore;
+            view = s.CouncilLobby("davud", CouncilMove.Evidence);
+            bool rejected = view.ActionsLeft == 4
+                && view.Members.Single(m => m.Id == "davud").LeanScore
+                    == leanBefore
+                && view.MessageFa.Contains("مدرکی در دستت نیست");
+            // Once the player truly knows, the same move works.
+            s.TeachPlayer("bahram-cellar", KnowledgeSource.Witnessed, 0.9,
+                "زیرزمین بهرام را با چشم خودم دیدم.");
+            view = s.CouncilLobby("davud", CouncilMove.Evidence);
+            return rejected
+                && view.EvidenceAvailable
+                && view.Members.Single(m => m.Id == "davud").LeanScore
+                    > leanBefore;
+        });
+
+        Check("شورا: قول سکه تعهد واقعی است و شکستنش کینه می‌سازد", () =>
+        {
+            GameSession s = CouncilSession();
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying) return false;
+            view = s.CouncilLobby("sara", CouncilMove.Promise);
+            if (s.PersonById("sara").ProgressOf("council-promise-due")
+                != s.CurrentDay + 3) return false;
+            // The purse is honestly emptied before the promise comes
+            // due: three bribes at the table and a sword from Nader.
+            s.CouncilLobby("nader", CouncilMove.Bribe);
+            s.CouncilLobby("bahram", CouncilMove.Bribe);
+            s.CouncilLobby("davud", CouncilMove.Bribe);
+            CouncilVoteAll(s);
+            s.Travel("market");
+            s.BuyEquipment("nader", "sword-worn");
+            if (s.Player.Money >= 6) return false;
+            bool noted = false;
+            for (int i = 0; i < 3; i++)
+            {
+                (DayReport _, IReadOnlyList<string> notes) = s.AdvanceDay();
+                noted |= notes.Any(n => n.Contains("قول شب شورا"));
+            }
+            return noted
+                && RelationshipSystem.GrudgeOf(
+                    s.PersonById("sara"), s.Player.Id) > 0
+                && s.PersonById("sara").Memory
+                    .Any(m => m.Contains("خیانت"));
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
