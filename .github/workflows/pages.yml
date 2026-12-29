@@ -32,7 +32,7 @@ jobs:
         run: |
           touch publish/wwwroot/.nojekyll
           test -f publish/wwwroot/404.html || cp publish/wwwroot/index.html publish/wwwroot/404.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: publish/wwwroot
       - id: deployment
