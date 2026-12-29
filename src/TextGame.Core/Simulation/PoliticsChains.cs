@@ -813,6 +813,16 @@ public sealed partial class Simulation
             Farhad.IsImprisoned = false;
             Michael.IsImprisoned = true;
             Michael.GoalProgressMutable["michael-imprisoned-until"] = day + 14;
+            // Power has changed hands back: the poisoning outcome is
+            // superseded by Michael's failure and arrest, Farhad is no
+            // longer a prisoner with a release date, and the 24-day
+            // plot cooldown runs from the restoration, not the coup.
+            Michael.GoalProgressMutable["farhad-imprisoned-until"] = 0;
+            Michael.GoalProgressMutable["plot-outcome"] = 5;
+            Michael.GoalProgressMutable["plot-resolved-day"] = day;
+            RecordEvent("farhad-restored", day, "chief-house", "farhad", "michael",
+                "مدرک زهر، فرهاد را آزاد و مایکل را زندانی کرد؛ قدرت به کدخدای پیشین برگشت.",
+                pending.CauseInstanceId, DayPart.Evening);
             events.Add("فرهاد آزاد شد و مایکل به جرم زهر دادن زندانی شد");
         }
     }

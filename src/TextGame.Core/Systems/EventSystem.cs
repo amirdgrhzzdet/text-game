@@ -121,18 +121,22 @@ public sealed class EventSystem
     /// One evening of talk: people who know a fact may repeat it to people
     /// standing with them. Talkative knowers (Sara) spread news faster;
     /// a rumour arrives with less confidence and, sometimes, a distorted
-    /// detail. Returns who learned it today.
+    /// detail. Only active people (alive, not imprisoned, still in the
+    /// village) talk or listen, a weak suspicion alone does not start a
+    /// rumour, and a rumour never arrives surer than its teller was, so
+    /// the chain cannot amplify itself. Returns who learned it today.
     /// </summary>
     public static IReadOnlyList<Person> SpreadRumor(
         IReadOnlyList<Person> people, string factId, string detailFa,
         string distortedFa, int day, Func<double> uniform)
     {
-        List<Person> knowers = Knowers(people, factId).ToList();
+        List<Person> knowers = Knowers(people, factId, minConfidence: 0.5)
+            .Where(Simulation.IsActive).ToList();
         if (knowers.Count == 0) return [];
         var learned = new List<Person>();
         foreach (Person person in people)
         {
-            if (person.LeftVillage || Knows(person, factId)) continue;
+            if (!Simulation.IsActive(person) || Knows(person, factId)) continue;
             List<Person> near = knowers
                 .Where(k => k.LocationId == person.LocationId)
                 .ToList();
@@ -140,9 +144,11 @@ public sealed class EventSystem
             double talk = near.Max(k => k.Temperament.Talkative) / 100.0;
             double chance = 0.10 + 0.35 * talk + 0.05 * (near.Count - 1);
             if (uniform() >= chance) continue;
+            double sourceConfidence = near.Max(k => ConfidenceOf(k, factId));
+            double received = Math.Min(0.55, sourceConfidence - 0.05);
             bool distorted = uniform() < 0.3;
             Teach(person, factId, KnowledgeSource.Rumor,
-                distorted ? 0.4 : 0.55, day,
+                distorted ? Math.Min(0.4, received - 0.1) : received, day,
                 distorted ? distortedFa : detailFa);
             learned.Add(person);
         }

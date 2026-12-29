@@ -726,6 +726,86 @@ public static class SelfCheck
                 && ownGreeting.Contains("نگاهی به آسمان");
         });
 
+        Check("شایعه: مرده و زندانی پخش نمی‌کنند و یاد نمی‌گیرند، گمان ضعیف شایعه نمی‌سازد", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Developer);
+            Person teller = s.PersonById("sara");
+            Person listener = s.PersonById("mina");
+            Person dead = s.PersonById("kaveh");
+            Person prisoner = s.PersonById("rostam");
+            foreach (Person p in new[] { teller, listener, dead, prisoner })
+                p.LocationId = "square";
+            dead.IsAlive = false;
+            prisoner.IsImprisoned = true;
+
+            // Active teller at 0.52: the active listener learns, but
+            // weaker than the teller; dead/prisoner beside them learn
+            // nothing.
+            EventSystem.Teach(teller, "check-rumor", KnowledgeSource.Told,
+                0.52, 1, "خبر بررسی");
+            int roll = 0;
+            EventSystem.SpreadRumor(s.People, "check-rumor", "خبر بررسی",
+                "خبر تحریف‌شده", 1, () => roll++ % 2 == 0 ? 0.0 : 0.9);
+            bool capped = EventSystem.ConfidenceOf(listener, "check-rumor") is > 0 and < 0.52;
+            bool inactiveLearnNothing =
+                !EventSystem.Knows(dead, "check-rumor")
+                && !EventSystem.Knows(prisoner, "check-rumor");
+
+            // A weak suspicion (0.45) alone never starts a rumour, and
+            // neither does a dead or imprisoned knower, however sure.
+            Person weak = s.PersonById("davud");
+            Person bystander = s.PersonById("esmail");
+            weak.LocationId = bystander.LocationId = "market";
+            EventSystem.Teach(weak, "check-suspicion", KnowledgeSource.Suspected,
+                0.45, 1, "گمان بررسی");
+            EventSystem.SpreadRumor(s.People, "check-suspicion", "گمان بررسی",
+                "گمان تحریف‌شده", 1, () => 0.0);
+            EventSystem.Teach(dead, "check-dead-news", KnowledgeSource.Witnessed,
+                0.95, 1, "خبر مرده");
+            EventSystem.Teach(prisoner, "check-prison-news", KnowledgeSource.Witnessed,
+                0.95, 1, "خبر زندانی");
+            dead.LocationId = prisoner.LocationId = bystander.LocationId = "market";
+            EventSystem.SpreadRumor(s.People, "check-dead-news", "خبر مرده",
+                "خبر تحریف‌شده", 1, () => 0.0);
+            EventSystem.SpreadRumor(s.People, "check-prison-news", "خبر زندانی",
+                "خبر تحریف‌شده", 1, () => 0.0);
+            bool noWeakOrInactiveSpread =
+                !EventSystem.Knows(bystander, "check-suspicion")
+                && !EventSystem.Knows(bystander, "check-dead-news")
+                && !EventSystem.Knows(bystander, "check-prison-news");
+            return capped && inactiveLearnNothing && noWeakOrInactiveSpread;
+        });
+
+        Check("سیاست: مدرک زهر قدرت را به فرهاد برمی‌گرداند و وضعیت کودتا بسته می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Developer);
+            Person farhad = s.PersonById("farhad");
+            Person michael = s.PersonById("michael");
+            // State right after a successful poisoning: Farhad prisoner,
+            // outcome still «poisoning», cooldown counted from the coup.
+            farhad.IsImprisoned = true;
+            michael.GoalProgressMutable["plot-outcome"] = 2;
+            michael.GoalProgressMutable["farhad-imprisoned-until"] = 99;
+            michael.GoalProgressMutable["plot-resolved-day"] = 0;
+            michael.GoalProgressMutable["amir-stance"] = 3;
+            // Overwhelming evidence and a weak Michael: the
+            // investigation must restore Farhad deterministically.
+            foreach (Person p in s.People.Take(10))
+                EventSystem.Teach(p, "michael-plot", KnowledgeSource.Witnessed,
+                    0.9, 1, "شاهد زهر");
+            s.Simulation.Population.Group("michael-soldiers").LoyaltyMichael = 0;
+            s.Simulation.Population.Group("farhad-soldiers").LoyaltyFarhad = 100;
+            // The first StepDay runs as day 1, so the investigation
+            // is due then and the cooldown must restart from day 1.
+            s.Simulation.Events.Schedule(1, "poison-investigation", 0,
+                "sara", "michael");
+            s.AdvanceDay();
+            return !farhad.IsImprisoned && michael.IsImprisoned
+                && michael.ProgressOf("plot-outcome") == 5
+                && michael.ProgressOf("farhad-imprisoned-until") == 0
+                && michael.ProgressOf("plot-resolved-day") == 1;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");
