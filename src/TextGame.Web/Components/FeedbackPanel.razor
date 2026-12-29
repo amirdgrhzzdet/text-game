@@ -1,0 +1,187 @@
+@inject IJSRuntime JS
+@using System.Text.Json
+
+<section class="panel feedback">
+    <h2>نظر و پیشنهاد — روستا را با هم بسازیم</h2>
+    <p>
+        آذرکوه هنوز دارد ساخته می‌شود و نظر تو واقعاً به کارش می‌آید.
+        نظر کلی بده، داستانی پیشنهاد کن، شخصیتی بساز یا صحنه‌ای بنویس؛
+        بهترین پیشنهادها می‌توانند وارد خود بازی شوند.
+    </p>
+    <p class="muted">
+        فعلاً نظرها در همین مرورگر ثبت می‌شوند؛ برای رساندن به سازنده،
+        متن را دانلود یا کپی کن و بفرست.
+    </p>
+
+    <div class="feedback-types" role="group" aria-label="نوع پیشنهاد">
+        @foreach ((string id, string label) in Types)
+        {
+            <button class="@(_type == id ? "primary" : "")" @onclick="() => _type = id">@label</button>
+        }
+    </div>
+    <p class="feedback-hint">@Hint</p>
+
+    <label class="feedback-field">
+        <span>نامت (اختیاری)</span>
+        <input type="text" @bind="_name" maxlength="60" placeholder="اگر دوست داری، اسمت را بنویس" />
+    </label>
+    <label class="feedback-field">
+        <span>عنوان</span>
+        <input type="text" @bind="_title" maxlength="120" placeholder="یک عنوان کوتاه برای پیشنهادت" />
+    </label>
+    <label class="feedback-field">
+        <span>متن پیشنهاد</span>
+        <textarea @bind="_text" rows="7" maxlength="4000" placeholder="اینجا بنویس…"></textarea>
+    </label>
+
+    @if (_error is not null) { <div class="error">@_error</div> }
+    @if (_notice is not null) { <div class="notice">@_notice</div> }
+
+    <div class="row">
+        <button class="primary" @onclick="Submit">ثبت نظر</button>
+        @if (_items.Count > 0)
+        {
+            <button @onclick="DownloadAll">دانلود متن پیشنهادها</button>
+            <button @onclick="CopyAll">کپی متن پیشنهادها</button>
+        }
+    </div>
+
+    @if (_items.Count > 0)
+    {
+        <h3>پیشنهادهای ثبت‌شده تو</h3>
+        @foreach (FeedbackItem item in _items)
+        {
+            <article class="feedback-item">
+                <p>
+                    <b>@item.Title</b>
+                    <span class="muted">— @TypeLabel(item.Type) | @Fa(item.Date)@(string.IsNullOrWhiteSpace(item.Name) ? "" : $" | {item.Name}")</span>
+                </p>
+                <p>@item.Text</p>
+                <button class="danger" @onclick="() => Delete(item.Id)">حذف این پیشنهاد</button>
+            </article>
+        }
+    }
+</section>
+
+@code {
+    // One clearly named place for feedback storage: today it is the
+    // browser's localStorage (no server yet); when a server or form
+    // service exists, only LoadAsync/PersistAsync below change and
+    // the form above stays exactly as it is.
+    private static readonly (string Id, string Label)[] Types =
+    {
+        ("comment", "نظر کلی"),
+        ("story", "پیشنهاد داستان"),
+        ("character", "شخصیت‌سازی"),
+        ("scene", "داستان‌سرایی و صحنه"),
+    };
+
+    private string _type = "comment";
+    private string _name = "";
+    private string _title = "";
+    private string _text = "";
+    private string? _error;
+    private string? _notice;
+    private List<FeedbackItem> _items = new();
+
+    private string Hint => _type switch
+    {
+        "story" => "داستان را این‌طور بگو: از کجا شروع می‌شود، بازیکن چه انتخابی دارد و پیامدش چیست؟",
+        "character" => "شخصیت را این‌طور بساز: اسم، شغل، چه می‌خواهد، رازش چیست و با چه کسی رابطه دارد؟",
+        "scene" => "صحنه را مثل یک تکه از بازی بنویس: کجا، چه کسی، چه می‌گوید و بازیکن چه جواب‌هایی می‌تواند بدهد؟",
+        _ => "چه چیزی را دوست داشتی، چه چیزی خسته‌ات کرد و چه چیزی کم است؟",
+    };
+
+    private static string TypeLabel(string id) =>
+        Types.FirstOrDefault(t => t.Id == id).Label ?? "نظر کلی";
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            string? json = await JS.InvokeAsync<string?>("textGameFeedback.get");
+            if (!string.IsNullOrWhiteSpace(json))
+                _items = JsonSerializer.Deserialize<List<FeedbackItem>>(json) ?? new();
+        }
+        catch (Exception ex) when (ex is JSException or JsonException)
+        {
+            _items = new();
+        }
+    }
+
+    private async Task PersistAsync() =>
+        await JS.InvokeVoidAsync("textGameFeedback.set", JsonSerializer.Serialize(_items));
+
+    private async Task Submit()
+    {
+        _error = null;
+        _notice = null;
+        if (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_text))
+        {
+            _error = "عنوان و متن پیشنهاد را بنویس؛ بدون این دو، نظرت ثبت نمی‌شود.";
+            return;
+        }
+        _items.Insert(0, new FeedbackItem(
+            Guid.NewGuid().ToString("N"), _type, _name.Trim(), _title.Trim(),
+            _text.Trim(), DateTime.Now.ToString("yyyy/MM/dd")));
+        try
+        {
+            await PersistAsync();
+            _title = "";
+            _text = "";
+            _notice = "نظرت در این مرورگر ثبت شد. برای رساندن به سازنده، متن پیشنهادها را دانلود یا کپی کن و بفرست.";
+        }
+        catch (JSException ex)
+        {
+            _error = $"ثبت نظر انجام نشد: {ex.Message}";
+        }
+    }
+
+    private async Task Delete(string id)
+    {
+        _items.RemoveAll(item => item.Id == id);
+        try { await PersistAsync(); }
+        catch (JSException ex) { _error = $"حذف انجام نشد: {ex.Message}"; }
+    }
+
+    private string BuildText() => string.Join("\n\n---\n\n", _items.Select(item =>
+        $"[{TypeLabel(item.Type)}] {item.Title}\n" +
+        (string.IsNullOrWhiteSpace(item.Name) ? "" : $"از: {item.Name}\n") +
+        $"تاریخ: {item.Date}\n\n{item.Text}"));
+
+    private async Task DownloadAll()
+    {
+        try { await JS.InvokeVoidAsync("textGameFeedback.download", BuildText()); }
+        catch (JSException ex) { _error = $"دانلود انجام نشد: {ex.Message}"; }
+    }
+
+    private async Task CopyAll()
+    {
+        _error = null;
+        _notice = null;
+        try
+        {
+            bool copied = await JS.InvokeAsync<bool>("textGameFeedback.copy", BuildText());
+            if (copied) _notice = "متن پیشنهادها کپی شد؛ حالا می‌توانی هرجا خواستی بفرستی.";
+            else _error = "کپی خودکار نشد؛ به‌جایش متن پیشنهادها را دانلود کن.";
+        }
+        catch (JSException)
+        {
+            _error = "کپی خودکار نشد؛ به‌جایش متن پیشنهادها را دانلود کن.";
+        }
+    }
+
+    private static string Fa(string text)
+    {
+        char[] chars = text.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] is >= '0' and <= '9')
+                chars[i] = (char)('۰' + chars[i] - '0');
+        return new string(chars);
+    }
+
+    private sealed record FeedbackItem(
+        string Id, string Type, string Name, string Title, string Text, string Date);
+}

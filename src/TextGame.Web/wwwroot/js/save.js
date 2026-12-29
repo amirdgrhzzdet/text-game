@@ -24,3 +24,40 @@ window.textGameSave = {
         URL.revokeObjectURL(url);
     }
 };
+
+// Player feedback and story/character proposals. They live in their
+// own localStorage slot, separate from the game saves above, because
+// there is no server yet: the player downloads or copies the text
+// and sends it to the maker. When a server endpoint exists, the
+// Blazor side (FeedbackPanel) is the one place that changes.
+window.textGameFeedback = {
+    key: "azarkuh-feedback-v1",
+    get: function () { return localStorage.getItem(this.key); },
+    set: function (json) { localStorage.setItem(this.key, json); },
+    download: function (text) {
+        var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "azarkuh-feedback.txt";
+        a.click();
+        URL.revokeObjectURL(url);
+    },
+    copy: async function (text) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch (e) {
+            var area = document.createElement("textarea");
+            area.value = text;
+            area.style.position = "fixed";
+            area.style.opacity = "0";
+            document.body.appendChild(area);
+            area.select();
+            var ok = false;
+            try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+            document.body.removeChild(area);
+            return ok;
+        }
+    }
+};

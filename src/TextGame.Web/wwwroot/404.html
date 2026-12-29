@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>آذرکوه</title>
+    <script>
+        // GitHub Pages برای مسیرهای ناشناخته این صفحه را نشان می‌دهد؛
+        // مسیر را نگه می‌داریم و به صفحه اصلی بازی برمی‌گردیم تا
+        // تازه‌کردن صفحه (refresh) بازی را نشکند.
+        (function () {
+            var keep = window.location.hostname.endsWith('.github.io') ? 1 : 0;
+            var seg = window.location.pathname.split('/').filter(Boolean);
+            var base = '/' + seg.slice(0, keep).join('/') + (keep ? '/' : '');
+            var route = seg.slice(keep).join('/').replace(/&/g, '~and~');
+            var query = window.location.search
+                ? '&' + window.location.search.slice(1).replace(/&/g, '~and~') : '';
+            window.location.replace(
+                window.location.origin + base + '?/' + route + query + window.location.hash);
+        })();
+    </script>
+</head>
+<body>
+    <p>در حال برگشتن به آذرکوه…</p>
+</body>
+</html>

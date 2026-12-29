@@ -4,15 +4,78 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>بازی متنی: روستای آذرکوه</title>
-    <base href="/" />
+    <title>آذرکوه | بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا</title>
+    <meta name="description" content="در روستای آذرکوه زندگی کن؛ با مردم حرف بزن، کار کن، نان و قدرت را مدیریت کن و در خشکسالی و کشمکش نادر، فرهاد و مایکل سرنوشت روستا را با انتخاب‌هایت بساز. بازی داستانی فارسی، آنلاین و بدون نصب." />
+    <meta name="keywords" content="بازی متنی فارسی, بازی نقش‌آفرینی متنی, بازی داستانی انتخابی فارسی, بازی شبیه‌سازی روستا, بازی تصمیم‌گیری و سیاست, بازی آنلاین بدون نصب, آذرکوه" />
+    <meta name="author" content="آذرکوه" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0d262c" />
+    <script>
+        // GitHub Pages پروژه‌ای بازی را زیر مسیر اسم مخزن می‌گذارد
+        // (amirdgrhzzdet.github.io/text-game/) ولی دامنه اختصاصی و
+        // اجرای محلی روی ریشه‌اند؛ نشانی پایه از خود نشانی صفحه
+        // ساخته می‌شود تا هر سه حالت بدون تغییر کد کار کنند.
+        (function () {
+            var seg = window.location.pathname.split('/').filter(Boolean);
+            var base = '/';
+            if (window.location.hostname.endsWith('.github.io') && seg.length > 0)
+                base = '/' + seg[0] + '/';
+            document.write('<base href="' + base + '" />');
+            // برگرداندن مسیر بعد از ارجاع 404.html گیت‌هاب پیجز
+            if (window.location.search.startsWith('?/')) {
+                var route = window.location.search.slice(2).replace(/~and~/g, '&');
+                window.history.replaceState(null, '', base + route + window.location.hash);
+            }
+        })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/app.css" />
+    <!-- بعد از گرفتن دامنه: og:image و twitter:image باید نشانی کامل
+         (با https:// و اسم دامنه) شوند و og:url و canonical اضافه شود. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="آذرکوه" />
+    <meta property="og:locale" content="fa_IR" />
+    <meta property="og:title" content="آذرکوه | بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا" />
+    <meta property="og:description" content="در روستای آذرکوه زندگی کن؛ با مردم حرف بزن، کار کن، نان و قدرت را مدیریت کن و در خشکسالی و کشمکش نادر، فرهاد و مایکل سرنوشت روستا را با انتخاب‌هایت بساز. بازی داستانی فارسی، آنلاین و بدون نصب." />
+    <meta property="og:image" content="og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="آذرکوه | بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا" />
+    <meta name="twitter:description" content="در روستای آذرکوه زندگی کن؛ با مردم حرف بزن، کار کن، نان و قدرت را مدیریت کن و در خشکسالی و کشمکش نادر، فرهاد و مایکل سرنوشت روستا را با انتخاب‌هایت بساز. بازی داستانی فارسی، آنلاین و بدون نصب." />
+    <meta name="twitter:image" content="og-image.png" />
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "آذرکوه",
+        "description": "در روستای آذرکوه زندگی کن؛ با مردم حرف بزن، کار کن، نان و قدرت را مدیریت کن و در خشکسالی و کشمکش نادر، فرهاد و مایکل سرنوشت روستا را با انتخاب‌هایت بساز. بازی داستانی فارسی، آنلاین و بدون نصب.",
+        "inLanguage": "fa",
+        "genre": ["بازی متنی", "نقش‌آفرینی", "شبیه‌سازی", "داستانی انتخابی"],
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any"
+    }
+    </script>
 </head>
 
 <body>
     <div id="app">
-        <p class="loading">روستای آذرکوه دارد بیدار می‌شود…</p>
+        <main class="loading">
+            <h1>آذرکوه — بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا</h1>
+            <p>در روستای آذرکوه زندگی کن؛ با مردم حرف بزن، کار کن، نان و قدرت را مدیریت کن و در خشکسالی و کشمکش نادر، فرهاد و مایکل سرنوشت روستا را با انتخاب‌هایت بساز. بازی داستانی فارسی، آنلاین و بدون نصب.</p>
+            <p>
+                تو غریبه‌ای با چهل سکه و دو نان. کدخدا پیر شده، پسرش تشنه قدرت است،
+                تاجر روستا را در مشتش گرفته و کشاورز سخت‌گیر از ایمانش لشکر می‌سازد.
+                کار کن، دوست پیدا کن، رازها را یاد بگیر و وقتی خشکسالی رسید،
+                انتخاب کن کنار چه کسی می‌ایستی. هیچ پایان از پیش نوشته‌ای نیست؛
+                روستا با تصمیم‌های تو و آن‌ها زندگی می‌کند.
+            </p>
+            <p>روستای آذرکوه دارد بیدار می‌شود…</p>
+        </main>
     </div>
+    <noscript>
+        <p>برای بازی آذرکوه باید جاوااسکریپت مرورگرت روشن باشد؛ بازی داخل همان مرورگر اجرا می‌شود و نصبی ندارد.</p>
+    </noscript>
 
     <div id="blazor-error-ui">
         یک خطای پیش‌بینی‌نشده رخ داد.

@@ -1,0 +1,20 @@
+{
+    "name": "آذرکوه",
+    "short_name": "آذرکوه",
+    "description": "بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا",
+    "lang": "fa",
+    "dir": "rtl",
+    "start_url": ".",
+    "scope": ".",
+    "display": "standalone",
+    "theme_color": "#0d262c",
+    "background_color": "#0d262c",
+    "icons": [
+        {
+            "src": "favicon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}
