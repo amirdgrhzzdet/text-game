@@ -886,6 +886,46 @@ public sealed class GameSession
             Log($"صف نانوایی: {view.MessageFa} ({view.ResultLabelFa})");
     }
 
+    // ------------------------------------------------ smithy hammer
+    // Loop 3: the anvil commission mini-game. The rules live in
+    // Simulation (SmithyHammer.cs); the session only gates where the
+    // player stands and writes the result into the diary.
+
+    /// <summary>Whether the anvil can be worked here, and if not, why.</summary>
+    public ForgeStatus SmithyForgeStatus =>
+        PlayerDown
+            ? new ForgeStatus(false, "بیهوشی و نمی‌توانی چکش بزنی.")
+            : _simulation.SmithyForgeStatus(PlayerLocationId);
+
+    /// <summary>Commissions on offer at the anvil right now.</summary>
+    public IReadOnlyList<ForgeOffer> SmithyForgeOffers =>
+        PlayerLocationId == "smithy" && !PlayerDown
+            ? _simulation.SmithyForgeOffers(CurrentDay)
+            : [];
+
+    public ForgeView? CurrentForge => _simulation.CurrentForge;
+
+    public ForgeView StartForge(string orderId)
+    {
+        ForgeView view = PlayerDown
+            ? _simulation.StartForge(orderId, CurrentDay, "nowhere")
+            : _simulation.StartForge(orderId, CurrentDay, PlayerLocationId);
+        if (view.Stage == ForgeStage.Forging)
+            Log($"پای سندان {view.SmithName} سفارش را شروع کردی: {view.OrderLabelFa}.");
+        return view;
+    }
+
+    public ForgeView ForgeStrike(double position)
+    {
+        ForgeView view = _simulation.ForgeStrike(position, CurrentDay);
+        if (view.Stage == ForgeStage.Done)
+            Log($"آهنگری: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    public ForgeView ForgeReheat() =>
+        _simulation.ForgeReheat(CurrentDay);
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

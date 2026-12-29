@@ -1086,6 +1086,140 @@ public static class SelfCheck
             return noBaker && noBread && evening;
         });
 
+
+        static GameSession SmithySession()
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "smithy";
+            s.Player.LocationId = "smithy";
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        static ForgeView ForgeAllStrikes(GameSession s, double offset,
+            bool reheat)
+        {
+            ForgeView view = s.CurrentForge!;
+            for (int i = 0; i < 5; i++)
+            {
+                if (reheat && view.Heat < 55) view = s.ForgeReheat();
+                view = s.ForgeStrike(view.ZoneCenter + offset);
+            }
+            return view;
+        }
+
+        Check("چکش آهنگری: ضربه دقیق کیفیت و قیمت بهتر از ضربه بد می‌دهد و محدود است", () =>
+        {
+            GameSession good = SmithySession();
+            ForgeView view = good.StartForge("axe-iron");
+            if (view.Stage != ForgeStage.Forging) return false;
+            view = ForgeAllStrikes(good, 0, reheat: true);
+            double goodPrice = view.FinalPrice;
+            double goodDurability = good.Player.AxeDurability;
+            GameSession bad = SmithySession();
+            bad.StartForge("axe-iron");
+            ForgeView badView = ForgeAllStrikes(bad, 0.45, reheat: false);
+            return view.Stage == ForgeStage.Done
+                && view.QualityLabelFa == "استادانه"
+                && badView.Stage == ForgeStage.Done
+                && badView.QualityLabelFa == "کج و ضعیف"
+                && goodPrice < badView.FinalPrice
+                && goodPrice >= view.BasePrice * 0.90 - 0.01
+                && badView.FinalPrice <= badView.BasePrice * 1.10 + 0.01
+                && goodDurability > bad.Player.AxeDurability
+                && goodDurability <= 80 * 1.30 + 1
+                && bad.Player.AxeDurability >= 80 * 0.70 - 1
+                && good.Player.ProgressOf("axe-quality") > 1.0
+                && bad.Player.ProgressOf("axe-quality") < 1.0;
+        });
+
+        Check("چکش آهنگری: پول و آهن دقیق از دفتر کم می‌شود و بالانس می‌ماند", () =>
+        {
+            GameSession s = SmithySession();
+            Person davud = s.PersonById("davud");
+            double moneyBefore = s.Player.Money + davud.Money;
+            double ironBefore = davud.Inventory[Good.Iron];
+            ForgeView view = s.StartForge("sword-iron");
+            if (view.Stage != ForgeStage.Forging) return false;
+            if (Math.Abs(davud.Inventory[Good.Iron] - (ironBefore - 3)) > 1e-9)
+                return false;
+            view = ForgeAllStrikes(s, 0, reheat: true);
+            return view.Stage == ForgeStage.Done
+                && s.Player.SwordId == "sword-iron"
+                && Math.Abs(s.Player.Money + davud.Money - moneyBefore) < 1e-9
+                && Math.Abs(davud.Inventory[Good.Iron] - (ironBefore - 3)) < 1e-9
+                && s.ActionLog.Any(l => l.Contains("آهنگری"));
+        });
+
+        Check("چکش آهنگری: آهنگر غیرفعال یا آهن کم، مینی‌گیم جعلی نمی‌دهد", () =>
+        {
+            GameSession s = SmithySession();
+            s.PersonById("davud").IsImprisoned = true;
+            bool imprisoned = !s.SmithyForgeStatus.Available
+                && s.SmithyForgeOffers.Count == 0
+                && s.StartForge("axe-iron").Stage == ForgeStage.Closed;
+            GameSession s2 = SmithySession();
+            s2.PersonById("davud").IsAlive = false;
+            bool dead = !s2.SmithyForgeStatus.Available
+                && s2.StartForge("axe-iron").Stage == ForgeStage.Closed;
+            GameSession s3 = SmithySession();
+            s3.BuyEquipment("davud", "axe-worn");
+            s3.PersonById("davud").InventoryMutable[Good.Iron] = 0;
+            ForgeOffer forgeOffer = s3.SmithyForgeOffers
+                .Single(o => o.OrderId == "axe-iron");
+            ForgeOffer sharpenOffer = s3.SmithyForgeOffers
+                .Single(o => o.OrderId == "sharpen-axe");
+            return imprisoned && dead
+                && !forgeOffer.Available && forgeOffer.ReasonFa.Contains("آهن")
+                && sharpenOffer.Available
+                && s3.StartForge("axe-iron").Stage == ForgeStage.Closed;
+        });
+
+        Check("چکش آهنگری: سقف روزانه ریست نمی‌شود و کار نیمه‌کاره از همان‌جا ادامه دارد", () =>
+        {
+            GameSession s = SmithySession();
+            s.BuyEquipment("davud", "axe-worn");
+            ForgeView view = s.StartForge("sharpen-axe");
+            view = s.ForgeStrike(view.ZoneCenter);
+            int left = view.StrikesLeft;
+            ForgeView resumed = s.StartForge("axe-iron");
+            if (resumed.Stage != ForgeStage.Forging
+                || resumed.OrderId != "sharpen-axe"
+                || resumed.StrikesLeft != left) return false;
+            for (int i = 0; i < 4; i++)
+                view = s.ForgeStrike(view.ZoneCenter);
+            if (view.Stage != ForgeStage.Done) return false;
+            view = s.StartForge("sharpen-axe");
+            if (view.Stage != ForgeStage.Forging) return false;
+            view = ForgeAllStrikes(s, 0, reheat: true);
+            if (view.Stage != ForgeStage.Done) return false;
+            ForgeView third = s.StartForge("sharpen-axe");
+            return third.Stage == ForgeStage.Closed
+                && s.SmithyForgeOffers.All(o => !o.Available);
+        });
+
+        Check("چکش آهنگری: ورودی نامعتبر کیفیت و پول خلق نمی‌کند", () =>
+        {
+            GameSession s = SmithySession();
+            Person davud = s.PersonById("davud");
+            double moneyBefore = s.Player.Money + davud.Money;
+            ForgeView view = s.StartForge("axe-iron");
+            int left = view.StrikesLeft;
+            view = s.ForgeStrike(double.NaN);
+            if (view.Stage != ForgeStage.Forging
+                || view.StrikesLeft != left
+                || Math.Abs(s.Player.Money + davud.Money - moneyBefore) > 1e-9)
+                return false;
+            for (int i = 0; i < 5; i++)
+                view = s.ForgeStrike(999);
+            return view.Stage == ForgeStage.Done
+                && view.FinalPrice <= view.BasePrice * 1.10 + 0.01
+                && s.Player.ProgressOf("axe-quality") <= 1.15
+                && s.Player.AxeDurability <= 80 * 1.30 + 1
+                && Math.Abs(s.Player.Money + davud.Money - moneyBefore) < 1e-9
+                && s.Player.Money >= 0 && davud.Money >= 0;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

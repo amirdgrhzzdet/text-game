@@ -472,6 +472,135 @@
                         <button disabled="@_session.PlayerDown" @onclick="BuyPorridge">بخر</button>
                     </div>
                 }
+                @if (_session.PlayerLocationId == "smithy")
+                {
+                    <section class="forge-scene" aria-label="چکش آهنگری و سفارش روی سندان">
+                        <div class="forge-head">
+                            <h3>سندان آهنگری؛ چکش دست توست</h3>
+                            @if (_forge is { Stage: ForgeStage.Forging })
+                            {
+                                <span class="forge-heat heat-@ForgeHeatBand()">
+                                    @Fa(_forge.HeatLabelFa)
+                                    @if (_session.IsDeveloperMode) { <text> (@Fa(_forge.Heat))</text> }
+                                </span>
+                            }
+                        </div>
+                        <div class="forge-body">
+                            <div class="forge-art" aria-hidden="true">
+                                <svg viewBox="0 0 320 200" focusable="false">
+                                    <rect x="34" y="18" width="26" height="52" class="forge-chimney" />
+                                    <path d="M14 168 V96 a44 52 0 0 1 88 0 V168" class="forge-arch" />
+                                    <path d="M34 168 V112 a24 30 0 0 1 48 0 V168" class="forge-firebox" />
+                                    <path d="M58 158 q-13-18 0-36 q3 11 10 15 q-2-13 7-21 q14 18 1 42 q-9 9-18 0" class="forge-flame" />
+                                    <ellipse cx="58" cy="164" rx="24" ry="6" class="forge-coals" />
+                                    <path d="M104 132 q18-8 26 4 l-8 12 q-14 2-22-6 Z" class="forge-bellows" />
+                                    <rect x="8" y="168" width="304" height="10" rx="4" class="forge-floor" />
+                                    <path d="M150 168 l8-26 h44 l8 26 Z" class="forge-stump" />
+                                    <path d="M138 142 h96 l-14-12 h-34 l-6-10 h-22 l4 10 h-16 Z" class="forge-anvil" />
+                                    <rect x="176" y="112" width="52" height="8" rx="3"
+                                          class="forge-iron heat-@ForgeHeatBand()" />
+                                    @if (_forge is { Stage: ForgeStage.Forging })
+                                    {
+                                        <g class="forge-hammer swinging"
+                                           style="animation-duration:@ForgePeriodSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)s">
+                                            <rect x="196" y="52" width="9" height="58" rx="4" class="forge-handle" />
+                                            <rect x="182" y="38" width="38" height="20" rx="4" class="forge-head-block" />
+                                        </g>
+                                        @if (_forge.LastStrikeLabelFa.Contains("دقیق"))
+                                        {
+                                            <path d="M202 104 l-14-14 M214 102 l4-18 M226 104 l14-12 M196 110 l-18-4 M232 110 l18-4" class="forge-sparks" />
+                                        }
+                                    }
+                                    <circle cx="282" cy="74" r="21" class="forge-face" />
+                                    <path d="M263 58 q19-15 38 0 l-3-11 q-16-7-32 0 Z" class="forge-cap" />
+                                    <circle cx="275" cy="72" r="2.5" class="forge-eye" />
+                                    <circle cx="289" cy="72" r="2.5" class="forge-eye" />
+                                    <path d="M268 92 q14 8 28 0 l-3 14 h-22 Z" class="forge-beard" />
+                                    @if (_forge is null || _forge.LastStrikeLabelFa.Contains("دقیق"))
+                                    {
+                                        <path d="M274 84 q8 6 16 0" class="forge-mouth" />
+                                    }
+                                    else if (_forge.LastStrikeLabelFa.Contains("کج")
+                                             || _forge.LastStrikeLabelFa.Contains("هدر"))
+                                    {
+                                        <path d="M274 88 q8-6 16 0" class="forge-mouth" />
+                                    }
+                                    else
+                                    {
+                                        <path d="M274 86 h16" class="forge-mouth" />
+                                    }
+                                    <path d="M258 168 V118 a24 26 0 0 1 48 0 V168" class="forge-apron" />
+                                </svg>
+                            </div>
+                            <div class="forge-main">
+                                @if (_forge is null || _forge.Stage is ForgeStage.Done or ForgeStage.Closed)
+                                {
+                                    @if (_forge is not null)
+                                    {
+                                        <p class="forge-result">@Fa(_forge.ResultLabelFa)</p>
+                                        <p>@Fa(_forge.MessageFa)</p>
+                                    }
+                                    else if (_session.SmithyForgeStatus.Available)
+                                    {
+                                        <p>سفارش بگیر و خودت چکش بزن؛ ضربه دقیق یعنی لبه بهتر و قیمت کمتر، آهن سرد یعنی ضربه هدررفته.</p>
+                                    }
+                                    @if (!_session.SmithyForgeStatus.Available)
+                                    {
+                                        <p class="muted">@Fa(_session.SmithyForgeStatus.ReasonFa)</p>
+                                    }
+                                    else
+                                    {
+                                        <div class="choices">
+                                            @foreach (ForgeOffer offer in _session.SmithyForgeOffers)
+                                            {
+                                                <button disabled="@(_session.PlayerDown || !offer.Available)"
+                                                        @onclick="() => StartForge(offer.OrderId)">
+                                                    @offer.LabelFa
+                                                    <small>
+                                                        قیمت پایه @Fa(offer.BasePrice, "0.0") سکه
+                                                        @if (offer.IronNeeded > 0)
+                                                        {
+                                                            <text> | آهن لازم @Fa(offer.IronNeeded, "0") واحد از انبار آهنگر</text>
+                                                        }
+                                                        @if (!offer.Available)
+                                                        {
+                                                            <text> | @Fa(offer.ReasonFa)</text>
+                                                        }
+                                                    </small>
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                }
+                                else if (_forge.Stage == ForgeStage.Forging)
+                                {
+                                    <p class="forge-order">
+                                        @_forge.OrderLabelFa — ضربه @Fa(_forge.StrikesTotal - _forge.StrikesLeft + 1)
+                                        از @Fa(_forge.StrikesTotal)
+                                        <span class="muted">(قیمت پایه @Fa(_forge.BasePrice, "0.0") سکه؛ کیفیت نهایی قیمت را کم و زیاد می‌کند)</span>
+                                    </p>
+                                    <p>@Fa(_forge.MessageFa)</p>
+                                    <div class="forge-track" aria-hidden="true">
+                                        <span class="forge-zone"
+                                              style="left:@(((_forge.ZoneCenter - _forge.ZoneHalfWidth) * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%;width:@((_forge.ZoneHalfWidth * 200).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%"></span>
+                                        <span class="forge-marker"
+                                              style="animation-duration:@ForgePeriodSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)s"></span>
+                                    </div>
+                                    <button class="primary forge-strike" @onclick="ForgeStrikeNow">
+                                        چکش بزن
+                                    </button>
+                                    <div class="choices">
+                                        <button disabled="@(_forge.ReheatsLeft <= 0)" @onclick="ForgeReheatNow">
+                                            آهن را دوباره داغ کن
+                                            <small>زغال @Fa(_forge.CharcoalPrice, "0") سکه؛ @Fa(_forge.ReheatsLeft) بار دیگر می‌شود</small>
+                                        </button>
+                                    </div>
+                                    <p class="muted">نشان روی ناحیه سرخ که رسید بزن. آهن با هر ضربه سردتر می‌شود؛ سرد که شد، اول داغش کن.</p>
+                                }
+                            </div>
+                        </div>
+                    </section>
+                }
                 @if (_session.PlayerLocationId is "smithy" or "market")
                 {
                     string sellerId = _session.PlayerLocationId == "smithy" ? "davud" : "nader";
@@ -956,6 +1085,8 @@
     private int _porridgeCount = 1;
     private HaggleView? _haggle;
     private BakeryQueueView? _queue;
+    private ForgeView? _forge;
+    private DateTime _forgeStartedAt;
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
     private readonly List<string> _narrative = new();
@@ -1396,6 +1527,60 @@
             Say(_queue.MessageFa);
         });
     }
+
+    // Smithy hammer presentation only: the orders, the hot zone,
+    // the heat and every consequence live in Core (SmithyHammer.cs).
+    // The page swings the marker and reports where it was stopped.
+    private void StartForge(string orderId)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _forge = _session.StartForge(orderId);
+            if (_forge.Stage == ForgeStage.Forging)
+                _forgeStartedAt = DateTime.UtcNow;
+            else
+                Say(_forge.MessageFa);
+        });
+    }
+
+    private double ForgePeriodSeconds =>
+        _forge is null ? 2.0 : 2.0 / Math.Clamp(_forge.MarkerSpeed, 0.5, 2.0);
+
+    private double ForgeMarkerNow()
+    {
+        double elapsed = (DateTime.UtcNow - _forgeStartedAt).TotalSeconds;
+        double phase = elapsed / ForgePeriodSeconds % 2.0;
+        return phase <= 1.0 ? phase : 2.0 - phase;
+    }
+
+    private void ForgeStrikeNow()
+    {
+        if (_session is null || _forge is null) return;
+        double position = ForgeMarkerNow();
+        Guard(() =>
+        {
+            _forge = _session.ForgeStrike(position);
+            _forgeStartedAt = DateTime.UtcNow;
+            if (_forge.Stage == ForgeStage.Done) Say(_forge.MessageFa);
+        });
+    }
+
+    private void ForgeReheatNow()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _forge = _session.ForgeReheat();
+            _forgeStartedAt = DateTime.UtcNow;
+        });
+    }
+
+    private int ForgeHeatBand() => _forge is null ? 0
+        : _forge.Heat >= 75 ? 3
+        : _forge.Heat >= 55 ? 2
+        : _forge.Heat >= 35 ? 1
+        : 0;
 
     private void BuyEquipment(string sellerId, string itemId)
     {

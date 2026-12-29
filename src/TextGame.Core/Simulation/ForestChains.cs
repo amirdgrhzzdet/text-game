@@ -29,11 +29,13 @@ public sealed partial class Simulation
         {
             Player.AxeId = item.Id;
             Player.AxeDurability = item.Durability;
+            Player.GoalProgressMutable["axe-quality"] = 1.0;
         }
         else
         {
             Player.SwordId = item.Id;
             Player.SwordDurability = item.Durability;
+            Player.GoalProgressMutable["sword-quality"] = 1.0;
         }
         RelationshipSystem.Remember(seller, _day + 1,
             $"بازیکن {item.NameFa} را از من خرید.");
@@ -56,7 +58,8 @@ public sealed partial class Simulation
         if (chopsToday >= 2)
             return (false, "امروز دو درخت بریده‌ای و دستت خسته است؛ فردا دوباره بیا.");
 
-        double yield = axe.Power * (1 + Player.Skill / 200.0);
+        double yield = axe.Power * EdgeQuality("axe-quality")
+            * (1 + Player.Skill / 200.0);
         ForestTrees -= 1;
         Player.InventoryMutable[Good.Wood] += yield;
         _produced[Good.Wood] += yield;
@@ -141,8 +144,9 @@ public sealed partial class Simulation
         EquipmentItem? sword = Equipment.ById(Player.SwordId);
         EquipmentItem? axe = Equipment.ById(Player.AxeId);
         double power = sword is not null && Player.SwordDurability > 0
-            ? sword.Power
-            : axe is not null && Player.AxeDurability > 0 ? axe.Power * 1.5 : 1.5;
+            ? sword.Power * EdgeQuality("sword-quality")
+            : axe is not null && Player.AxeDurability > 0
+                ? axe.Power * 1.5 * EdgeQuality("axe-quality") : 1.5;
         string weaponFa = sword is not null && Player.SwordDurability > 0
             ? sword.NameFa
             : axe is not null && Player.AxeDurability > 0 ? axe.NameFa : "دست خالی";
@@ -231,5 +235,15 @@ public sealed partial class Simulation
         Player.InventoryMutable[Good.Meat] -= 1;
         _consumed[Good.Meat] += 1;
         return true;
+    }
+
+    /// <summary>How true the edge of the player's own forged or
+    /// sharpened piece is, from the smithy hammer work: 0.85 for a
+    /// crooked piece to 1.15 for a masterly one. A bought piece and
+    /// an old save sit at 1.</summary>
+    private double EdgeQuality(string key)
+    {
+        double quality = Player?.ProgressOf(key) ?? 0;
+        return quality <= 0 ? 1.0 : Clamp(quality, 0.8, 1.2);
     }
 }

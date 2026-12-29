@@ -503,3 +503,108 @@ button.start {
     .queue-row-info { flex: none; }
     .queue-row-actions button { flex: 1 1 30%; padding: 0.8rem 0.4rem; }
 }
+
+/* Smithy hammer: a forge scene of its own — stone arch and chimney,
+   bellows, anvil with the iron cooling from white to dull, a
+   swinging hammer and sparks on a true strike. Charcoal-dark and
+   ember-orange, distinct from the market stall and the clay oven.
+   Programmed shapes only. */
+.forge-scene {
+    border: 1px solid #8a5a3a; border-radius: 1rem;
+    padding: 0.9rem; margin-bottom: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 300px 190px at 18% 62%, rgba(255,106,26,0.22), transparent 70%),
+        repeating-linear-gradient(45deg, rgba(190,120,70,0.05) 0 18px, transparent 18px 36px),
+        linear-gradient(165deg, #26201b, #14100c);
+}
+.forge-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.forge-head h3 { margin: 0; color: #ffb066; font-size: 1.15rem; }
+.forge-heat {
+    border: 1px solid currentColor; border-radius: 999px;
+    padding: 0.05rem 0.7rem; font-size: 0.85rem; white-space: nowrap;
+}
+.forge-heat.heat-3 { color: #ffe3b3; }
+.forge-heat.heat-2 { color: #ffb066; }
+.forge-heat.heat-1 { color: #e08a5a; }
+.forge-heat.heat-0 { color: #b09a8a; }
+.forge-body { display: flex; gap: 1rem; align-items: stretch; }
+.forge-art { flex: 0 0 320px; display: flex; align-items: center; }
+.forge-art svg { width: 100%; height: auto; display: block; }
+.forge-main { flex: 1 1 auto; min-width: 0; }
+.forge-main p { margin: 0.35rem 0; }
+.forge-order b, .forge-result { color: #ffb066; }
+.forge-result { font-weight: bold; font-size: 1.05rem; }
+.forge-track {
+    position: relative; height: 26px; border-radius: 999px;
+    margin: 0.7rem 0; direction: ltr;
+    background: linear-gradient(90deg, #3a2c20, #57402a, #3a2c20);
+    border: 1px solid rgba(255,176,102,0.4); overflow: hidden;
+}
+.forge-zone {
+    position: absolute; top: 0; bottom: 0;
+    background: linear-gradient(180deg, #ffcf87, #ff7a26);
+    box-shadow: 0 0 14px rgba(255,122,38,0.85);
+}
+.forge-marker {
+    position: absolute; top: -2px; bottom: -2px; width: 6px;
+    margin-left: -3px; border-radius: 3px; background: #fff3df;
+    box-shadow: 0 0 8px rgba(255,243,223,0.9);
+    animation-name: forge-marker-slide;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+}
+@keyframes forge-marker-slide {
+    from { left: 0%; }
+    to { left: 100%; }
+}
+.forge-strike {
+    width: 100%; padding: 1rem; font-size: 1.2rem;
+    border-radius: 0.8rem; touch-action: manipulation;
+}
+.forge-chimney { fill: #4a4038; stroke: #7a6a58; stroke-width: 2.5; }
+.forge-arch { fill: #54483c; stroke: #97826a; stroke-width: 3; }
+.forge-firebox { fill: #1c0d04; stroke: #8a5a3a; stroke-width: 2.5; }
+.forge-flame {
+    fill: #ff7a26; stroke: #ffcf87; stroke-width: 2;
+    transform-origin: 58px 162px;
+    animation: queue-flicker 0.9s ease-in-out infinite alternate;
+}
+.forge-coals { fill: #ff9a3c; opacity: 0.85; }
+.forge-bellows { fill: #7a4a26; stroke: #c99a4a; stroke-width: 2; }
+.forge-floor { fill: #3a322a; }
+.forge-stump { fill: #5a4026; stroke: #8a6238; stroke-width: 2; }
+.forge-anvil { fill: #6a7684; stroke: #aeb9c6; stroke-width: 2.5; stroke-linejoin: round; }
+.forge-iron { stroke: #2a1a08; stroke-width: 1.5; transition: fill 0.4s ease; }
+.forge-iron.heat-3 { fill: #fff0d0; }
+.forge-iron.heat-2 { fill: #ff9a3c; }
+.forge-iron.heat-1 { fill: #c65a2a; }
+.forge-iron.heat-0 { fill: #6a5a4c; }
+.forge-hammer { transform-origin: 200px 108px; }
+.forge-hammer.swinging {
+    animation-name: forge-hammer-swing;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+}
+@keyframes forge-hammer-swing {
+    from { transform: rotate(-26deg); }
+    to { transform: rotate(7deg); }
+}
+.forge-handle { fill: #8a6238; }
+.forge-head-block { fill: #55606c; stroke: #aeb9c6; stroke-width: 2; }
+.forge-sparks { stroke: #ffd98a; stroke-width: 3; stroke-linecap: round; }
+.forge-face { fill: #c98f5e; stroke: #7a4a26; stroke-width: 2; }
+.forge-cap { fill: #3a322a; stroke: #7a6a58; stroke-width: 2; }
+.forge-eye { fill: #1c1006; }
+.forge-beard { fill: #4a3a2c; }
+.forge-mouth { fill: none; stroke: #5a3418; stroke-width: 3; stroke-linecap: round; }
+.forge-apron { fill: #4c3a28; stroke: #8a6238; stroke-width: 2; }
+@media (max-width: 640px) {
+    .forge-body { flex-direction: column; gap: 0.4rem; }
+    .forge-art { flex-basis: auto; max-width: 340px; margin: 0 auto; width: 100%; }
+    .forge-scene { padding: 0.8rem; }
+}
