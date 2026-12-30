@@ -1042,3 +1042,98 @@ button.start {
     .mine-sign { font-size: 0.72rem; }
     .mine-cell-kind { font-size: 0.82rem; }
 }
+
+/* Square eavesdropping: a dusk square of its own — plum and
+   apricot sunset, the well, benches, a lantern coming on and
+   speech bubbles over the talkers; fragments are big tappable
+   bubbles of talk. Distinct from every earlier scene.
+   Programmed shapes only. */
+.eavesdrop-scene {
+    border: 1px solid #a86a7a; border-radius: 1rem;
+    padding: 0.9rem; margin-bottom: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 320px 190px at 82% 16%, rgba(255,170,90,0.30), transparent 70%),
+        radial-gradient(ellipse 260px 160px at 12% 88%, rgba(120,70,110,0.28), transparent 72%),
+        linear-gradient(175deg, #3a2438, #241a2a 58%, #1c1622);
+}
+.eavesdrop-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.eavesdrop-head h3 { margin: 0; color: #ffd9b0; font-size: 1.15rem; }
+.eavesdrop-count {
+    border: 1px solid #ffb98a; color: #ffd9b0; border-radius: 999px;
+    padding: 0.05rem 0.7rem; font-size: 0.85rem; white-space: nowrap;
+}
+.eavesdrop-art svg { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; }
+.eavesdrop-sun { fill: #ffb066; opacity: 0.9; }
+.eavesdrop-ground { fill: #4a3040; }
+.eavesdrop-tree { stroke: #5a3a2a; stroke-width: 5; stroke-linecap: round; fill: none; }
+.eavesdrop-leaves { fill: #4a5a3a; opacity: 0.92; }
+.eavesdrop-well { fill: #6a5a6e; stroke: #a88aa8; stroke-width: 2.5; }
+.eavesdrop-well-roof { fill: none; stroke: #c98a5a; stroke-width: 4; stroke-linecap: round; }
+.eavesdrop-rope { stroke: #e8d8b8; stroke-width: 2; }
+.eavesdrop-bucket { fill: #7a562c; stroke: #a87c40; stroke-width: 2; }
+.eavesdrop-bench { fill: #7a562c; stroke: #a87c40; stroke-width: 2; }
+.eavesdrop-bench-leg { stroke: #5a4026; stroke-width: 4; stroke-linecap: round; }
+.eavesdrop-lamp-post { stroke: #3a2c3a; stroke-width: 4; stroke-linecap: round; }
+.eavesdrop-lantern { fill: #3a2c14; stroke: #ffb98a; stroke-width: 2; }
+.eavesdrop-flame {
+    fill: #ffd98a;
+    animation: queue-flicker 0.9s ease-in-out infinite alternate;
+}
+.eavesdrop-bubbles ellipse, .eavesdrop-bubbles path {
+    fill: rgba(255,238,220,0.92); stroke: #c98a9a; stroke-width: 1.6;
+}
+.eavesdrop-people circle { fill: #e8b88a; stroke: #7a4a3a; stroke-width: 2; }
+.eavesdrop-people path { stroke: #d8c8e8; stroke-width: 4; stroke-linecap: round; fill: none; }
+.eavesdrop-people .eavesdrop-you { fill: #ffd98a; stroke: #d9a441; }
+.eavesdrop-scene p { margin: 0.35rem 0; }
+.eavesdrop-result { color: #ffd9b0; font-weight: bold; font-size: 1.05rem; }
+.eavesdrop-assembled {
+    background: rgba(255,238,220,0.10);
+    border: 1px solid #c98a9a; border-radius: 0.8rem;
+    padding: 0.7rem 0.9rem; font-size: 1.05rem;
+}
+.eavesdrop-fragments {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 0.55rem; margin: 0.7rem 0;
+}
+.eavesdrop-fragment {
+    position: relative; text-align: right;
+    border-radius: 1rem 1rem 1rem 0.25rem;
+    padding: 0.65rem 0.8rem; touch-action: manipulation;
+    background: linear-gradient(165deg, #fdf2e2, #f3ddc2);
+    border: 2px solid #c98a9a; color: #3a2430;
+    display: flex; flex-direction: column; gap: 0.15rem;
+    line-height: 1.75; min-height: 6.2rem;
+}
+.eavesdrop-fragments.quiet .eavesdrop-fragment {
+    background: linear-gradient(165deg, #e8dcec, #d8c8dc);
+    border-color: #9a7aa8; min-height: 0;
+}
+button.eavesdrop-fragment:hover:not(:disabled) { border-color: #ffb98a; }
+button.eavesdrop-fragment.selected {
+    background: linear-gradient(165deg, #ffe3ae, #ffcf87);
+    border-color: #d9a441;
+    box-shadow: 0 0 0 2px rgba(217,164,65,0.45);
+}
+.eavesdrop-speaker { font-weight: bold; color: #7a3450; }
+.eavesdrop-speaker small { font-weight: normal; color: #8a5a68; }
+.eavesdrop-text { font-size: 1rem; }
+.eavesdrop-clue { font-size: 0.82rem; color: #8a5a68; }
+.eavesdrop-picked {
+    align-self: flex-start; background: #d9a441; color: #241a08;
+    border-radius: 999px; padding: 0 0.6rem;
+    font-size: 0.8rem; font-weight: bold;
+}
+.eavesdrop-start, .eavesdrop-assemble {
+    width: 100%; padding: 0.9rem; font-size: 1.1rem;
+    border-radius: 0.8rem; touch-action: manipulation; margin-top: 0.5rem;
+}
+@media (max-width: 640px) {
+    .eavesdrop-scene { padding: 0.8rem; }
+    .eavesdrop-fragments { grid-template-columns: 1fr; }
+    .eavesdrop-fragment { min-height: 0; padding: 0.75rem 0.85rem; }
+    .eavesdrop-text { font-size: 1.02rem; }
+}

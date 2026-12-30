@@ -1087,6 +1087,72 @@ public sealed class GameSession
         return view;
     }
 
+    // ------------------------------------------------ square eavesdropping
+    // Place mini-game: evening talk in the square, pieced into
+    // one story. The rules live in Simulation
+    // (SquareEavesdrop.cs); the session only gates where the
+    // player stands and writes the result into the diary.
+
+    /// <summary>Whether the evening talk can be heard here, and
+    /// if not, why.</summary>
+    public EavesdropStatus EavesdropStatus => PlayerDown
+        ? new EavesdropStatus(false, "بیهوشی و نمی‌توانی به حرف‌های میدان گوش بدهی.")
+        : _simulation.EavesdropAvailability(
+            CurrentDay, PlayerLocationId, CurrentPart);
+
+    public EavesdropView? CurrentEavesdrop => _simulation.CurrentEavesdrop;
+
+    public EavesdropView StartEavesdrop()
+    {
+        EavesdropView view = PlayerDown
+            ? _simulation.StartEavesdrop(CurrentDay, "nowhere", CurrentPart)
+            : _simulation.StartEavesdrop(
+                CurrentDay, PlayerLocationId, CurrentPart);
+        if (view.Stage == EavesdropStage.Listening)
+            Log("عصر در میدان کنار چاه نشستی تا حرف‌های مردم را بشنوی.");
+        return view;
+    }
+
+    public EavesdropView ToggleEavesdropFragment(int index) =>
+        _simulation.ToggleEavesdropFragment(index);
+
+    public EavesdropView AssembleEavesdrop() =>
+        _simulation.AssembleEavesdrop();
+
+    public EavesdropView KeepEavesdrop()
+    {
+        EavesdropView view = _simulation.KeepEavesdrop(CurrentDay);
+        if (view.Stage == EavesdropStage.Done)
+            Log($"شنود میدان: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    public EavesdropView SpreadEavesdrop()
+    {
+        EavesdropView view = _simulation.SpreadEavesdrop(CurrentDay);
+        if (view.Stage == EavesdropStage.Done)
+            Log($"شنود میدان: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    /// <summary>Developer mode only: evening in the square with
+    /// a real secret in people's mouths, so the scene can be
+    /// seen without waiting for the village to produce news.</summary>
+    public string DeveloperEavesdropSetup()
+    {
+        if (!IsDeveloperMode)
+            return "این دکمه فقط در حالت توسعه‌دهنده است.";
+        CurrentPart = DayPart.Evening;
+        PlayerLocationId = "square";
+        Player.LocationId = "square";
+        _simulation.AssignLocations(CurrentDay,
+            drought: CurrentDay is >= 31 and <= 60, CurrentPart);
+        string message = _simulation.DeveloperEavesdropSetup(CurrentDay);
+        MarkPeopleHereSeen();
+        Log(message);
+        return message;
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

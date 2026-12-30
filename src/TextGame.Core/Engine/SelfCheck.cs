@@ -1923,6 +1923,161 @@ public static class SelfCheck
                             - ironBefore) < 1e-9;
         });
 
+        static GameSession EavesdropSession(bool withNews = true)
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "square";
+            s.Player.LocationId = "square";
+            s.CurrentPart = DayPart.Evening;
+            foreach (string id in new[]
+                     { "sara", "yusuf", "mina", "esmail",
+                       "amirhossein", "davud", "rostam", "bahram", "arman" })
+                s.PersonById(id).LocationId = "square";
+            if (withNews)
+            {
+                EventSystem.Teach(s.PersonById("sara"), "bahram-cellar",
+                    KnowledgeSource.Witnessed, 0.9, s.CurrentDay,
+                    "گندم زیر خانه بهرام پنهان است.");
+                EventSystem.Teach(s.PersonById("yusuf"), "bahram-cellar",
+                    KnowledgeSource.Told, 0.8, s.CurrentDay,
+                    "کیسه‌ها شبانه زیر خانه بهرام می‌روند.");
+            }
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        static bool IsTrueFragment(EavesdropFragmentView f) =>
+            f.ClueFa.Contains("جزئیات مشخص");
+
+        Check("شنود میدان: چیدن درست دانش شایعه‌ای می‌دهد، نه مدرک قطعی", () =>
+        {
+            GameSession s = EavesdropSession();
+            EavesdropView view = s.StartEavesdrop();
+            if (view.Stage != EavesdropStage.Listening) return false;
+            foreach (EavesdropFragmentView f in view.Fragments
+                         .Where(IsTrueFragment))
+                view = s.ToggleEavesdropFragment(f.Index);
+            if (view.SelectedCount != 3) return false;
+            view = s.AssembleEavesdrop();
+            if (view.Stage != EavesdropStage.Assembled
+                || !view.AssembledFa.Contains("بهرام")) return false;
+            view = s.KeepEavesdrop();
+            bool learned = s.Player.Knowledge.TryGetValue(
+                    "bahram-cellar", out KnowledgeEntry? entry)
+                && entry.Source == KnowledgeSource.Rumor
+                && entry.Confidence is >= 0.5 and < 0.8;
+            // The rumour is usable in the evidence loop, at
+            // rumour strength only.
+            EvidenceView evidence = s.EvidenceFor("bahram");
+            bool usable = evidence.Options.Any(o =>
+                o.SecretId == "bahram-cellar" && o.MaxLevel == 1);
+            return view.Stage == EavesdropStage.Done && learned && usable;
+        });
+
+        Check("شنود میدان: چیدن اشتباه و پخشش کینه بی‌گناه و شایعه تحریف‌شده می‌سازد", () =>
+        {
+            GameSession s = EavesdropSession();
+            Person arman = s.PersonById("arman");
+            double relBefore = RelationshipSystem.Get(arman, "player");
+            EavesdropView view = s.StartEavesdrop();
+            foreach (EavesdropFragmentView f in view.Fragments
+                         .Where(f => f.ClueFa.Contains("نمی‌خواند"))
+                         .Take(2))
+                view = s.ToggleEavesdropFragment(f.Index);
+            view = s.ToggleEavesdropFragment(view.Fragments
+                .First(f => f.ClueFa.Contains("روزانه")).Index);
+            view = s.AssembleEavesdrop();
+            if (view.Stage != EavesdropStage.Assembled) return false;
+            view = s.SpreadEavesdrop();
+            bool grudge = RelationshipSystem.GrudgeOf(arman, "player") > 0
+                && RelationshipSystem.Get(arman, "player") < relBefore
+                && arman.Memory.Any(m => m.Contains("نادرست"));
+            bool walked = s.People.Any(p =>
+                p.Id != "arman"
+                && p.Knowledge.ContainsKey("false-rumor-arman"));
+            bool weak = s.Player.Knowledge.TryGetValue(
+                    "bahram-cellar", out KnowledgeEntry? entry)
+                && entry.Source == KnowledgeSource.Suspected
+                && entry.Confidence < 0.5;
+            return view.Stage == EavesdropStage.Done
+                && view.ResultLabelFa.Contains("تحریف")
+                && grudge && walked && weak;
+        });
+
+        Check("شنود میدان: عصر بی‌خبر خبر جعلی نمی‌دهد", () =>
+        {
+            GameSession s = EavesdropSession(withNews: false);
+            EavesdropView view = s.StartEavesdrop();
+            if (view.Stage != EavesdropStage.Quiet) return false;
+            bool onlyChatter = view.Fragments.Count > 0
+                && view.Fragments.All(f =>
+                    f.ClueFa.Contains("روزانه"));
+            view = s.AssembleEavesdrop();
+            bool noStory = view.Stage == EavesdropStage.Quiet
+                && view.AssembledFa.Length == 0;
+            s.KeepEavesdrop();
+            s.SpreadEavesdrop();
+            return onlyChatter && noStory
+                && !s.Player.Knowledge.ContainsKey("bahram-cellar")
+                && s.People.All(p =>
+                    !p.Knowledge.Keys.Any(k =>
+                        k.StartsWith("false-rumor")));
+        });
+
+        Check("شنود میدان: محدودیت روزانه، ریست نشدن و ساعت و جای اشتباه", () =>
+        {
+            GameSession s = EavesdropSession();
+            EavesdropView view = s.StartEavesdrop();
+            view = s.ToggleEavesdropFragment(
+                view.Fragments.First(IsTrueFragment).Index);
+            // Leaving and returning resumes the same listening.
+            s.PlayerLocationId = "market";
+            s.PlayerLocationId = "square";
+            EavesdropView resumed = s.StartEavesdrop();
+            if (resumed.Stage != EavesdropStage.Listening
+                || resumed.SelectedCount != 1) return false;
+            foreach (EavesdropFragmentView f in resumed.Fragments
+                         .Where(f => IsTrueFragment(f) && !f.Selected))
+                resumed = s.ToggleEavesdropFragment(f.Index);
+            s.AssembleEavesdrop();
+            s.KeepEavesdrop();
+            bool secondRefused =
+                s.StartEavesdrop().Stage == EavesdropStage.Closed
+                && !s.EavesdropStatus.Available;
+            GameSession morning = EavesdropSession();
+            morning.CurrentPart = DayPart.Morning;
+            bool wrongHour = !morning.EavesdropStatus.Available
+                && morning.StartEavesdrop().Stage
+                    == EavesdropStage.Closed;
+            GameSession market = EavesdropSession();
+            market.PlayerLocationId = "market";
+            bool wrongPlace = !market.EavesdropStatus.Available
+                && market.StartEavesdrop().Stage
+                    == EavesdropStage.Closed;
+            return secondRefused && wrongHour && wrongPlace;
+        });
+
+        Check("شنود میدان: ورودی نامعتبر دانش و خبر خلق نمی‌کند", () =>
+        {
+            GameSession s = EavesdropSession();
+            EavesdropView view = s.StartEavesdrop();
+            view = s.ToggleEavesdropFragment(-1);
+            view = s.ToggleEavesdropFragment(999);
+            if (view.SelectedCount != 0) return false;
+            view = s.AssembleEavesdrop();
+            if (view.Stage != EavesdropStage.Listening) return false;
+            s.SpreadEavesdrop();
+            s.KeepEavesdrop();
+            if (s.Player.Knowledge.ContainsKey("bahram-cellar"))
+                return false;
+            foreach (EavesdropFragmentView f in view.Fragments.Take(4))
+                view = s.ToggleEavesdropFragment(f.Index);
+            return view.SelectedCount == 3
+                && !s.Player.Knowledge.ContainsKey("bahram-cellar")
+                && s.People.All(p =>
+                    RelationshipSystem.GrudgeOf(p, "player") == 0);
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

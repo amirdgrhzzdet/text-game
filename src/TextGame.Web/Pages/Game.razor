@@ -881,6 +881,138 @@
                         }
                     </section>
                 }
+                @if (_session.PlayerLocationId == "square")
+                {
+                    <section class="eavesdrop-scene" aria-label="شنود میدان در عصر و چیدن خبر">
+                        <div class="eavesdrop-head">
+                            <h3>میدان عصرگاهی؛ حرف‌های دور چاه</h3>
+                            @if (_eavesdrop is { Stage: EavesdropStage.Listening })
+                            {
+                                <span class="eavesdrop-count">
+                                    تکه‌های انتخاب‌شده: @Fa(_eavesdrop.SelectedCount) از @Fa(_eavesdrop.NeededCount)
+                                </span>
+                            }
+                        </div>
+                        <div class="eavesdrop-art" aria-hidden="true">
+                            <svg viewBox="0 0 360 150" focusable="false">
+                                <circle cx="306" cy="42" r="20" class="eavesdrop-sun" />
+                                <path d="M0 118 Q90 96 180 112 T360 108 V150 H0 Z" class="eavesdrop-ground" />
+                                <path d="M52 118 V58 M52 78 L30 56 M52 70 L76 48 M52 88 L34 74" class="eavesdrop-tree" />
+                                <circle cx="52" cy="44" r="26" class="eavesdrop-leaves" />
+                                <circle cx="30" cy="56" r="16" class="eavesdrop-leaves" />
+                                <circle cx="76" cy="54" r="17" class="eavesdrop-leaves" />
+                                <rect x="150" y="96" width="60" height="24" rx="4" class="eavesdrop-well" />
+                                <path d="M146 96 L180 72 L214 96" class="eavesdrop-well-roof" />
+                                <line x1="180" y1="78" x2="180" y2="98" class="eavesdrop-rope" />
+                                <rect x="172" y="98" width="16" height="12" rx="2" class="eavesdrop-bucket" />
+                                <rect x="96" y="122" width="52" height="7" rx="3" class="eavesdrop-bench" />
+                                <rect x="224" y="122" width="52" height="7" rx="3" class="eavesdrop-bench" />
+                                <line x1="104" y1="129" x2="104" y2="140" class="eavesdrop-bench-leg" />
+                                <line x1="140" y1="129" x2="140" y2="140" class="eavesdrop-bench-leg" />
+                                <line x1="232" y1="129" x2="232" y2="140" class="eavesdrop-bench-leg" />
+                                <line x1="268" y1="129" x2="268" y2="140" class="eavesdrop-bench-leg" />
+                                <line x1="250" y1="60" x2="250" y2="122" class="eavesdrop-lamp-post" />
+                                <rect x="241" y="44" width="18" height="22" rx="4" class="eavesdrop-lantern" />
+                                <circle cx="250" cy="55" r="6" class="eavesdrop-flame" />
+                                <g class="eavesdrop-bubbles">
+                                    <ellipse cx="118" cy="34" rx="30" ry="13" />
+                                    <path d="M104 44 l-6 12 l16-8 Z" />
+                                    <ellipse cx="196" cy="24" rx="24" ry="11" />
+                                    <path d="M188 33 l-4 11 l13-7 Z" />
+                                    <ellipse cx="292" cy="86" rx="26" ry="12" />
+                                    <path d="M282 95 l-5 11 l14-7 Z" />
+                                </g>
+                                <g class="eavesdrop-people">
+                                    <circle cx="112" cy="106" r="7" /><path d="M112 113 v14 M112 118 l-9 7 M112 118 l9 7" />
+                                    <circle cx="240" cy="106" r="7" /><path d="M240 113 v14 M240 118 l-9 7 M240 118 l9 7" />
+                                    <circle cx="180" cy="128" r="7" class="eavesdrop-you" /><path d="M180 135 v12" />
+                                </g>
+                            </svg>
+                        </div>
+                        @if (_session.IsDeveloperMode)
+                        {
+                            <div class="choices">
+                                <button @onclick="DeveloperEavesdropSetup">شنود آزمایشی توسعه‌دهنده (راز زیرزمین در دهان مردم میدان)</button>
+                            </div>
+                        }
+                        @if (_eavesdrop is null || _eavesdrop.Stage is EavesdropStage.Done or EavesdropStage.Quiet or EavesdropStage.Closed)
+                        {
+                            @if (_eavesdrop is not null && _eavesdrop.Stage is EavesdropStage.Done or EavesdropStage.Quiet)
+                            {
+                                <p class="eavesdrop-result">@Fa(_eavesdrop.ResultLabelFa)</p>
+                                <p>@Fa(_eavesdrop.MessageFa)</p>
+                                @if (_eavesdrop.Stage == EavesdropStage.Quiet)
+                                {
+                                    <div class="eavesdrop-fragments quiet">
+                                        @foreach (EavesdropFragmentView fragment in _eavesdrop.Fragments)
+                                        {
+                                            <div class="eavesdrop-fragment">
+                                                <span class="eavesdrop-speaker">@fragment.SpeakerName</span>
+                                                <span class="eavesdrop-text">@Fa(fragment.TextFa)</span>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else if (_session.EavesdropStatus.Available)
+                            {
+                                <p>عصر مردم دور چاه و نیمکت‌ها جمع می‌شوند و خبر روستا میان حرف‌هایشان می‌چرخد. تکه‌های درست یک خبر را از حدس و اغراق و حرف روزمره جدا کن؛ خبر چیده‌شده را می‌توانی پخش کنی یا در دلت نگه داری.</p>
+                            }
+                            @if (!_session.EavesdropStatus.Available)
+                            {
+                                <p class="muted">@Fa(_session.EavesdropStatus.ReasonFa)</p>
+                            }
+                            else
+                            {
+                                <button class="primary eavesdrop-start" disabled="@_session.PlayerDown" @onclick="StartEavesdrop">
+                                    کنار چاه بنشین و گوش بده
+                                </button>
+                            }
+                        }
+                        else if (_eavesdrop.Stage == EavesdropStage.Listening)
+                        {
+                            <p>@Fa(_eavesdrop.MessageFa)</p>
+                            <div class="eavesdrop-fragments" role="group" aria-label="تکه‌های حرف مردم">
+                                @foreach (EavesdropFragmentView fragment in _eavesdrop.Fragments)
+                                {
+                                    <button class="eavesdrop-fragment @(fragment.Selected ? "selected" : "")"
+                                            aria-pressed="@fragment.Selected"
+                                            disabled="@_session.PlayerDown"
+                                            @onclick="() => ToggleEavesdropFragment(fragment.Index)">
+                                        <span class="eavesdrop-speaker">@fragment.SpeakerName <small>(@Fa(fragment.ReliabilityFa))</small></span>
+                                        <span class="eavesdrop-text">@Fa(fragment.TextFa)</span>
+                                        <span class="eavesdrop-clue">@Fa(fragment.ClueFa)</span>
+                                        @if (fragment.Selected)
+                                        {
+                                            <span class="eavesdrop-picked">در خبر توست</span>
+                                        }
+                                    </button>
+                                }
+                            </div>
+                            <button class="primary eavesdrop-assemble"
+                                    disabled="@(_session.PlayerDown || _eavesdrop.SelectedCount != _eavesdrop.NeededCount)"
+                                    @onclick="AssembleEavesdrop">
+                                خبر را بچین (@Fa(_eavesdrop.SelectedCount) از @Fa(_eavesdrop.NeededCount) تکه)
+                            </button>
+                        }
+                        else if (_eavesdrop.Stage == EavesdropStage.Assembled)
+                        {
+                            <p class="eavesdrop-result">@Fa(_eavesdrop.ResultLabelFa)</p>
+                            <p class="eavesdrop-assembled">@Fa(_eavesdrop.AssembledFa)</p>
+                            <p>@Fa(_eavesdrop.MessageFa)</p>
+                            <div class="choices">
+                                <button class="primary eavesdrop-spread" disabled="@_session.PlayerDown" @onclick="SpreadEavesdrop">
+                                    همین‌جا میان مردم پخشش کن
+                                    <small>خبر در روستا می‌چرخد؛ اگر اشتباه چیده باشی، به خودت برمی‌گردد.</small>
+                                </button>
+                                <button class="eavesdrop-keep" disabled="@_session.PlayerDown" @onclick="KeepEavesdrop">
+                                    در دلت نگه دار
+                                    <small>حرف مردم می‌ماند، نه مدرک؛ بعداً می‌شود رویش کرد.</small>
+                                </button>
+                            </div>
+                        }
+                    </section>
+                }
                 @if (_session.PlayerLocationId is "smithy" or "market")
                 {
                     string sellerId = _session.PlayerLocationId == "smithy" ? "davud" : "nader";
@@ -1557,6 +1689,7 @@
     private BakeryQueueView? _queue;
     private ForgeView? _forge;
     private MineDigView? _mineDig;
+    private EavesdropView? _eavesdrop;
     private CouncilView? _council;
     private EvidenceView? _evidence;
     private BattleBoardView? _board;
@@ -2142,6 +2275,64 @@
         : _forge.Heat >= 55 ? 2
         : _forge.Heat >= 35 ? 1
         : 0;
+
+    // Square eavesdropping presentation only: the fragments,
+    // the story and every consequence live in Core
+    // (SquareEavesdrop.cs).
+    private void StartEavesdrop()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _eavesdrop = _session.StartEavesdrop();
+            if (_eavesdrop.Stage != EavesdropStage.Listening)
+                Say(_eavesdrop.MessageFa);
+        });
+    }
+
+    private void ToggleEavesdropFragment(int index)
+    {
+        if (_session is null) return;
+        Guard(() => _eavesdrop = _session.ToggleEavesdropFragment(index));
+    }
+
+    private void AssembleEavesdrop()
+    {
+        if (_session is null) return;
+        Guard(() => _eavesdrop = _session.AssembleEavesdrop());
+    }
+
+    private void KeepEavesdrop()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _eavesdrop = _session.KeepEavesdrop();
+            if (_eavesdrop.Stage == EavesdropStage.Done)
+                Say(_eavesdrop.MessageFa);
+        });
+    }
+
+    private void SpreadEavesdrop()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _eavesdrop = _session.SpreadEavesdrop();
+            if (_eavesdrop.Stage == EavesdropStage.Done)
+                Say(_eavesdrop.MessageFa);
+        });
+    }
+
+    private void DeveloperEavesdropSetup()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            Say(_session.DeveloperEavesdropSetup());
+            _eavesdrop = null;
+        });
+    }
 
     // Mine digging presentation only: the face, the signs, the
     // roof and every consequence live in Core (MineDig.cs).
