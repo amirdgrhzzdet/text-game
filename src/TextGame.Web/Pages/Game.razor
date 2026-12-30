@@ -146,8 +146,31 @@
         </nav>
 
         <section class="objective">
-            <b>@T("objective.label")</b> @ObjectiveText
+            <b>@T("objective.label")</b> @_session.TodayGoal.HeadlineFa
+            <ul class="subgoals">
+                @foreach (DailySubGoal step in _session.TodayGoal.SubGoals)
+                {
+                    <li class="@(step.Done ? "done" : "")">
+                        <span aria-hidden="true">@(step.Done ? "✓" : "○")</span>
+                        @step.TextFa
+                        @if (step.ProgressLabelFa.Length > 0)
+                        {
+                            <b class="subgoal-progress">@step.ProgressLabelFa</b>
+                        }
+                    </li>
+                }
+            </ul>
         </section>
+
+        @if (_lastMessage is not null)
+        {
+            <section class="last-message" role="status">
+                @foreach (string part in _lastMessage.Split('\n'))
+                {
+                    <p>@Fa(part)</p>
+                }
+            </section>
+        }
 
         <section class="cases" aria-label="پرونده‌های روستا">
             <div class="case-tabs" role="tablist" aria-label="انتخاب پرونده">
@@ -1295,8 +1318,9 @@
                     </div>
                 }
                 <div class="row">
-                    <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work">
-                        کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : "")
+                    <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work"
+                            title="@_session.WorkUnavailableReasonFa">
+                        کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : _session.HasDailyWorkHere ? "" : " — اینجا کار نیست")
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="EatFood">
                         غذا بخور و جانت را برگردان
@@ -1944,6 +1968,10 @@
     private DateTime _scaleStartedAt;
     private double _stoppedPosition = 0.5;
     private readonly List<string> _narrative = new();
+    // The latest result, shown under today's goal on every tab:
+    // a button's answer must never land only in the events tab
+    // while the player is standing on the map.
+    private string? _lastMessage;
 
     private static string Icon(string id) => id switch
     {
@@ -1982,7 +2010,10 @@
     private void Say(string text)
     {
         if (!string.IsNullOrWhiteSpace(text))
+        {
             _narrative.Insert(0, text.Trim());
+            _lastMessage = text.Trim();
+        }
     }
 
     private void Guard(Action action)
@@ -2257,15 +2288,6 @@
     }
 
     private bool _girl;
-
-    private string ObjectiveText => _session is null ? "" : T(_session.CurrentDay switch
-    {
-        <= 3 => "objective.early",
-        <= 15 => "objective.settle",
-        <= 30 => "objective.beforeDrought",
-        <= 60 => "objective.drought",
-        _ => "objective.after",
-    });
 
     private void PlayerAppearance(bool strict)
     {
@@ -2824,13 +2846,16 @@
             (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
             foreach (string note in notes) Say(note);
             foreach (string scene in report.Scenes) Say(scene);
-            Say(_session.IsDeveloperMode
-                ? $"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
-                  $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
-                  $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد."
-                : $"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
-                  $"{_session.VillageFoodLabelFa} و {_session.VillageMoodLabelFa}.");
+            if (_session.IsDeveloperMode)
+                Say($"روز {Fa(report.Day)} گذشت{(report.Drought ? " (خشکسالی)" : "")}. " +
+                    $"سهمیه نان هر نفر {Fa(report.BreadRation, "0.00")} و آش {Fa(report.PorridgeRation, "0.00")} بود؛ " +
+                    $"{Fa(report.HungryCount)} نفر گرسنه ماندند و رضایت میانگین {Fa(report.MeanSatisfaction, "0.0")} شد.");
             Say(_session.LocationInfo());
+            // The morning consequences last, so they are what the
+            // player wakes up reading — not buried under the place
+            // description or in another tab.
+            if (_session.LastMorningReportFa.Count > 0)
+                Say(string.Join("\n", _session.LastMorningReportFa));
         });
     }
 

@@ -312,6 +312,19 @@ public sealed class GameSession
     public IReadOnlyList<VillageCase> VillageCases =>
         VillageCaseBoard.For(this);
 
+    /// <summary>Today's goal, derived from the player's real state
+    /// (food, money, people, promise, cases, council seat) so it
+    /// changes as the player acts instead of repeating one sentence
+    /// for days. No new save field.</summary>
+    public DailyGoal TodayGoal => DailyGoalBoard.For(this);
+
+    /// <summary>What changed overnight, in plain words, from the
+    /// last AdvanceDay. Derived during that call and kept only on
+    /// the session: an old save loads with no morning report until
+    /// its first new day, and nothing is written into the save.</summary>
+    public IReadOnlyList<string> LastMorningReportFa { get; internal set; }
+        = [];
+
     public string PoliticsStatusFa => _simulation.PoliticsStatusFa(
         playerView: !IsDeveloperMode, developerView: IsDeveloperMode)
         + " " + _simulation.GovernanceStatusFa(IsDeveloperMode);
@@ -658,7 +671,7 @@ public sealed class GameSession
         {
             info = PlayerLocationId switch
             {
-                "bakery" => $"نان امروز {VillageFoodLabelFa} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه. " +
+                "bakery" => $"{VillageFoodLabelFa} | قیمت هر نان: {Prices[Good.Bread]:0.00} سکه. " +
                             "اگر همه نان را بخری، سهمیه مردم نمی‌رسد و گرسنه می‌مانند.",
                 "market" => $"آش گندم برای فروش هست | قیمت هر واحد: {Prices[Good.Porridge]:0.00} سکه | " +
                             $"قیمت آهن: {Prices[Good.Iron]:0.00} سکه.",
@@ -683,6 +696,20 @@ public sealed class GameSession
         return $"{PlayerLocation.Name} — {PlayerLocation.Description} ({CurrentPartLabel})\n{info}\n{present}\n{groups}";
     }
 
+    /// <summary>Whether daily paid work exists where the player
+    /// stands, so interfaces can say so on the button itself instead
+    /// of offering a silent dead button. The rule lives here, not in
+    /// any interface.</summary>
+    public bool HasDailyWorkHere =>
+        PlayerLocationId is "farm" or "mine" or "market";
+
+    /// <summary>Why there is no daily work here, or empty when there
+    /// is. Interfaces show this beside the work button; pressing the
+    /// button still returns the same refusal from Work().</summary>
+    public string WorkUnavailableReasonFa => HasDailyWorkHere
+        ? ""
+        : "اینجا کار روزانه‌ای نیست؛ در مزرعه، معدن یا بازار کار پیدا می‌شود.";
+
     /// <summary>A day of paid work where the player stands, once per day.</summary>
     public string Work()
     {
@@ -696,7 +723,7 @@ public sealed class GameSession
             _ => "",
         };
         if (kind.Length == 0)
-            return "اینجا کار روزانه‌ای نیست؛ در مزرعه، معدن یا بازار کار پیدا می‌شود.";
+            return WorkUnavailableReasonFa;
         if (!_simulation.TrySpendEnergy(Simulation.EnergyCostWork,
                 "کار روزانه", out string refusal))
             return refusal;
@@ -1426,6 +1453,9 @@ public sealed class GameSession
     public (DayReport Report, IReadOnlyList<string> Notes) AdvanceDay()
     {
         var notes = new List<string>();
+        // The village as the player leaves it tonight, so the
+        // morning report can name what actually changed overnight.
+        MorningReport.Snapshot beforeSleep = MorningReport.Capture(this);
 
         bool fedTonight = true;
         if (_simulation.PlayerEatMeat())
@@ -1493,9 +1523,29 @@ public sealed class GameSession
             Log(note);
         }
 
+        // Morning consequences, derived from the overnight change:
+        // the player's own food first, then price, hunger, mood,
+        // cases and regard. Interfaces show this where the player
+        // actually is, instead of burying it in a diary tab.
+        LastMorningReportFa =
+            MorningReport.Build(this, beforeSleep, report);
+
+        // The journal line names this day's facts — who went
+        // hungry, whether the player's bag is empty — instead of
+        // repeating one identical sentence every morning.
+        string hungryPart = report.HungryCount > 0
+            ? $"{FaDigits.Of(report.HungryCount)} نفر گرسنه ماندند"
+            : "کسی گرسنه نماند";
+        string bagPart = DailyGoalBoard.FoodUnits(Player) == 0
+            ? " و کیسه‌ات خالی است"
+            : "";
+        string shelvesPart = report.HungryCount == 0
+                && Stock(Good.Bread) / Math.Max(1, VillagePopulation) < 0.45
+            ? "انبار نان روستا خالی شده است"
+            : VillageFoodLabelFa;
         Log(IsDeveloperMode
-            ? $"روز {report.Day} گذشت؛ جیره نان روستا {report.BreadRation:0.00} و رضایت میانگین {report.MeanSatisfaction:0.0} بود."
-            : $"روز {report.Day} گذشت؛ {VillageFoodLabelFa} و {VillageMoodLabelFa}.");
+            ? $"روز {report.Day} گذشت؛ جیره نان روستا {report.BreadRation:0.00}، {hungryPart} و رضایت میانگین {report.MeanSatisfaction:0.0} بود{bagPart}."
+            : $"روز {report.Day} گذشت؛ {shelvesPart}، {hungryPart} و {VillageMoodLabelFa}{bagPart}.");
         return (report, notes);
     }
 

@@ -194,6 +194,22 @@ button.start {
     border-radius: 0.8rem; padding: 0.6rem 1rem; margin-bottom: 1rem;
 }
 .objective b { color: var(--accent); }
+.subgoals {
+    list-style: none; margin: 0.5rem 0 0; padding: 0;
+    display: grid; gap: 0.25rem;
+}
+.subgoals li { color: var(--text); }
+.subgoals li.done { color: var(--muted); }
+.subgoals li.done .subgoal-progress { color: var(--muted); }
+.subgoal-progress { margin-inline-start: 0.4rem; }
+/* The latest result, visible on every tab right under today's
+   goal, so no button ever answers into a hidden panel. */
+.last-message {
+    background: var(--panel-2); border: 1px solid var(--line);
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 0.8rem; padding: 0.6rem 1rem; margin-bottom: 1rem;
+}
+.last-message p { margin: 0.25rem 0; }
 @media (max-width: 640px) {
     .hero { margin: 1rem auto; padding: 1.4rem 1rem; }
     .hero h2 { font-size: 1.6rem; }

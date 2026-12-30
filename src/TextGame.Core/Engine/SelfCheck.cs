@@ -2550,9 +2550,10 @@ public static class SelfCheck
         Check("گزارش صبح: نان صفر با هشدار گرسنگی و جهت قیمت گفته می‌شود", () =>
         {
             GameSession s = GameSession.NewGame(42, GameMode.Normal);
-            // Eat the last loaf tonight: the morning must say the
-            // bag is empty instead of letting bread silently hit 0.
-            s.Player.InventoryMutable[Good.Bread] = 1;
+            // Sleep through the two starting loaves: the morning
+            // after the last one must say the bag is empty instead
+            // of letting bread silently hit 0.
+            s.AdvanceDay();
             s.AdvanceDay();
             bool warned = s.LastMorningReportFa.Any(
                     line => line.Contains("کیسه‌ات خالی است"))

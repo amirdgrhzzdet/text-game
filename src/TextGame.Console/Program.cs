@@ -99,6 +99,11 @@ static int PlayGame(GameMode mode)
         WriteLine($"--- {session.ModeLabelFa} | روز {session.CurrentDay} ({session.PhaseLabel}) | {session.CurrentPartLabel} | جمعیت {session.VillagePopulation} نفر | {session.PlayerLocation.Name} | " +
                           $"پول: {session.Player.Money:0.00} سکه | نان: {session.Player.Inventory[Good.Bread]:0.0} | " +
                           $"آش: {session.Player.Inventory[Good.Porridge]:0.0} | سلامت: {session.Player.Health:0} ---");
+        WriteLine($"هدف امروز: {session.TodayGoal.HeadlineFa}");
+        foreach (DailySubGoal step in session.TodayGoal.SubGoals)
+            WriteLine($"  {(step.Done ? "✓" : "○")} {step.TextFa}" +
+                      (step.ProgressLabelFa.Length > 0
+                          ? $" ({step.ProgressLabelFa})" : ""));
         if (session.PlayerDown)
         {
             WriteLine("بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد.");
@@ -548,6 +553,8 @@ static void Advance(GameSession session)
                           $"رضایت میانگین {report.MeanSatisfaction:0.0}");
     else
         WriteLine($"قیمت نان {report.Prices[Good.Bread]:0.00} سکه است؛ {session.VillageFoodLabelFa} و {session.VillageMoodLabelFa}.");
+    foreach (string line in session.LastMorningReportFa)
+        WriteLine(line);
 }
 
 // ------------------------------------------------------------- experiment
