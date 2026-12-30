@@ -118,16 +118,28 @@ public sealed partial class Simulation
         return offers;
     }
 
-    private double HaggleAskingPrice(
-        Person seller, Good good, double quantity, int currentDay)
+    /// <summary>What the same bundle costs bought directly at the
+    /// market price, with no haggling. The haggle is anchored to
+    /// this: the opening ask sits only a little above it and the
+    /// seller's floor sits below it, so bargaining well is always
+    /// cheaper than buying direct — never a trap that costs more
+    /// than the plain purchase it replaces.</summary>
+    private double HaggleMarketPrice(Person seller, Good good, double quantity)
     {
         double market = ComputePrices()[good] * quantity;
         if (seller.Id == "nader" && NaderDiscountActive) market *= 0.9;
-        // The opening ask carries the seller's greed; a seller the
-        // player annoyed yesterday opens higher still.
-        double markup = 1.0 + seller.Traits.Greed / 400.0;
+        return market;
+    }
+
+    private double HaggleAskingPrice(
+        Person seller, Good good, double quantity, int currentDay)
+    {
+        double market = HaggleMarketPrice(seller, good, quantity);
+        // The opening ask carries a little of the seller's greed;
+        // a seller the player annoyed yesterday opens higher still.
+        double markup = 1.03 + seller.Traits.Greed / 2000.0;
         if (currentDay <= seller.ProgressOf("haggle-markup-until"))
-            markup *= 1.08;
+            markup *= 1.05;
         return Math.Round(market * markup, 2);
     }
 
@@ -202,13 +214,17 @@ public sealed partial class Simulation
         double relationship = RelationshipSystem.Get(seller, "player");
         double grudge = RelationshipSystem.GrudgeOf(seller, "player");
         bool drought = _droughtScenario && currentDay is >= 31 and <= 60;
-        double floorFactor = 0.86
+        // The floor is anchored to the direct market price, not to
+        // the inflated ask: a good haggle ends below what buying
+        // direct would have cost, and the player can feel it.
+        double marketPrice = HaggleMarketPrice(seller, good, quantity);
+        double floorFactor = 0.80
             + seller.Traits.Greed / 1000.0
             - Math.Clamp(relationship, -40, 40) / 800.0
             + Math.Min(grudge, 60) / 1200.0
             + (drought ? 0.03 : 0)
             - (seller.InventoryMutable[good] >= quantity * 6 ? 0.02 : 0);
-        floorFactor = Clamp(floorFactor, 0.80, 0.97);
+        floorFactor = Clamp(floorFactor, 0.72, 0.95);
 
         _haggle = new HaggleState
         {
@@ -217,11 +233,12 @@ public sealed partial class Simulation
             Quantity = quantity,
             AskingPrice = asking,
             CurrentPrice = Math.Round(asking * factor, 2),
-            FloorPrice = Math.Round(asking * floorFactor, 2),
+            FloorPrice = Math.Round(marketPrice * floorFactor, 2),
             PatienceLeft = patience,
             MessageFa = factor < 1.0
                 ? $"{seller.Name} گفت: «باز برگشتی؟ همان قیمت آخر سر جایش است.»"
-                : $"{seller.Name} کیسه را جلو کشید: «{quantity:0} واحد {HaggleGoodLabelFa(good)}، {asking:0.00} سکه. کمتر از این ضرر است.»",
+                : $"{seller.Name} کیسه را جلو کشید: «{quantity:0} واحد {HaggleGoodLabelFa(good)}، {asking:0.00} سکه. کمتر از این ضرر است.» " +
+                  $"(خرید مستقیم همین مقدار حدود {marketPrice:0.00} سکه است؛ چانه برای پایین‌تر از آن است.)",
         };
         SaveHagglePatience(seller, currentDay, patience);
         return HaggleViewOf(_haggle);
@@ -316,9 +333,9 @@ public sealed partial class Simulation
         };
         double cut = move switch
         {
-            HaggleMove.Gentle => 0.05,
-            HaggleMove.Bold => 0.15,
-            _ => 0.10,
+            HaggleMove.Gentle => 0.06,
+            HaggleMove.Bold => 0.13,
+            _ => 0.12,
         };
         double proposed = haggle.CurrentPrice * (1 - cut);
         haggle.PatienceLeft -= cost;
@@ -327,24 +344,28 @@ public sealed partial class Simulation
         if (proposed >= haggle.FloorPrice * 1.01)
         {
             haggle.CurrentPrice = Math.Round(proposed, 2);
-            haggle.MessageFa =
-                $"{seller.Name} مکث کرد و سر تکان داد: «باشد، {haggle.CurrentPrice:0.00} سکه. حالا بکشیمش.»";
+            Person? rivalNow = move == HaggleMove.Rival
+                ? RivalAlternative(seller, haggle.Good, haggle.Quantity)
+                : null;
+            haggle.MessageFa = rivalNow is not null
+                ? $"{seller.Name} به بساط {rivalNow.Name} نگاه کرد و زود گفت: «باشد، {haggle.CurrentPrice:0.00} سکه. پیش او نرو، همین‌جا بکشیمش.»"
+                : $"{seller.Name} مکث کرد و سر تکان داد: «باشد، {haggle.CurrentPrice:0.00} سکه. حالا بکشیمش.»";
+            haggle.MessageFa += HaggleSavedSuffix(haggle);
             seller.GoalProgressMutable["haggle-factor"] =
                 haggle.CurrentPrice / haggle.AskingPrice;
             return HaggleViewOf(haggle);
         }
 
-        // Counter: he gives up part of the gap to his floor. Greed,
-        // grudge and drought make the step smaller; a full stall and
-        // a good relationship make it bigger.
+        // Counter: he gives up part of the gap to his floor. Greed
+        // makes the step smaller; a real rival makes it bigger.
         double step = move switch
         {
-            HaggleMove.Gentle => 0.45,
-            HaggleMove.Bold => 0.30,
-            _ => relationship >= 0 ? 0.55 : 0.20,
+            HaggleMove.Gentle => 0.55,
+            HaggleMove.Bold => 0.40,
+            _ => relationship >= 0 ? 0.70 : 0.30,
         };
-        step *= 1.0 - seller.Traits.Greed / 250.0;
-        step = Clamp(step, 0.08, 0.65);
+        step *= 1.0 - seller.Traits.Greed / 500.0;
+        step = Clamp(step, 0.15, 0.75);
         double counter = haggle.CurrentPrice
             - (haggle.CurrentPrice - haggle.FloorPrice) * step;
         haggle.CurrentPrice = Math.Round(Math.Max(counter, haggle.FloorPrice), 2);
@@ -365,8 +386,20 @@ public sealed partial class Simulation
             haggle.MessageFa = rival is not null
                 ? $"{seller.Name} به بساط {rival.Name} نگاه کرد و دندان قروچه کرد: «{haggle.CurrentPrice:0.00} سکه. پیش او بروی، از این ارزان‌تر گیرت نمی‌آید.»"
                 : $"{seller.Name} اخم کرد: «{haggle.CurrentPrice:0.00} سکه. از این کمتر نمی‌شود.»";
+            haggle.MessageFa += HaggleSavedSuffix(haggle);
         }
         return HaggleViewOf(haggle);
+    }
+
+    /// <summary>The visible reward of bargaining so far: how much
+    /// the player has already shaved off the opening ask. Shown
+    /// only once it is big enough to feel.</summary>
+    private static string HaggleSavedSuffix(HaggleState haggle)
+    {
+        double saved = haggle.AskingPrice - haggle.CurrentPrice;
+        return saved >= 0.05
+            ? $" (تا اینجا {saved:0.00} سکه از قیمت اولش کم کردی.)"
+            : "";
     }
 
     /// <summary>The player pushes once too often, or walks away after
@@ -460,8 +493,13 @@ public sealed partial class Simulation
         int grade = distance <= haggle.ScaleZoneHalfWidth ? 2
             : distance <= haggle.ScaleZoneHalfWidth * 2.6 ? 1
             : 0;
-        double factor = grade switch { 2 => 0.88, 1 => 1.0, _ => 1.08 };
-        double finalPrice = Math.Round(haggle.CurrentPrice * factor, 2);
+        double factor = grade switch { 2 => 0.90, 1 => 1.0, _ => 1.05 };
+        // A clumsy scale stop can bend the agreed price up a
+        // little, but never far past the opening ask: the
+        // mini-game must not turn a won bargain into a loss
+        // bigger than not bargaining at all.
+        double finalPrice = Math.Round(Math.Min(
+            haggle.CurrentPrice * factor, haggle.AskingPrice * 1.02), 2);
 
         if (!IsActive(seller) || seller.InventoryMutable[haggle.Good] < haggle.Quantity)
         {
@@ -503,6 +541,12 @@ public sealed partial class Simulation
                 $"عقربه از وزن واقعی گذشت و {seller.Name} لبخند زد؛ " +
                 $"{haggle.Quantity:0} واحد {HaggleGoodLabelFa(haggle.Good)} برایت {finalPrice:0.00} سکه تمام شد."),
         };
+        double savedTotal = haggle.AskingPrice - finalPrice;
+        haggle.MessageFa += savedTotal >= 0.05
+            ? $" در مجموع {savedTotal:0.00} سکه از قیمت اولش ارزان‌تر بردی."
+            : savedTotal <= -0.05
+                ? $" در مجموع {-savedTotal:0.00} سکه از قیمت اولش گران‌تر شد."
+                : "";
         RelationshipSystem.Adjust(seller, Player, grade == 2 ? 2 : grade == 0 ? -1 : 1);
         RelationshipSystem.Remember(seller, currentDay, grade switch
         {

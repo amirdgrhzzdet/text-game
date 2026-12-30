@@ -1032,6 +1032,26 @@ public static class SelfCheck
                 && s.Player.Money >= 0 && nader.Money >= 0;
         });
 
+        Check("چانه بازار: چانه خوب از خرید مستقیم ارزان‌تر است و ترازوی بد دام نمی‌شود", () =>
+        {
+            // Two gentle rounds must visibly beat the opening ask,
+            // and even a bad scale stop after no bargaining at all
+            // may not push the final price far past that ask.
+            GameSession s = MarketSession();
+            HaggleView view = s.StartHaggle("nader", Good.Porridge);
+            double asking = view.AskingPrice;
+            view = s.HaggleOffer(HaggleMove.Gentle);
+            view = s.HaggleOffer(HaggleMove.Gentle);
+            if (view.CurrentPrice > asking * 0.92) return false;
+            if (!view.MessageFa.Contains("کم کردی")) return false;
+            GameSession s2 = MarketSession();
+            HaggleView open = s2.StartHaggle("nader", Good.Porridge);
+            HaggleView weighing = s2.HaggleAcceptPrice();
+            HaggleView bad = s2.HaggleSubmitScale(weighing.ScaleCenter + 0.45);
+            return bad.Stage == HaggleStage.Settled
+                && bad.FinalPrice <= open.AskingPrice * 1.02 + 0.01;
+        });
+
         static GameSession BakerySession()
         {
             GameSession s = GameSession.NewGame(42, GameMode.Normal);
