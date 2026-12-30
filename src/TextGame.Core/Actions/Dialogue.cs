@@ -580,6 +580,10 @@ public static class Dialogue
             case "نادیده-می‌گیرد": return IgnoresPlayer(session, npc);
             case "نان-دارد": return npc.InventoryMutable[Good.Bread] >= 1;
             case "نان-ندارد": return npc.InventoryMutable[Good.Bread] < 1;
+            case "توان-خرید-نان":
+                return session.Player.Money >= session.Prices[Good.Bread];
+            case "توان-خرید-نان-ندارد":
+                return session.Player.Money < session.Prices[Good.Bread];
             case "تعهد-دارد": return session.Commitment is not null;
             case "تعهد-ندارد": return session.Commitment is null;
             case "دیدار-اول": return npc.TalkCount == 0;
@@ -615,6 +619,9 @@ public static class Dialogue
                 return session.PoliticsChoices.Any(c => c.Enabled)
                        || EventSystem.Knows(npc, "michael-plot", 0.3);
         }
+        if (alt.StartsWith("انتخاب-امروز "))
+            return session.HasDone(UsedTodayKey(session, npc,
+                alt["انتخاب-امروز ".Length..].Trim()));
         if (alt.StartsWith("بازیکن-می‌داند "))
             return session.PlayerKnows(alt["بازیکن-می‌داند ".Length..].Trim());
         if (alt.StartsWith("بازیکن-نمی‌داند "))

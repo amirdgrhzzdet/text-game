@@ -390,6 +390,8 @@ internal sealed class DialogueContent
                              or "بدهکار" or "گرسنه" or "کینه-دارد" or "راز-دارد"
                              or "اتفاق-تازه" or "بحران-قدرت" or "حرف-قبلی"
                              or "سیاست-می‌داند" or "حالت-عادی" or "حالت-توسعه‌دهنده"
+                             or "توان-خرید-نان" or "توان-خرید-نان-ندارد"
+                         || IsTodayChoiceCondition(alt)
                          || IsKnowledgeCondition(alt)
                          || alt.StartsWith("انجام‌شده ") || alt.StartsWith("انجام‌نشده ")
                          || ComparisonPattern.IsMatch(alt);
@@ -398,6 +400,17 @@ internal sealed class DialogueContent
                     $"{source}: شرط «{alt}» شناخته نشد. شرط‌های مجاز در راهنما (guide-fa.md) آمده‌اند.");
         }
         return new DialogueCondition(alternatives, source);
+    }
+
+    /// <summary>«انتخاب-امروز quest»: a follow-up choice that only opens
+    /// after another choice was really made today (Yusuf's bread offer,
+    /// then accept/refuse). The id is a stable choice id.</summary>
+    private static bool IsTodayChoiceCondition(string alt)
+    {
+        if (!alt.StartsWith("انتخاب-امروز ")) return false;
+        string id = alt["انتخاب-امروز ".Length..].Trim();
+        return id.Length > 0 && id.All(c =>
+            c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
     }
 
     private static bool IsKnowledgeCondition(string alt)

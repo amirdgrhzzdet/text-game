@@ -713,6 +713,65 @@ public static class SelfCheck
                 && s.Player.InventoryMutable[Good.Bread] == playerBread;
         });
 
+        Check("دیالوگ یوسف: سلام اول و دوم، قول دوازده نان، تخفیف و کمک پنج سکه", () =>
+        {
+            // First talk of the day: Ali's busy-bakery scene; second
+            // talk the same day: his «سلام دوباره» scene.
+            GameSession s = SessionWith(GameMode.Normal, "yusuf");
+            string first = Dialogue.Start(s, "yusuf").Opening;
+            string second = Dialogue.Start(s, "yusuf").Opening;
+            bool greetings = first.Contains("نان می‌خواهید یا کاری با من دارید")
+                             && second.Contains("سلام دوباره")
+                             && Dialogue.Choose(s, "yusuf", "ask")
+                                 .Contains("چهار تا نان به من بدهید");
+            // Accept branch: a real 12-bread, 3-day commitment whose
+            // progress counts real purchases at the bakery.
+            Dialogue.Choose(s, "yusuf", "quest");
+            bool offerOpens = Dialogue.Start(s, "yusuf").Choices
+                .Any(c => c.Id == "quest-accept" && c.Enabled);
+            Dialogue.Choose(s, "yusuf", "quest-accept");
+            bool commitment = s.Commitment is { Status: CommitmentStatus.Active } c
+                              && c.Target == 12 && c.DeadlineDay == s.CurrentDay + 3;
+            s.PlayerLocationId = "bakery";
+            s.Player.LocationId = "bakery";
+            double breadBefore = s.Player.InventoryMutable[Good.Bread];
+            s.BuyBread(2);
+            bool progress = s.Commitment!.Progress == 2
+                            && s.Player.InventoryMutable[Good.Bread] == breadBefore + 2;
+            // Discount scene: real embarrassment, locked for the day.
+            string stool = Dialogue.Choose(s, "yusuf", "request");
+            bool discount = stool.Contains("چهارپایه")
+                            && Dialogue.Start(s, "yusuf").Choices
+                                .Any(ch => ch.Id == "request" && !ch.Enabled);
+            // Gift: five coins really move; with too little money the
+            // other line shows and nothing moves.
+            double yusufMoney = s.PersonById("yusuf").Money;
+            s.Player.Money = 10;
+            Dialogue.Choose(s, "yusuf", "gift");
+            bool gift = s.Player.Money == 5
+                        && s.PersonById("yusuf").Money == yusufMoney + 5;
+            GameSession poor = SessionWith(GameMode.Normal, "yusuf");
+            poor.Player.Money = 0;
+            string poorGift = Dialogue.Choose(poor, "yusuf", "gift");
+            string poorBread = Dialogue.Choose(poor, "yusuf", "buy-bread");
+            bool poorOk = poor.Player.Money == 0
+                          && poorGift.Contains("منتظرم تا پولت")
+                          && poorBread.Contains("هر وقت پولت کافی بود");
+            // Refuse branch: sharp line, relationship really falls,
+            // and no commitment starts.
+            GameSession refused = SessionWith(GameMode.Normal, "yusuf");
+            double relBefore = RelationshipSystem.Get(
+                refused.Player, "yusuf");
+            Dialogue.Choose(refused, "yusuf", "quest");
+            string refusal = Dialogue.Choose(refused, "yusuf", "quest-refuse");
+            bool refuseOk = refusal.Contains("وقتم را گرفتی")
+                            && refused.Commitment is null
+                            && RelationshipSystem.Get(refused.Player, "yusuf")
+                               < relBefore;
+            return greetings && offerOpens && commitment && progress
+                   && discount && gift && poorOk && refuseOk;
+        });
+
         Check("دیالوگ: سلام شرطی عمومی زیر سلام همیشه شخصیت گم نمی‌شود", () =>
         {
             GameSession angry = SessionWith(GameMode.Normal, "arman");
