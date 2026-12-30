@@ -42,8 +42,10 @@
                       LogicalName="content/story/intro.txt" />
     <!-- Interface language catalogs, same content/ source of truth:
          Persian is the source, English beside it with the same keys.
-         Parity is verified at startup (UiText.UseCatalogs). -->
-    <EmbeddedResource Include="../../content/i18n/ui.*.txt"
+         Parity is verified at startup (UiText.UseCatalogs). The dash in
+         ui-fa/ui-en matters: a dot (ui.en.txt) makes MSBuild treat the
+         file as a culture satellite assembly and it leaves the app. -->
+    <EmbeddedResource Include="../../content/i18n/ui-*.txt"
                       LogicalName="content/i18n/%(Filename)%(Extension)" />
   </ItemGroup>
 

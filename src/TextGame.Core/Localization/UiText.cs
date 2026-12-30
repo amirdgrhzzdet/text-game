@@ -4,8 +4,8 @@ namespace TextGame.Core;
 /// Language catalog for player-visible interface texts.
 ///
 /// Persian is the source language and stays untouched in
-/// content/i18n/ui.fa.txt; every other language lives beside it in
-/// content/i18n/ui.&lt;code&gt;.txt with exactly the same stable keys.
+/// content/i18n/ui-fa.txt; every other language lives beside it in
+/// content/i18n/ui-&lt;code&gt;.txt with exactly the same stable keys.
 /// Dialogues and core simulation texts join this same catalog in later
 /// stages, system by system, so a key never changes meaning when a new
 /// language arrives.
@@ -73,17 +73,17 @@ public static class UiText
     {
         if (!textsByLanguage.TryGetValue(SourceLanguage, out string? sourceText))
             throw new DialogueContentException(
-                "کاتالوگ زبان فارسی (content/i18n/ui.fa.txt) در محتوای برنامه نیست.");
+                "کاتالوگ زبان فارسی (content/i18n/ui-fa.txt) در محتوای برنامه نیست.");
         var parsed = new Dictionary<string, IReadOnlyDictionary<string, string>>(
             StringComparer.Ordinal)
         {
             [SourceLanguage] = Parse(
-                SourceLanguage, "content/i18n/ui.fa.txt", sourceText),
+                SourceLanguage, "content/i18n/ui-fa.txt", sourceText),
         };
         foreach ((string language, string text) in textsByLanguage)
         {
             if (language == SourceLanguage) continue;
-            var catalog = Parse(language, $"content/i18n/ui.{language}.txt", text);
+            var catalog = Parse(language, $"content/i18n/ui-{language}.txt", text);
             VerifyParity(language, parsed[SourceLanguage], catalog);
             parsed[language] = catalog;
         }

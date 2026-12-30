@@ -37,8 +37,8 @@ Dialogue.UseContentTexts(dialogues, ReadEmbedded("content/story/intro.txt"));
 var catalogs = new Dictionary<string, string>();
 foreach (string name in assembly.GetManifestResourceNames())
 {
-    if (!name.StartsWith("content/i18n/ui.") || !name.EndsWith(".txt")) continue;
-    string code = name["content/i18n/ui.".Length..^".txt".Length];
+    if (!name.StartsWith("content/i18n/ui-") || !name.EndsWith(".txt")) continue;
+    string code = name["content/i18n/ui-".Length..^".txt".Length];
     catalogs[code] = ReadEmbedded(name);
 }
 UiText.UseCatalogs(catalogs);

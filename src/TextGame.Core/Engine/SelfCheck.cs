@@ -2507,26 +2507,125 @@ public static class SelfCheck
                 && partOk && woke && loaded.Energy.Value == 100;
         });
 
+        Check("هدف امروز پویاست: با وضعیت بازیکن عوض می‌شود و پیشرفت شمرده می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            DailyGoal fresh = s.TodayGoal;
+            bool freshOk = fresh.HeadlineFa.Contains("حرف بزن")
+                && fresh.SubGoals.Any(g => g.Id == "food" && g.Done
+                    && g.ProgressLabelFa == "۲/۲")
+                && fresh.SubGoals.Any(g => g.Id == "people"
+                    && g.Progress == 0 && g.Target == 3
+                    && g.ProgressLabelFa == "۰/۳");
+
+            // One conversation moves the count, visibly.
+            s.RememberDialogueChoice("yusuf", "سلام");
+            bool counted = s.TodayGoal.SubGoals.Any(g => g.Id == "people"
+                && g.Progress == 1 && g.ProgressLabelFa == "۱/۳");
+
+            // An empty bag outranks everything else.
+            s.Player.InventoryMutable[Good.Bread] = 0;
+            bool hungryFirst = s.TodayGoal.HeadlineFa
+                .Contains("چیزی برای خوردن نداری");
+
+            // Fed and acquainted, the next step is friendship…
+            s.Player.InventoryMutable[Good.Bread] = 2;
+            s.RememberDialogueChoice("sara", "سلام");
+            s.RememberDialogueChoice("farhad", "سلام");
+            bool friendNext = s.TodayGoal.HeadlineFa.Contains("دوست");
+
+            // …and with friends but no coin, it is work. The same
+            // sentence is never simply repeated day after day.
+            RelationshipSystem.Adjust(
+                s.PersonById("sara"), s.Player, 25);
+            RelationshipSystem.Adjust(
+                s.PersonById("farhad"), s.Player, 25);
+            s.Player.Money = 5;
+            bool workNext = s.TodayGoal.HeadlineFa.Contains("کار کن");
+            return freshOk && counted && hungryFirst && friendNext
+                && workNext
+                && fresh.HeadlineFa != s.TodayGoal.HeadlineFa;
+        });
+
+        Check("گزارش صبح: نان صفر با هشدار گرسنگی و جهت قیمت گفته می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            // Eat the last loaf tonight: the morning must say the
+            // bag is empty instead of letting bread silently hit 0.
+            s.Player.InventoryMutable[Good.Bread] = 1;
+            s.AdvanceDay();
+            bool warned = s.LastMorningReportFa.Any(
+                    line => line.Contains("کیسه‌ات خالی است"))
+                && s.LastMorningReportFa.Any(
+                    line => line.Contains("قیمت نان"))
+                && s.LastMorningReportFa.Any(
+                    line => line.Contains("گرسنه"));
+            // The journal line names this day's facts, bag included.
+            bool journalSpecific = s.ActionLog[^1].Contains("کیسه‌ات خالی است")
+                && (s.ActionLog[^1].Contains("نفر گرسنه ماندند")
+                    || s.ActionLog[^1].Contains("کسی گرسنه نماند"));
+            // A second hungry night still warns, with the streak.
+            s.AdvanceDay();
+            bool stillWarned = s.LastMorningReportFa.Any(
+                line => line.Contains("کیسه‌ات خالی است"));
+            return warned && journalSpecific && stillWarned
+                && s.Player.Inventory[Good.Bread] == 0;
+        });
+
+        Check("کار روزانه در نانوایی: رد کردن هسته روشن گفته می‌شود، دکمه مرده نیست", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "bakery";
+            s.Player.LocationId = "bakery";
+            bool refused = !s.HasDailyWorkHere
+                && s.WorkUnavailableReasonFa.Contains("مزرعه")
+                && s.Work() == s.WorkUnavailableReasonFa;
+            bool noDuplicate = !s.LocationInfo()
+                .Contains("نان امروز نان");
+            s.PlayerLocationId = "farm";
+            s.Player.LocationId = "farm";
+            bool farmWorks = s.HasDailyWorkHere
+                && s.WorkUnavailableReasonFa.Length == 0;
+            return refused && noDuplicate && farmWorks;
+        });
+
+        Check("هدف و گزارش صبح فیلد ذخیره تازه ندارند و ذخیره قدیمی بار می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.AdvanceDay();
+            string json = SaveGame.ToJson(s);
+            bool noNewFields = !json.Contains("TodayGoal")
+                && !json.Contains("LastMorningReport")
+                && !json.Contains("DailyGoal");
+            GameSession loaded = SaveGame.FromJson(
+                json, "تست ذخیره هدف امروز");
+            bool loadsClean = loaded.LastMorningReportFa.Count == 0
+                && loaded.TodayGoal.SubGoals.Count >= 3;
+            loaded.AdvanceDay();
+            bool reportAfterLoad = loaded.LastMorningReportFa.Count > 0;
+            return noNewFields && loadsClean && reportAfterLoad;
+        });
+
         Check("چندزبانه: کاتالوگ فارسی و انگلیسی هم‌کلیدند و زبان داخل ذخیره نیست", () =>
         {
             // Parity: same keys pass, a missing or extra key is a
             // clear error instead of a half-translated screen.
-            var fa = UiText.Parse("fa", "ui.fa.txt",
+            var fa = UiText.Parse("fa", "ui-fa.txt",
                 "hero.enter = ورود\ntabs.map = نقشه\n");
-            var en = UiText.Parse("en", "ui.en.txt",
+            var en = UiText.Parse("en", "ui-en.txt",
                 "hero.enter = Enter\ntabs.map = Map\n");
             UiText.VerifyParity("en", fa, en);
             bool missingCaught = false;
             try
             {
                 UiText.VerifyParity("en", fa,
-                    UiText.Parse("en", "ui.en.txt", "hero.enter = Enter\n"));
+                    UiText.Parse("en", "ui-en.txt", "hero.enter = Enter\n"));
             }
             catch (DialogueContentException) { missingCaught = true; }
             bool duplicateCaught = false;
             try
             {
-                UiText.Parse("fa", "ui.fa.txt", "a.b = یک\na.b = دو\n");
+                UiText.Parse("fa", "ui-fa.txt", "a.b = یک\na.b = دو\n");
             }
             catch (DialogueContentException) { duplicateCaught = true; }
 
