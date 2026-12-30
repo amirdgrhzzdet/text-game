@@ -102,7 +102,9 @@
                 <a href="guide.html">راهنمای بازی آذرکوه</a>
             </nav>
             <p>آذرکوه در itch.io هم صفحه دارد؛ آنجا می‌توانی معرفی بازی و نظر بازیکن‌ها را ببینی: <a href="https://azarkuh.itch.io/azarkuh">صفحه آذرکوه در itch.io</a></p>
-            <p>روستای آذرکوه دارد بیدار می‌شود…</p>
+            <p id="loading-status" role="status">روستای آذرکوه دارد بیدار می‌شود…</p>
+            <div class="loading-bar" aria-hidden="true"><div id="loading-fill"></div></div>
+            <p class="loading-note">دکمه‌های بازی وقتی آماده شوند خودشان می‌آیند؛ این نوار نشان می‌دهد چقدر از بازی رسیده است.</p>
         </main>
     </div>
     <noscript>
@@ -114,9 +116,56 @@
         <a href="" class="reload">دوباره بارگذاری کن</a>
         <a class="dismiss">🗙</a>
     </div>
-    <script src="js/village-map.js"></script>
     <script src="js/save.js"></script>
-    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script>
+        // Honest loading progress: count the boot resources as they
+        // arrive so the start page never looks frozen, and say so
+        // plainly if loading fails instead of spinning forever.
+        (function () {
+            var total = 0, done = 0;
+            var fa = function (n) {
+                return String(n).replace(/[0-9]/g, function (d) {
+                    return "۰۱۲۳۴۵۶۷۸۹"[Number(d)];
+                });
+            };
+            function paint() {
+                var fill = document.getElementById("loading-fill");
+                var status = document.getElementById("loading-status");
+                if (!fill || total === 0) return;
+                var pct = Math.min(100, Math.round(done * 100 / total));
+                fill.style.width = pct + "%";
+                if (status)
+                    status.textContent =
+                        "روستای آذرکوه دارد بیدار می‌شود… " + fa(pct) + "٪";
+            }
+            Blazor.start({
+                loadBootResource: function (type, name, defaultUri, integrity) {
+                    if (type === "manifest" || type === "dotnetjs")
+                        return defaultUri;
+                    total++;
+                    return fetch(defaultUri, { integrity: integrity })
+                        .then(function (r) { done++; paint(); return r; })
+                        .catch(function (e) { done++; paint(); throw e; });
+                }
+            }).catch(function () {
+                var status = document.getElementById("loading-status");
+                if (status)
+                    status.textContent =
+                        "بازی بارگذاری نشد؛ اینترنت را بررسی کن و صفحه را دوباره باز کن.";
+            });
+            // Second visits should be near-instant: the service
+            // worker keeps the fingerprinted game files, while the
+            // page itself always comes fresh (see sw.js).
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", function () {
+                    navigator.serviceWorker
+                        .register(new URL("sw.js", document.baseURI).href)
+                        .catch(function () { /* game works without it */ });
+                });
+            }
+        })();
+    </script>
 </body>
 
 </html>

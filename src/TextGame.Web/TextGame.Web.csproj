@@ -7,6 +7,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Speed batch (2026-12-30): the first load was ~3.4 MB gzip and
+         the buttons answered late. Trimming (partial: framework only,
+         the game assemblies stay whole so save JSON reflection keeps
+         working) shrinks the download. Invariant globalization drops
+         the ~1.1 MB icudt language-data file: Persian digits are
+         converted by hand in the UI and every number format in the
+         core is invariant already, so nothing Persian is lost. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>

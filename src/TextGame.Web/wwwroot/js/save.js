@@ -1,3 +1,28 @@
+// Lazy script loading for heavy optional pieces (the PixiJS village
+// map). They are fetched only when the player actually opens them,
+// so the first load stays small; a failed load rejects and the
+// caller falls back to plain buttons.
+window.textGameLazy = {
+    _promises: {},
+    loadScript: function (src) {
+        var url = new URL(src, document.baseURI).href;
+        if (!this._promises[url]) {
+            this._promises[url] = new Promise(function (resolve, reject) {
+                var script = document.createElement("script");
+                script.src = url;
+                script.async = true;
+                script.onload = function () { resolve(true); };
+                script.onerror = function () {
+                    delete window.textGameLazy._promises[url];
+                    reject(new Error("script failed: " + src));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return this._promises[url];
+    }
+};
+
 // Browser-side save helpers. Normal and developer saves live in
 // separate localStorage slots so a test game never overwrites the
 // real one. The save text itself is the core's open JSON format.

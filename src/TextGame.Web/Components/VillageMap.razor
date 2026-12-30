@@ -110,6 +110,13 @@
         {
             if (firstRender)
             {
+                // The map scripts (village-map.js, then PixiJS inside
+                // it) load lazily here, only when the map is actually
+                // shown, so the first page load stays small. A failed
+                // load lands in the catch below and the fallback
+                // buttons keep working.
+                await JS.InvokeAsync<bool>(
+                    "textGameLazy.loadScript", "js/village-map.js");
                 _dotNetRef = DotNetObjectReference.Create(this);
                 bool created = await JS.InvokeAsync<bool>(
                     "textGameVillageMap.create", _host, _dotNetRef, json);

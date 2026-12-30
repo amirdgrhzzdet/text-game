@@ -22,6 +22,15 @@ body {
 }
 
 .loading { text-align: center; margin-top: 4rem; color: var(--muted); }
+.loading-bar {
+    width: min(22rem, 80vw); height: .55rem; margin: 1rem auto .4rem;
+    background: rgba(255, 255, 255, .12); border-radius: 999px; overflow: hidden;
+}
+#loading-fill {
+    width: 0; height: 100%; border-radius: 999px;
+    background: var(--accent); transition: width .25s ease;
+}
+.loading-note { font-size: .85rem; }
 
 #blazor-error-ui {
     background: #5a2d20;
