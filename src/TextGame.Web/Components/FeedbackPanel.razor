@@ -5,18 +5,20 @@
     <h2>نظر و پیشنهاد — روستا را با هم بسازیم</h2>
     <p>
         آذرکوه هنوز دارد ساخته می‌شود و نظر تو واقعاً به کارش می‌آید.
-        نظر کلی بده، داستانی پیشنهاد کن، شخصیتی بساز یا صحنه‌ای بنویس؛
-        بهترین پیشنهادها می‌توانند وارد خود بازی شوند.
+        نظر کلی بده، ایده‌ای بگو، داستانی پیشنهاد کن، شخصیتی بساز،
+        صحنه‌ای بنویس یا باگی را گزارش کن؛ بهترین پیشنهادها
+        می‌توانند وارد خود بازی شوند.
     </p>
     <p class="muted">
-        فعلاً نظرها در همین مرورگر ثبت می‌شوند؛ برای رساندن به سازنده،
-        متن را دانلود یا کپی کن و بفرست.
+        پیامت همین‌جا به سازنده می‌رسد؛ حساب کاربری و ایمیل لازم نیست.
+        نام و راه تماس فقط اختیاری است، برای وقتی که جواب می‌خواهی.
     </p>
 
-    <div class="feedback-types" role="group" aria-label="نوع پیشنهاد">
+    <div class="feedback-types" role="group" aria-label="نوع پیام">
         @foreach ((string id, string label) in Types)
         {
-            <button class="@(_type == id ? "primary" : "")" @onclick="() => _type = id">@label</button>
+            <button class="@(_type == id ? "primary" : "")" disabled="@_sending"
+                    @onclick="() => _type = id">@label</button>
         }
     </div>
     <p class="feedback-hint">@Hint</p>
@@ -26,11 +28,16 @@
         <input type="text" @bind="_name" maxlength="60" placeholder="اگر دوست داری، اسمت را بنویس" />
     </label>
     <label class="feedback-field">
-        <span>عنوان</span>
-        <input type="text" @bind="_title" maxlength="120" placeholder="یک عنوان کوتاه برای پیشنهادت" />
+        <span>راه تماس برای جواب (اختیاری)</span>
+        <input type="text" @bind="_contact" maxlength="120"
+               placeholder="فقط اگر جواب می‌خواهی؛ مثلاً ایمیل یا نام کاربری تلگرام" />
     </label>
     <label class="feedback-field">
-        <span>متن پیشنهاد</span>
+        <span>عنوان</span>
+        <input type="text" @bind="_title" maxlength="120" placeholder="یک عنوان کوتاه برای پیامت" />
+    </label>
+    <label class="feedback-field">
+        <span>متن پیام</span>
         <textarea @bind="_text" rows="7" maxlength="4000" placeholder="اینجا بنویس…"></textarea>
     </label>
 
@@ -38,62 +45,125 @@
     @if (_notice is not null) { <div class="notice">@_notice</div> }
 
     <div class="row">
-        <button class="primary" @onclick="Submit">ثبت نظر</button>
+        <button class="primary" disabled="@_sending" @onclick="Submit">
+            @(_sending ? "در حال ارسال…" : "ارسال به سازنده")
+        </button>
+        <button disabled="@_sending" @onclick="() => _showBackup = !_showBackup">
+            ارسال نشد؟ فرم پشتیبان
+        </button>
         @if (_items.Count > 0)
         {
-            <button @onclick="DownloadAll">دانلود متن پیشنهادها</button>
-            <button @onclick="CopyAll">کپی متن پیشنهادها</button>
+            <button @onclick="DownloadAll">دانلود متن پیام‌ها</button>
+            <button @onclick="CopyAll">کپی متن پیام‌ها</button>
         }
     </div>
 
+    @if (_showBackup)
+    {
+        <div class="feedback-backup">
+            <p class="muted">
+                این فرم پشتیبان است؛ اگر ارسال اصلی نشد، پیامت را از اینجا بفرست.
+                متن آماده داخلش نشسته، فقط دکمه ارسال پایین فرم را بزن.
+            </p>
+            <iframe src="@BackupUrl" title="فرم پشتیبان نظر و پیشنهاد آذرکوه"
+                    loading="lazy"></iframe>
+        </div>
+    }
+
     @if (_items.Count > 0)
     {
-        <h3>پیشنهادهای ثبت‌شده تو</h3>
+        <h3>پیام‌های تو</h3>
         @foreach (FeedbackItem item in _items)
         {
             <article class="feedback-item">
                 <p>
                     <b>@item.Title</b>
                     <span class="muted">— @TypeLabel(item.Type) | @Fa(item.Date)@(string.IsNullOrWhiteSpace(item.Name) ? "" : $" | {item.Name}")</span>
+                    <span class="feedback-state @(item.Sent ? "sent" : "unsent")">
+                        @(item.Sent ? "به سازنده رسید" : "هنوز به سازنده نرسیده")
+                    </span>
                 </p>
                 <p>@item.Text</p>
-                <button class="danger" @onclick="() => Delete(item.Id)">حذف این پیشنهاد</button>
+                <button class="danger" @onclick="() => Delete(item.Id)">حذف این پیام</button>
             </article>
         }
     }
 </section>
 
 @code {
-    // One clearly named place for feedback storage: today it is the
-    // browser's localStorage (no server yet); when a server or form
-    // service exists, only LoadAsync/PersistAsync below change and
-    // the form above stays exactly as it is.
+    // Two delivery routes, one form for the player: the primary send
+    // goes through Web3Forms to the maker's email; if it fails (free
+    // quota exhausted or service error) the prefilled Google Form
+    // backup below opens in place. The access key is public by
+    // design: it can only send to the maker's inbox, never read it.
+    private const string Web3FormsAccessKey = "105d3f7b-98a9-4a7e-a1f3-80844c2cef8f";
+    private const string BackupFormUrl =
+        "https://docs.google.com/forms/d/e/1FAIpQLSe5j-9Wmtjqi_S_avh8b7g7srZjJ5v8Ubpm6kuqsPP3_Ej3Cw/viewform";
+
+    // Google Form prefill entry ids, one per question, verified
+    // against the live form with marker values.
+    private const string BackupEntryType = "entry.1690344608";
+    private const string BackupEntryTitle = "entry.675774732";
+    private const string BackupEntryText = "entry.788419445";
+    private const string BackupEntryName = "entry.353778226";
+    private const string BackupEntryContact = "entry.1206343796";
+
     private static readonly (string Id, string Label)[] Types =
     {
         ("comment", "نظر کلی"),
+        ("idea", "ایده"),
         ("story", "پیشنهاد داستان"),
         ("character", "شخصیت‌سازی"),
         ("scene", "داستان‌سرایی و صحنه"),
+        ("bug", "گزارش باگ"),
     };
 
     private string _type = "comment";
     private string _name = "";
+    private string _contact = "";
     private string _title = "";
     private string _text = "";
     private string? _error;
     private string? _notice;
+    private bool _sending;
+    private bool _showBackup;
     private List<FeedbackItem> _items = new();
+    // The local copy of the message currently being sent, so a retry
+    // after a failure updates it instead of duplicating it.
+    private string? _pendingId;
+    private string? _pendingFingerprint;
 
     private string Hint => _type switch
     {
+        "idea" => "ایده را این‌طور بگو: چه چیزی به بازی اضافه شود و بازیکن با آن چه کار تازه‌ای می‌تواند بکند؟",
         "story" => "داستان را این‌طور بگو: از کجا شروع می‌شود، بازیکن چه انتخابی دارد و پیامدش چیست؟",
         "character" => "شخصیت را این‌طور بساز: اسم، شغل، چه می‌خواهد، رازش چیست و با چه کسی رابطه دارد؟",
         "scene" => "صحنه را مثل یک تکه از بازی بنویس: کجا، چه کسی، چه می‌گوید و بازیکن چه جواب‌هایی می‌تواند بدهد؟",
+        "bug" => "باگ را این‌طور بگو: کجا بودی، چه کار کردی و چه اتفاقی افتاد که نباید می‌افتاد؟",
         _ => "چه چیزی را دوست داشتی، چه چیزی خسته‌ات کرد و چه چیزی کم است؟",
     };
 
     private static string TypeLabel(string id) =>
         Types.FirstOrDefault(t => t.Id == id).Label ?? "نظر کلی";
+
+    private string BackupUrl
+    {
+        get
+        {
+            var parts = new List<string> { "embedded=true", "usp=pp_url" };
+            void Add(string entry, string value)
+            {
+                if (!string.IsNullOrEmpty(entry) && !string.IsNullOrWhiteSpace(value))
+                    parts.Add($"{entry}={Uri.EscapeDataString(value.Trim())}");
+            }
+            Add(BackupEntryType, TypeLabel(_type));
+            Add(BackupEntryTitle, _title);
+            Add(BackupEntryText, _text);
+            Add(BackupEntryName, _name);
+            Add(BackupEntryContact, _contact);
+            return BackupFormUrl + "?" + string.Join("&", parts);
+        }
+    }
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -120,28 +190,111 @@
         _notice = null;
         if (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_text))
         {
-            _error = "عنوان و متن پیشنهاد را بنویس؛ بدون این دو، نظرت ثبت نمی‌شود.";
+            _error = "عنوان و متن پیام را بنویس؛ بدون این دو، پیامت ارسال نمی‌شود.";
             return;
         }
-        _items.Insert(0, new FeedbackItem(
-            Guid.NewGuid().ToString("N"), _type, _name.Trim(), _title.Trim(),
-            _text.Trim(), DateTime.Now.ToString("yyyy/MM/dd")));
+
+        string name = _name.Trim();
+        string contact = _contact.Trim();
+        string title = _title.Trim();
+        string text = _text.Trim();
+        string fingerprint = string.Join("|", _type, title, text, name, contact);
+
+        FeedbackItem item;
+        if (_pendingId is not null && _pendingFingerprint == fingerprint &&
+            _items.FirstOrDefault(i => i.Id == _pendingId) is { } existing)
+        {
+            item = existing;
+        }
+        else
+        {
+            item = new FeedbackItem
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Type = _type,
+                Name = name,
+                Contact = contact,
+                Title = title,
+                Text = text,
+                Date = DateTime.Now.ToString("yyyy/MM/dd"),
+                Sent = false,
+            };
+            _items.Insert(0, item);
+            _pendingId = item.Id;
+            _pendingFingerprint = fingerprint;
+        }
+
+        var payload = new Dictionary<string, object>
+        {
+            ["access_key"] = Web3FormsAccessKey,
+            ["subject"] = $"آذرکوه — {TypeLabel(_type)}: {title}",
+            ["from_name"] = string.IsNullOrEmpty(name) ? "بازیکن آذرکوه" : name,
+            ["type"] = TypeLabel(_type),
+            ["title"] = title,
+            ["message"] = text,
+            ["player_name"] = name,
+            ["contact"] = contact,
+            ["botcheck"] = false,
+        };
+        // An email-shaped contact doubles as the reply-to address.
+        if (LooksLikeEmail(contact))
+            payload["email"] = contact;
+
+        _sending = true;
         try
         {
-            await PersistAsync();
-            _title = "";
-            _text = "";
-            _notice = "نظرت در این مرورگر ثبت شد. برای رساندن به سازنده، متن پیشنهادها را دانلود یا کپی کن و بفرست.";
+            SendResult result = await JS.InvokeAsync<SendResult>(
+                "textGameFeedback.send", payload);
+            if (result.Ok)
+            {
+                item.Sent = true;
+                _pendingId = null;
+                _pendingFingerprint = null;
+                _title = "";
+                _text = "";
+                _showBackup = false;
+                _notice = "پیامت به سازنده رسید؛ ممنون که برای بهتر شدن آذرکوه نوشتی.";
+            }
+            else
+            {
+                _showBackup = true;
+                _error = "ارسال اصلی انجام نشد و پیامت هنوز به سازنده نرسیده است. " +
+                         "متنت همین‌جا مانده؛ از فرم پشتیبانی که پایین باز شد بفرستش، " +
+                         "یا کمی بعد دوباره «ارسال به سازنده» را بزن.";
+            }
         }
-        catch (JSException ex)
+        catch (JSException)
         {
-            _error = $"ثبت نظر انجام نشد: {ex.Message}";
+            _showBackup = true;
+            _error = "ارسال اصلی انجام نشد و پیامت هنوز به سازنده نرسیده است. " +
+                     "متنت همین‌جا مانده؛ از فرم پشتیبانی که پایین باز شد بفرستش، " +
+                     "یا کمی بعد دوباره «ارسال به سازنده» را بزن.";
         }
+        finally
+        {
+            _sending = false;
+        }
+
+        try { await PersistAsync(); }
+        catch (JSException) { /* local copy is a convenience, not delivery */ }
+    }
+
+    private static bool LooksLikeEmail(string value)
+    {
+        int at = value.IndexOf('@');
+        return at > 0 && at < value.Length - 1 &&
+               value.IndexOf('.', at) > at + 1 &&
+               !value.Any(char.IsWhiteSpace);
     }
 
     private async Task Delete(string id)
     {
         _items.RemoveAll(item => item.Id == id);
+        if (_pendingId == id)
+        {
+            _pendingId = null;
+            _pendingFingerprint = null;
+        }
         try { await PersistAsync(); }
         catch (JSException ex) { _error = $"حذف انجام نشد: {ex.Message}"; }
     }
@@ -149,6 +302,7 @@
     private string BuildText() => string.Join("\n\n---\n\n", _items.Select(item =>
         $"[{TypeLabel(item.Type)}] {item.Title}\n" +
         (string.IsNullOrWhiteSpace(item.Name) ? "" : $"از: {item.Name}\n") +
+        (string.IsNullOrWhiteSpace(item.Contact) ? "" : $"راه تماس: {item.Contact}\n") +
         $"تاریخ: {item.Date}\n\n{item.Text}"));
 
     private async Task DownloadAll()
@@ -164,12 +318,12 @@
         try
         {
             bool copied = await JS.InvokeAsync<bool>("textGameFeedback.copy", BuildText());
-            if (copied) _notice = "متن پیشنهادها کپی شد؛ حالا می‌توانی هرجا خواستی بفرستی.";
-            else _error = "کپی خودکار نشد؛ به‌جایش متن پیشنهادها را دانلود کن.";
+            if (copied) _notice = "متن پیام‌ها کپی شد؛ حالا می‌توانی هرجا خواستی بفرستی.";
+            else _error = "کپی خودکار نشد؛ به‌جایش متن پیام‌ها را دانلود کن.";
         }
         catch (JSException)
         {
-            _error = "کپی خودکار نشد؛ به‌جایش متن پیشنهادها را دانلود کن.";
+            _error = "کپی خودکار نشد؛ به‌جایش متن پیام‌ها را دانلود کن.";
         }
     }
 
@@ -182,6 +336,19 @@
         return new string(chars);
     }
 
-    private sealed record FeedbackItem(
-        string Id, string Type, string Name, string Title, string Text, string Date);
+    private sealed record SendResult(bool Ok, string Message);
+
+    // Property defaults keep copies saved by the older panel (which
+    // had no Contact/Sent) readable.
+    private sealed class FeedbackItem
+    {
+        public string Id { get; set; } = "";
+        public string Type { get; set; } = "comment";
+        public string Name { get; set; } = "";
+        public string Contact { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Text { get; set; } = "";
+        public string Date { get; set; } = "";
+        public bool Sent { get; set; }
+    }
 }

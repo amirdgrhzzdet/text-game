@@ -248,6 +248,17 @@ button.start {
     padding: 0.7rem 1rem; margin: 0.6rem 0; background: var(--panel-2);
 }
 .feedback-item p { white-space: pre-wrap; }
+.feedback-state {
+    border: 1px solid currentColor; border-radius: 999px;
+    padding: 0.02rem 0.6rem; font-size: 0.8rem; white-space: nowrap;
+}
+.feedback-state.sent { color: #b9d6a4; }
+.feedback-state.unsent { color: #ffd98a; }
+.feedback-backup { margin-top: 0.8rem; }
+.feedback-backup iframe {
+    width: 100%; height: 720px; border: 1px solid var(--line);
+    border-radius: 0.7rem; background: #fff;
+}
 
 /* Village cases: each arc is its own scene, not three identical
    cards. Programmed shapes only; a vague case keeps a vague motif
@@ -1136,4 +1147,81 @@ button.eavesdrop-fragment.selected {
     .eavesdrop-fragments { grid-template-columns: 1fr; }
     .eavesdrop-fragment { min-height: 0; padding: 0.75rem 0.85rem; }
     .eavesdrop-text { font-size: 1.02rem; }
+}
+
+/* Forest path: a deep-green layered forest of its own — pines in
+   two depths, a winding dirt trail with tracks, bushes hiding
+   animal eyes and the patrol's lantern. Distinct from every
+   earlier scene. Programmed shapes only. */
+.forest-scene {
+    border: 1px solid #3f6a4a; border-radius: 1rem;
+    padding: 0.9rem; margin-bottom: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 300px 180px at 50% 0%, rgba(150,220,160,0.14), transparent 70%),
+        linear-gradient(175deg, #14281a, #0a1710);
+}
+.forest-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.forest-head h3 { margin: 0; color: #cde8cf; font-size: 1.15rem; }
+.forest-load {
+    background: rgba(20,50,30,0.8); border: 1px solid #4a7a56;
+    border-radius: 999px; padding: 0.1rem 0.7rem; color: #d8f0da;
+    font-size: 0.88rem;
+}
+.forest-load.heavy { border-color: #d9a441; color: #ffd98a; }
+.forest-art { margin: 0.4rem 0; }
+.forest-art svg { width: 100%; height: auto; display: block; }
+.forest-sky { fill: #1a3524; }
+.forest-pine-back { fill: #22452e; }
+.forest-trunk-back { stroke: #2c2018; stroke-width: 5; }
+.forest-pine { fill: #2e6a3e; }
+.forest-trunk { stroke: #3a2a1a; stroke-width: 7; }
+.forest-trail { fill: #8a6f4a; opacity: 0.9; }
+.forest-tracks { stroke: #5a4630; stroke-width: 2.4; fill: none; stroke-linecap: round; }
+.forest-bush { fill: #1e4a2a; }
+.forest-eyes circle { fill: #ffd94a; }
+.forest-patrol line { stroke: #2c2018; stroke-width: 4; }
+.forest-patrol rect { fill: #3a2f1a; stroke: #d9a441; stroke-width: 1.6; }
+.forest-patrol-flame { fill: #ffb84a; }
+.forest-patrol-smoke { stroke: rgba(220,220,220,0.5); stroke-width: 3; fill: none; stroke-linecap: round; }
+.forest-you circle { fill: #e8b98a; }
+.forest-you path { stroke: #e8dcc8; stroke-width: 3.4; fill: none; stroke-linecap: round; }
+.forest-you .forest-load-wood { stroke: #a87a4a; stroke-width: 4; }
+.forest-scene p { margin: 0.35rem 0; }
+.forest-result { color: #ffd98a; font-weight: bold; font-size: 1.05rem; }
+.forest-sign {
+    background: rgba(20,50,30,0.65); border: 1px solid #4a7a56;
+    border-radius: 0.7rem; padding: 0.55rem 0.8rem; color: #e2f4e4;
+}
+.forest-routes {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 0.55rem; margin: 0.7rem 0;
+}
+.forest-route {
+    display: flex; flex-direction: column; gap: 0.35rem;
+    text-align: right; min-height: 8.5rem;
+    padding: 0.75rem 0.8rem; border-radius: 0.8rem;
+    touch-action: manipulation;
+    background: linear-gradient(165deg, #e6f2df, #cfe4c4);
+    border: 1px solid #6a9a72; color: #1c3320;
+}
+.forest-route.route-deep { background: linear-gradient(165deg, #d8ecd2, #b8d8ae); }
+.forest-route.route-patrol { background: linear-gradient(165deg, #f2e8ce, #e4d4a8); border-color: #b89a58; }
+button.forest-route:hover:not(:disabled) { border-color: #ffd98a; }
+.forest-route-name { font-weight: bold; font-size: 1.02rem; }
+.forest-route-name small { font-weight: normal; color: #5a6a4a; }
+.forest-route-sign { font-size: 0.92rem; }
+.forest-route-reward { font-size: 0.88rem; color: #4a6a3a; font-weight: bold; }
+.forest-actions button { min-height: 3.4rem; }
+.forest-start, .forest-return {
+    width: 100%; padding: 0.9rem; font-size: 1.1rem;
+    border-radius: 0.8rem; touch-action: manipulation; margin-top: 0.5rem;
+}
+@media (max-width: 640px) {
+    .forest-scene { padding: 0.8rem; }
+    .forest-routes { grid-template-columns: 1fr; }
+    .forest-route { min-height: 0; padding: 0.8rem 0.9rem; }
+    .forest-route-sign { font-size: 0.98rem; }
 }

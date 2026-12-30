@@ -25,15 +25,37 @@ window.textGameSave = {
     }
 };
 
-// Player feedback and story/character proposals. They live in their
-// own localStorage slot, separate from the game saves above, because
-// there is no server yet: the player downloads or copies the text
-// and sends it to the maker. When a server endpoint exists, the
-// Blazor side (FeedbackPanel) is the one place that changes.
+// Player feedback and story/character proposals. Sending goes
+// through Web3Forms to the maker's email (the payload, including
+// the public send-only access key, is built by FeedbackPanel);
+// a copy of each message also lives in its own localStorage slot,
+// separate from the game saves above, so the player can download
+// or copy what they wrote.
 window.textGameFeedback = {
     key: "azarkuh-feedback-v1",
     get: function () { return localStorage.getItem(this.key); },
     set: function (json) { localStorage.setItem(this.key, json); },
+    send: async function (payload) {
+        try {
+            var response = await fetch("https://api.web3forms.com/submit", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify(payload)
+            });
+            var data = null;
+            try { data = await response.json(); } catch (e) { /* non-JSON reply */ }
+            var ok = response.ok && (!data || data.success !== false);
+            return {
+                ok: ok,
+                message: (data && data.message) || ("HTTP " + response.status)
+            };
+        } catch (e) {
+            return { ok: false, message: String(e) };
+        }
+    },
     download: function (text) {
         var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
         var url = URL.createObjectURL(blob);
