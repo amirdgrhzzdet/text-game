@@ -1234,3 +1234,10 @@ button.forest-route:hover:not(:disabled) { border-color: #ffd98a; }
     .forest-route { min-height: 0; padding: 0.8rem 0.9rem; }
     .forest-route-sign { font-size: 0.98rem; }
 }
+
+/* Player energy: bar beside the word, exact number dev-only. */
+.energy-bar { display: inline-block; width: 72px; height: 8px; border: 1px solid rgba(255,201,138,0.55); border-radius: 99px; overflow: hidden; vertical-align: middle; background: rgba(0,0,0,0.35); }
+.energy-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d98a3d, #ffc98a); }
+.queue-pressure { color: #ffc98a; }
+.council-role { color: #ffc98a; font-weight: bold; }
+.council-player-vote { margin: 0.6rem 0; }

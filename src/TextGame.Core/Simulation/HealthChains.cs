@@ -209,6 +209,7 @@ public sealed partial class Simulation
         if (Player is null) return (false, "بازیکنی در این شبیه‌سازی نیست.");
         double illness = IllnessOf(Player);
         Player.Health = Clamp(Player.Health + 6, 0, 100);
+        RestoreEnergy(EnergyRestoreRest);
         if (illness > 0)
             Player.GoalProgressMutable["illness"] =
                 Math.Max(0, illness - 0.8);

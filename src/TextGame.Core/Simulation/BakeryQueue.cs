@@ -21,7 +21,8 @@ public sealed record BakeryQueueRow(
     int Allocated,
     string HungerLabelFa,
     string CoverageLabelFa,
-    double Coverage);
+    double Coverage,
+    string PressureLabelFa);
 
 /// <summary>What the interface may show about the bakery queue: the
 /// baker, the loaves left on the counter, the queue's patience in
@@ -69,6 +70,8 @@ public sealed partial class Simulation
         public Dictionary<string, int> Need = new();
         public bool PlayerTookShare;
         public bool PlayerGaveShare;
+        public bool SoldiersPressed;
+        public bool FamiliesPressed;
         public int ExtraBought;
         public string ResultLabelFa = "";
     }
@@ -116,21 +119,39 @@ public sealed partial class Simulation
         if (baker.ProgressOf("queue-day") == currentDay)
             return new BakeryQueueStatus(false,
                 "صف امروز را خودت تقسیم کردی؛ مردم سهمشان را برده‌اند و فردا دوباره صف می‌شود.");
-        if (CounterLoaves(baker) <= 0)
+        if (CounterLoaves(baker, currentDay) <= 0)
             return new BakeryQueueStatus(false,
                 "روی پیشخوان نانی برای صف نمانده است؛ هرچه بود به سهمیه بقیه روستا می‌رسد.");
         return new BakeryQueueStatus(true, "");
     }
 
-    /// <summary>Loaves the player may hand out: the baker's stock,
-    /// keeping back one loaf for each named villager, and never more
-    /// than the queue actually needs.</summary>
-    private int CounterLoaves(Person baker)
+    /// <summary>
+    /// Loaves the player may hand out. The baker never puts the
+    /// whole bakery on the counter: one loaf stays back for each
+    /// named villager, and a further share is kept for the paying
+    /// customers who come after the queue — more when the stock is
+    /// thin or the drought bites, less on a full morning. So on a
+    /// meaningful share of days the counter honestly holds less
+    /// than the queue needs and «سهم کامل» for everyone is not an
+    /// option; the kept-back bread still feeds the village in the
+    /// daily ration, so the choice is about fairness, not about
+    /// creating or destroying bread.
+    /// </summary>
+    private int CounterLoaves(Person baker, int currentDay)
     {
         int stock = (int)Math.Floor(baker.InventoryMutable[Good.Bread]);
         int namedReserve = _people.Count(p => !p.LeftVillage && p.IsAlive);
         int need = QueueGroups().Sum(QueueNeedOf);
-        return Math.Max(0, Math.Min(stock - namedReserve, need));
+        if (need <= 0) return 0;
+        bool drought = _droughtScenario && currentDay is >= 31 and <= 60;
+        // The counter share of the need, varying day to day with
+        // the world seed so the queue is not the same puzzle daily.
+        double share = 0.82 + ((currentDay * 7 + Seed) % 5) * 0.02;
+        if (drought) share -= 0.07;
+        if (stock > need * 1.35) share += 0.04;
+        if (stock < need) share -= 0.05;
+        int counterCap = (int)Math.Floor(need * Clamp(share, 0.68, 0.95));
+        return Math.Max(0, Math.Min(stock - namedReserve, counterCap));
     }
 
     /// <summary>Opens today's queue, or resumes it where it was left.
@@ -159,28 +180,29 @@ public sealed partial class Simulation
 
         Person baker = RoleHolder(Job.Baker)!;
         List<PopulationGroup> groups = QueueGroups();
-        int pool = CounterLoaves(baker);
+        int pool = CounterLoaves(baker, currentDay);
         int need = groups.Sum(QueueNeedOf);
         // Patience is decisions, not a clock: a hungry queue waits
-        // fewer turns. Enough turns to serve every group, never
-        // enough to dither forever.
-        int patience = 9
-            - (groups.Any(g => g.HungerStreak >= 2) ? 2 : 0)
-            - (pool < need * 0.6 ? 1 : 0);
+        // fewer turns. Barely enough turns to serve every group
+        // and still make one hard choice, never enough to dither.
+        int patience = 7
+            - (groups.Any(g => g.HungerStreak >= 2) ? 1 : 0)
+            - (pool < need * 0.75 ? 1 : 0);
         _bakeryQueue = new BakeryQueueState
         {
             Baker = baker,
             Day = currentDay,
             PoolLeft = pool,
             PoolTotal = pool,
-            PatienceLeft = Math.Clamp(patience, 6, 9),
+            PatienceLeft = Math.Clamp(patience, 5, 7),
             Need = groups.ToDictionary(g => g.Id, QueueNeedOf),
             Allocated = groups.ToDictionary(g => g.Id, _ => 0),
             MessageFa = pool >= need
                 ? $"{baker.Name} پیشخوان را باز کرد. امروز نان به همه صف می‌رسد؛ " +
                   "با انصاف تقسیم کن تا مردم با دل خوش بروند."
-                : $"{baker.Name} پیشخوان را باز کرد و آهسته گفت: «نان امروز به همه نمی‌رسد. " +
-                  "تو تقسیم کن؛ مردم نگاه می‌کنند که سهم چه کسی اول می‌رسد.»",
+                : $"{baker.Name} پیشخوان را باز کرد و آهسته گفت: «روی پیشخوان {pool} نان است و صف {need} نان می‌خواهد؛ " +
+                  "باقی نان سهم اسم‌دارها و مشتری‌های بعد از صف است. سربازها جلو آمده‌اند و سهم کامل می‌خواهند، " +
+                  "زن‌ها و بچه‌ها هم چشم به دست تو دارند. تو تقسیم کن.»",
         };
         baker.GoalProgressMutable["queue-day"] = currentDay;
         return BakeryQueueViewOf(_bakeryQueue);
@@ -231,6 +253,34 @@ public sealed partial class Simulation
         queue.MessageFa = queue.Allocated[groupId] >= queue.Need[groupId]
             ? $"{group.NameFa} سهم کاملشان را گرفتند و از صف کنار رفتند."
             : $"{loaves} نان به {group.NameFa} رسید؛ هنوز {remainingNeed - loaves} نفرشان دست خالی‌اند.";
+
+        // The queue watches the order of hands: soldiers fed in
+        // full while the families still stand empty costs patience
+        // on the spot, and so does the reverse while armed men wait.
+        double CoverageOf(string id) => queue.Need.GetValueOrDefault(id) <= 0
+            ? 1
+            : (double)queue.Allocated.GetValueOrDefault(id)
+                / queue.Need[id];
+        bool soldiersFull = CoverageOf("farhad-soldiers") >= 0.95
+            || CoverageOf("michael-soldiers") >= 0.95;
+        if (!queue.SoldiersPressed && soldiersFull
+            && CoverageOf("families") < 0.5)
+        {
+            queue.SoldiersPressed = true;
+            queue.PatienceLeft--;
+            queue.MessageFa +=
+                " زمزمه صف بلند شد: «سربازها سیر شدند و بچه‌ها هنوز دست خالی‌اند.» صبر صف کمتر شد.";
+        }
+        else if (!queue.FamiliesPressed
+            && CoverageOf("families") >= 0.95
+            && CoverageOf("farhad-soldiers") <= 0
+            && CoverageOf("michael-soldiers") <= 0)
+        {
+            queue.FamiliesPressed = true;
+            queue.PatienceLeft--;
+            queue.MessageFa +=
+                " سربازها غر زدند: «ما نگهبان این روستاییم و آخر صف ماندیم.» صبر صف کمتر شد.";
+        }
         if (stillShort <= 0 || queue.PoolLeft <= 0)
             return FinishBakeryQueue(queue, currentDay, dispersed: false);
         if (queue.PatienceLeft <= 0)
@@ -528,9 +578,21 @@ public sealed partial class Simulation
                 > 0 => "کم گرفتند",
                 _ => "هنوز چیزی نگرفته‌اند",
             };
+            string pressure = group.Id switch
+            {
+                "farhad-soldiers" or "michael-soldiers" =>
+                    coverage >= 0.95
+                        ? "سهمشان را گرفتند و کنار ایستادند"
+                        : "جلو آمده‌اند و سهم کامل می‌خواهند",
+                "families" => coverage >= 0.95
+                    ? "بچه‌ها نان را بغل کرده‌اند"
+                    : "چشم بچه‌ها به پیشخوان است",
+                "laborers" => "از کار آمده‌اند و خسته‌اند",
+                _ => "آرام ولی گرسنه ایستاده‌اند",
+            };
             rows.Add(new BakeryQueueRow(
                 group.Id, group.NameFa, group.Count, need, allocated,
-                hunger, coverageLabel, coverage));
+                hunger, coverageLabel, coverage, pressure));
         }
         return new BakeryQueueView(
             queue.Stage, queue.Baker.Name, queue.PoolLeft, queue.PoolTotal,

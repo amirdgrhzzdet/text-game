@@ -172,14 +172,22 @@ public sealed partial class Simulation
     private void ForgeNextZone(ForgeState forge)
     {
         forge.ZoneCenter = 0.30 + Uniform01() * 0.40;
+        // The work quickens as the piece takes shape: every strike
+        // already landed makes the marker faster and the hot zone a
+        // little narrower, so the last strike is honestly harder
+        // than the first. Sharpening stays the gentle work and a
+        // level-3 piece the hard one, at every step.
+        int strikesDone = ForgeStrikesTotal - forge.StrikesLeft;
         double halfWidth = forge.Item is null ? 0.12
             : forge.Level >= 3 ? 0.080 : 0.105;
         // A successor smith's anvil work is less forgiving than the
         // master's; the zone narrows a little, never impossibly.
         halfWidth *= 0.82 + 0.18 * CraftFactor(forge.Smith);
-        forge.ZoneHalfWidth = Clamp(halfWidth, 0.055, 0.13);
-        forge.MarkerSpeed = forge.Item is null ? 0.85
-            : 0.95 + 0.22 * (forge.Level - 2);
+        halfWidth *= 1.0 - 0.06 * strikesDone;
+        forge.ZoneHalfWidth = Clamp(halfWidth, 0.05, 0.13);
+        double baseSpeed = forge.Item is null ? 0.80
+            : forge.Level >= 3 ? 1.08 : 0.92;
+        forge.MarkerSpeed = baseSpeed * (1.0 + 0.13 * strikesDone);
     }
 
     /// <summary>Opens a commission, or resumes the one already on

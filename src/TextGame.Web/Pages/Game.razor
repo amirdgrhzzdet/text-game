@@ -18,6 +18,10 @@
                 نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.#")</b> |
                 آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
                 سلامت: <b>@(_session.IsDeveloperMode ? Fa(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
+                <span class="energy" title="@_session.Energy.HintFa">
+                    جان: <b>@_session.Energy.LabelFa</b>@if (_session.IsDeveloperMode) { <text> (@Fa(_session.Energy.Value, "0"))</text> }
+                    <span class="energy-bar"><span style="width:@((_session.Energy.Value / _session.Energy.Max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
+                </span> |
                 چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.#")</b> |
                 گوشت: <b>@Fa(_session.Player.Inventory[Good.Meat], "0.#")</b> |
                 پوست: <b>@Fa(_session.Player.Inventory[Good.Pelt], "0.#")</b>
@@ -295,6 +299,7 @@
                                         <div class="queue-row-info">
                                             <b>@row.NameFa</b> (@Fa(row.Count) نفر)
                                             <small>@Fa(row.HungerLabelFa)؛ @Fa(row.CoverageLabelFa) — @Fa(row.Allocated) از @Fa(row.Need) نان</small>
+                                            <small class="queue-pressure">@Fa(row.PressureLabelFa)</small>
                                             <span class="queue-bar"><span style="width:@((row.Coverage * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
                                         </div>
                                         <div class="queue-row-actions">
@@ -437,7 +442,7 @@
                                             جسورانه پایین بکش <small>ارزان‌تر، ولی زودتر عصبانی می‌شود</small>
                                         </button>
                                         <button disabled="@(_haggle.PatienceLeft <= 0)" @onclick="() => HaggleOfferMove(HaggleMove.Rival)">
-                                            تهدید به رقیبش کن <small>«می‌روم پیش آن یکی»</small>
+                                            @Fa(_haggle.RivalLabelFa) <small>@Fa(_haggle.RivalHintFa)</small>
                                         </button>
                                         <button class="primary" @onclick="HaggleAccept">
                                             همین قیمت؛ بکشیمش روی ترازو
@@ -501,7 +506,7 @@
                                           class="forge-iron heat-@ForgeHeatBand()" />
                                     @if (_forge is { Stage: ForgeStage.Forging })
                                     {
-                                        <g class="forge-hammer swinging"
+                                        <g @key="_forge.StrikesLeft" class="forge-hammer swinging"
                                            style="animation-duration:@ForgePeriodSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)s">
                                             <rect x="196" y="52" width="9" height="58" rx="4" class="forge-handle" />
                                             <rect x="182" y="38" width="38" height="20" rx="4" class="forge-head-block" />
@@ -583,7 +588,7 @@
                                     <div class="forge-track" aria-hidden="true">
                                         <span class="forge-zone"
                                               style="left:@(((_forge.ZoneCenter - _forge.ZoneHalfWidth) * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%;width:@((_forge.ZoneHalfWidth * 200).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%"></span>
-                                        <span class="forge-marker"
+                                        <span @key="_forge.StrikesLeft" class="forge-marker"
                                               style="animation-duration:@ForgePeriodSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)s"></span>
                                     </div>
                                     <button class="primary forge-strike" @onclick="ForgeStrikeNow">
@@ -595,7 +600,7 @@
                                             <small>زغال @Fa(_forge.CharcoalPrice, "0") سکه؛ @Fa(_forge.ReheatsLeft) بار دیگر می‌شود</small>
                                         </button>
                                     </div>
-                                    <p class="muted">نشان روی ناحیه سرخ که رسید بزن. آهن با هر ضربه سردتر می‌شود؛ سرد که شد، اول داغش کن.</p>
+                                    <p class="muted">نشان روی ناحیه سرخ که رسید بزن. با هر ضربه نشان تندتر و ناحیه تنگ‌تر می‌شود و آهن سردتر؛ سرد که شد، اول داغش کن.</p>
                                 }
                             </div>
                         </div>
@@ -800,6 +805,11 @@
                             else if (_session.CouncilStatus.Available)
                             {
                                 <p>دستور جلسه امشب: <b>@Fa(_session.CouncilStatus.TopicTitleFa)</b></p>
+                                <p class="council-role">@Fa(_session.CouncilStatus.PlayerRoleLabelFa)</p>
+                                @if (!_session.CouncilStatus.PlayerIsMember)
+                                {
+                                    <p class="muted">@Fa(_session.CouncilStatus.MembershipHintFa)</p>
+                                }
                                 <p class="muted">پیش از رأی با چند عضو حرف بزن: استدلال، قول سکه، رشوه با خطر لو رفتن، یا مدرکی که واقعاً داری. بعد رأی‌گیری جلوی همه است.</p>
                                 <button class="primary council-start" disabled="@_session.PlayerDown" @onclick="StartCouncil">
                                     فانوس‌ها را روشن کن؛ شورا را شروع کن
@@ -813,6 +823,7 @@
                         else
                         {
                             <p class="council-topic">@Fa(_council.TopicTitleFa) — به ریاست @_council.ChiefName</p>
+                            <p class="council-role">@Fa(_council.PlayerRoleLabelFa)@if (_council.PlayerVoteLabelFa.Length > 0) { <text> — رأی تو: @Fa(_council.PlayerVoteLabelFa)</text> }</p>
                             <p class="muted">@Fa(_council.TopicDetailFa)</p>
                             <p>@Fa(_council.MessageFa)</p>
                             <div class="council-members">
@@ -846,13 +857,13 @@
                                                 <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Argument)">
                                                     استدلال کن
                                                 </button>
-                                                <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Promise)">
+                                                <button disabled="@(!canWork || !_council.PlayerIsMember)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Promise)">
                                                     قول @Fa(_council.PromiseAmount, "0") سکه بده
-                                                    <small>تا سه روز دیگر؛ شکستنش کینه می‌سازد</small>
+                                                    <small>@(_council.PlayerIsMember ? "تا سه روز دیگر؛ شکستنش کینه می‌سازد" : "ناظر قول سکه نمی‌دهد؛ اول صندلی بگیر")</small>
                                                 </button>
-                                                <button disabled="@(!canWork)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Bribe)">
+                                                <button disabled="@(!canWork || !_council.PlayerIsMember)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Bribe)">
                                                     رشوه @Fa(_council.BribePrice, "0") سکه
-                                                    <small>ممکن است لو برود</small>
+                                                    <small>@(_council.PlayerIsMember ? "ممکن است لو برود" : "ناظر رشوه نمی‌دهد؛ اول صندلی بگیر")</small>
                                                 </button>
                                                 <button disabled="@(!canWork || !_council.EvidenceAvailable)" @onclick="() => CouncilLobby(member.Id, CouncilMove.Evidence)">
                                                     @Fa(_council.EvidenceLabelFa)
@@ -866,6 +877,14 @@
                                     </div>
                                 }
                             </div>
+                            @if (_council.PlayerIsMember && _council.PlayerVoteLabelFa.Length == 0)
+                            {
+                                <div class="choices council-player-vote">
+                                    <button disabled="@_session.PlayerDown" @onclick="() => CouncilCastVote(1)">رأی تو: موافقم</button>
+                                    <button disabled="@_session.PlayerDown" @onclick="() => CouncilCastVote(-1)">رأی تو: مخالفم</button>
+                                    <button disabled="@_session.PlayerDown" @onclick="() => CouncilCastVote(2)">رأی نمی‌دهم</button>
+                                </div>
+                            }
                             @if (_council.Stage == CouncilStage.Lobbying)
                             {
                                 <button class="primary council-vote" disabled="@_session.PlayerDown" @onclick="CouncilCallVote">
@@ -1226,6 +1245,12 @@
                 <div class="row">
                     <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work">
                         کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : "")
+                    </button>
+                    <button disabled="@_session.PlayerDown" @onclick="EatFood">
+                        غذا بخور و جانت را برگردان
+                    </button>
+                    <button disabled="@_session.PlayerDown" @onclick="Rest">
+                        استراحت کن
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="AdvancePart">
                         جلو بردن وقت روز (@_session.CurrentPartLabel)
@@ -2214,6 +2239,12 @@
         Guard(() => Say(_session.Rest()));
     }
 
+    private void EatFood()
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.EatFood()));
+    }
+
     private void ChooseGovernance(string choiceId)
     {
         if (_session is null) return;
@@ -2594,6 +2625,16 @@
     {
         if (_session is null) return;
         Guard(() => _council = _session.CouncilLobby(memberId, move));
+    }
+
+    private void CouncilCastVote(int direction)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _council = _session.CouncilCastPlayerVote(direction);
+            if (_council.Stage == CouncilStage.Done) Say(_council.MessageFa);
+        });
     }
 
     private void CouncilCallVote()

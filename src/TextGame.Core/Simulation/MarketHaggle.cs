@@ -40,7 +40,10 @@ public sealed record HaggleView(
     double ScaleZoneHalfWidth,
     double ScaleSpeed,
     double FinalPrice,
-    string ResultLabelFa);
+    string ResultLabelFa,
+    string RivalLabelFa,
+    string RivalHintFa,
+    bool RivalHasTeeth);
 
 /// <summary>One bundle the player can start haggling over here.</summary>
 public sealed record HaggleOffer(
@@ -156,7 +159,8 @@ public sealed partial class Simulation
     {
         HaggleView Refused(string message) => new(
             HaggleStage.Closed, sellerId, "", good, HaggleGoodLabelFa(good),
-            0, 0, 0, "", 0, message, 0.5, 0.09, 1.0, 0, "");
+            0, 0, 0, "", 0, message, 0.5, 0.09, 1.0, 0, "",
+            "تهدید به رقیبش کن", "«می‌روم پیش آن یکی»", false);
 
         if (Player is null) return Refused("بازیکنی در این شبیه‌سازی نیست.");
         if (!_byId.TryGetValue(sellerId, out Person? seller)
@@ -223,6 +227,26 @@ public sealed partial class Simulation
         return HaggleViewOf(_haggle);
     }
 
+    /// <summary>
+    /// The real alternative behind a rival threat, if one honestly
+    /// exists: wheat is sold by both Nader and Bahram, so each is
+    /// the other's rival when he stands at the market with stock.
+    /// Porridge is Nader's alone — he is the village's only
+    /// merchant and knows it — so against him, or when the other
+    /// wheat seller is absent, the threat is a bluff about the
+    /// road to the city, and he can call it.
+    /// </summary>
+    private Person? RivalAlternative(Person seller, Good good,
+        double quantity)
+    {
+        if (good != Good.Wheat) return null;
+        string otherId = seller.Id == "nader" ? "bahram" : "nader";
+        if (!_byId.TryGetValue(otherId, out Person? other)) return null;
+        if (!IsActive(other) || other.LocationId != "market") return null;
+        if (otherId == "nader" && NaderEmbargoActive) return null;
+        return other.InventoryMutable[good] >= quantity ? other : null;
+    }
+
     /// <summary>One bargaining round. The seller counters toward his
     /// floor or, when his patience runs out, closes the door: the
     /// haggle is over for today and tomorrow he opens higher.</summary>
@@ -239,6 +263,51 @@ public sealed partial class Simulation
         }
 
         double relationship = RelationshipSystem.Get(seller, "player");
+
+        // A rival threat with no rival behind it is a bluff about
+        // the city road, and a monopolist calls it: extra patience
+        // burned, no real cut, and he remembers being played.
+        if (move == HaggleMove.Rival
+            && RivalAlternative(seller, haggle.Good, haggle.Quantity)
+                is null)
+        {
+            haggle.PatienceLeft = Math.Max(0, haggle.PatienceLeft - 2);
+            SaveHagglePatience(seller, currentDay, haggle.PatienceLeft);
+            bool drought = _droughtScenario
+                && currentDay is >= 31 and <= 60;
+            if (relationship >= 20)
+            {
+                // A friend gets a token step, not a real concession.
+                double token = haggle.CurrentPrice
+                    - (haggle.CurrentPrice - haggle.FloorPrice) * 0.10;
+                haggle.CurrentPrice = Math.Round(
+                    Math.Max(token, haggle.FloorPrice), 2);
+                seller.GoalProgressMutable["haggle-factor"] =
+                    haggle.CurrentPrice / haggle.AskingPrice;
+            }
+            RelationshipSystem.Adjust(seller, Player!, -2);
+            seller.GrudgesMutable["player"] = Clamp(
+                RelationshipSystem.GrudgeOf(seller, "player") + 3, 0, 100);
+            if (seller.ProgressOf("haggle-bluff-day") != currentDay)
+            {
+                seller.GoalProgressMutable["haggle-bluff-day"] = currentDay;
+                RelationshipSystem.Remember(seller, currentDay,
+                    "بازیکن خواست با حرف رقیب و شهر سرم کلاه بگذارد؛ در این روستا جنس دست من است.");
+            }
+            haggle.MessageFa = seller.Id == "nader"
+                ? $"{seller.Name} خندید: «از شهر می‌آوری؟ جاده را دیده‌ای؟ " +
+                  (drought
+                      ? "در این خشکسالی کاروانی هم رد نمی‌شود. "
+                      : "تا بروی و برگردی، گرسنه مانده‌ای. ") +
+                  $"در این روستا جنس دست من است. {haggle.CurrentPrice:0.00} سکه، همین.»"
+                : $"{seller.Name} شانه بالا انداخت: «رقیب؟ آن یکی امروز بساط ندارد. " +
+                  $"از شهر هم که بیاوری، راهش دور است. {haggle.CurrentPrice:0.00} سکه، همین.»";
+            if (haggle.PatienceLeft <= 0)
+                haggle.MessageFa +=
+                    $" دستش را روی کیسه گذاشت: «حرف آخرم همین بود؛ یا بخر یا برو.»";
+            return HaggleViewOf(haggle);
+        }
+
         int cost = move switch
         {
             HaggleMove.Gentle => 1,
@@ -290,8 +359,11 @@ public sealed partial class Simulation
         }
         else
         {
-            haggle.MessageFa = move == HaggleMove.Rival && relationship < 0
-                ? $"{seller.Name} خندید: «برو پیش رقیبم، ببینم ارزان‌تر می‌دهد. {haggle.CurrentPrice:0.00} سکه، همین.»"
+            Person? rival = move == HaggleMove.Rival
+                ? RivalAlternative(seller, haggle.Good, haggle.Quantity)
+                : null;
+            haggle.MessageFa = rival is not null
+                ? $"{seller.Name} به بساط {rival.Name} نگاه کرد و دندان قروچه کرد: «{haggle.CurrentPrice:0.00} سکه. پیش او بروی، از این ارزان‌تر گیرت نمی‌آید.»"
                 : $"{seller.Name} اخم کرد: «{haggle.CurrentPrice:0.00} سکه. از این کمتر نمی‌شود.»";
         }
         return HaggleViewOf(haggle);
@@ -449,7 +521,8 @@ public sealed partial class Simulation
         if (haggle is null)
             return new HaggleView(
                 HaggleStage.None, "", "", Good.Wheat, "", 0, 0, 0,
-                "", 0, fallback, 0.5, 0.09, 1.0, 0, "");
+                "", 0, fallback, 0.5, 0.09, 1.0, 0, "",
+                "تهدید به رقیبش کن", "«می‌روم پیش آن یکی»", false);
         string patience = haggle.PatienceLeft switch
         {
             >= 4 => "حوصله‌اش زیاد است",
@@ -458,12 +531,19 @@ public sealed partial class Simulation
             1 => "لب مرز است؛ یک حرف دیگر و در را می‌بندد",
             _ => "دیگر حوصله ندارد",
         };
+        Person? rival = RivalAlternative(
+            haggle.Seller, haggle.Good, haggle.Quantity);
         return new HaggleView(
             haggle.Stage, haggle.Seller.Id, haggle.Seller.Name,
             haggle.Good, HaggleGoodLabelFa(haggle.Good), haggle.Quantity,
             haggle.AskingPrice, haggle.CurrentPrice, patience,
             haggle.PatienceLeft, haggle.MessageFa, haggle.ScaleCenter,
             haggle.ScaleZoneHalfWidth, haggle.ScaleSpeed,
-            haggle.FinalPrice, haggle.ResultLabelFa);
+            haggle.FinalPrice, haggle.ResultLabelFa,
+            rival is not null ? "تهدید به رقیبش کن" : "بگو از شهر می‌آورم",
+            rival is not null
+                ? $"«می‌روم پیش {rival.Name}»"
+                : "راه شهر دور است؛ شاید باور نکند",
+            rival is not null);
     }
 }

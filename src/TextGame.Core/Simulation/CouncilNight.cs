@@ -27,7 +27,10 @@ public sealed record CouncilStatus(
     bool Available,
     string ReasonFa,
     string TopicId,
-    string TopicTitleFa);
+    string TopicTitleFa,
+    bool PlayerIsMember = false,
+    string PlayerRoleLabelFa = "",
+    string MembershipHintFa = "");
 
 /// <summary>One seat at the council table as the interface may show
 /// it: who sits there, whether the chair is empty and why, their
@@ -67,7 +70,11 @@ public sealed record CouncilView(
     int NoVotes,
     int Abstentions,
     string ResultLabelFa,
-    string MessageFa);
+    string MessageFa,
+    bool PlayerIsMember = false,
+    string PlayerRoleLabelFa = "",
+    string PlayerVoteLabelFa = "",
+    string MembershipHintFa = "");
 
 public sealed partial class Simulation
 {
@@ -117,6 +124,8 @@ public sealed partial class Simulation
         public required int Day;
         public List<CouncilMemberState> Members = [];
         public int ActionsLeft = CouncilActionsTotal;
+        public bool PlayerIsMember;
+        public int PlayerVote; // 0 not cast, 1 yes, -1 no, 2 abstain
         public CouncilStage Stage = CouncilStage.Lobbying;
         public string ResultLabelFa = "";
         public string MessageFa = "";
@@ -221,6 +230,64 @@ public sealed partial class Simulation
         return (best.Id, best.Title, best.Detail);
     }
 
+    /// <summary>
+    /// Whether the stranger has earned a seat, derived only from
+    /// state the game already tracks: days lived in the village,
+    /// the chief's trust and regard, the background groups'
+    /// support, and quests actually finished. A newcomer starts
+    /// as an observer who may speak and lay evidence on the table
+    /// but holds no vote and cannot work the room with coin; a
+    /// mid-game save that already qualifies loads as a member, and
+    /// two weeks in the village without the chief's hatred earns
+    /// the seat on its own. No new save field: the announcement
+    /// flag rides in the player's saved progress.
+    /// </summary>
+    public (bool IsMember, string ReasonFa, string HintFa)
+        CouncilMembership(int currentDay)
+    {
+        Person? chief = RulingChief;
+        if (Player is null || chief is null)
+            return (false, "", "اول باید روستا حاکمی داشته باشد تا شورا بنشیند.");
+        double trust = RelationshipSystem.TrustOf(chief, Player.Id);
+        double regard = RelationshipSystem.Get(chief, Player.Id);
+        double grudge = RelationshipSystem.GrudgeOf(chief, Player.Id);
+        double support = Population.Groups.Count == 0 ? 0
+            : Population.Groups.Sum(g => g.SupportPlayer * g.Count)
+                / Math.Max(1, Population.TotalCount);
+        int questsDone = Player.GoalProgressMutable
+            .Count(kv => kv.Key.StartsWith("quest-")
+                && kv.Key.EndsWith("-state") && kv.Value == 2);
+
+        int score = 0;
+        if (currentDay >= 4) score++;
+        if (currentDay >= 8) score++;
+        if (trust >= 10) score++;
+        if (regard >= 15) score++;
+        if (support >= 6) score++;
+        if (questsDone >= 1) score++;
+        if (questsDone >= 3) score++;
+
+        bool member = grudge < 40
+            && (score >= 3 || currentDay >= 14);
+        if (member)
+        {
+            string reason = questsDone >= 3
+                ? "کارهایی که برای مردم روستا کرده‌ای به گوش همه رسیده است"
+                : trust >= 10
+                    ? $"{chief.Name} به تو اعتماد پیدا کرده است"
+                    : support >= 6
+                        ? "مردم روستا پشتت ایستاده‌اند"
+                        : currentDay >= 14
+                            ? "دیگر غریبه نیستی؛ دو هفته است در این روستا زندگی می‌کنی"
+                            : "روستا تو را از خود دانسته است";
+            return (true, reason, "");
+        }
+        string hint =
+            "هنوز غریبه‌ای و در شورا ناظری: حرف بزن و مدرک رو کن، ولی رأی و قول و رشوه مال اعضاست. " +
+            "چند روز در روستا بمان، برای مردم کار کن و اعتماد کدخدا را به دست بیاور تا صندلی بگیری.";
+        return (false, "", hint);
+    }
+
     /// <summary>Can the council sit here tonight? Night, the chief's
     /// house or the square, a living ruler, enough members able to
     /// come, an agenda the village really has, and not twice in
@@ -229,7 +296,13 @@ public sealed partial class Simulation
         int currentDay, string playerLocationId, DayPart part,
         bool developerView = false)
     {
-        CouncilStatus No(string reason) => new(false, reason, "", "");
+        CouncilStatus No(string reason)
+        {
+            (bool member, _, string hint) = CouncilMembership(currentDay);
+            return new CouncilStatus(false, reason, "", "", member,
+                member ? "عضو شورا هستی و رأی داری"
+                    : "ناظر شورا هستی؛ هنوز رأی نداری", hint);
+        }
         if (Player is null) return No("بازیکنی در این شبیه‌سازی نیست.");
         if (playerLocationId is not ("chief-house" or "square"))
             return No("شورا شب‌ها در خانه کدخدا یا میدان می‌نشیند؛ اول خودت را به یکی از آن دو برسان.");
@@ -248,8 +321,11 @@ public sealed partial class Simulation
         var agenda = CouncilAgenda(chief, currentDay, developerView);
         if (agenda is null)
             return No("امشب دستور جلسه‌ای نیست؛ روستا آرام است و شورا بی‌دلیل جمع نمی‌شود.");
+        (bool isMember, _, string hint) = CouncilMembership(currentDay);
         return new CouncilStatus(true, "", agenda.Value.TopicId,
-            agenda.Value.TitleFa);
+            agenda.Value.TitleFa, isMember,
+            isMember ? "عضو شورا هستی و رأی داری" : "ناظر شورا هستی؛ هنوز رأی نداری",
+            hint);
     }
 
     /// <summary>How one member leans on tonight's agenda before the
@@ -400,9 +476,25 @@ public sealed partial class Simulation
                     : 0,
             });
         }
+        (bool isMember, string seatReason, string seatHint) =
+            CouncilMembership(currentDay);
+        council.PlayerIsMember = isMember;
         chief.GoalProgressMutable["council-night-day"] = currentDay;
         council.MessageFa =
-            $"فانوس‌ها روشن شد و شورا دور میز نشست. {chief.Name} دستور جلسه را خواند: «{agenda.TitleFa}». پیش از رأی، با چند نفرشان حرف بزن؛ بعد رأی‌گیری جلوی همه است.";
+            $"فانوس‌ها روشن شد و شورا دور میز نشست. {chief.Name} دستور جلسه را خواند: «{agenda.TitleFa}». ";
+        if (isMember
+            && Player!.ProgressOf("council-seat-announced") <= 0)
+        {
+            Player.GoalProgressMutable["council-seat-announced"] = currentDay;
+            RelationshipSystem.Adjust(chief, Player, 2);
+            RelationshipSystem.Remember(chief, currentDay,
+                "به غریبه در شورا صندلی دادم؛ دیگر یکی از ماست.");
+            council.MessageFa +=
+                $"بعد رو به تو کرد: «از امشب تو هم در شورا صندلی و رأی داری؛ {seatReason}.» ";
+        }
+        council.MessageFa += isMember
+            ? "پیش از رأی، با چند نفرشان حرف بزن؛ بعد رأی‌گیری جلوی همه است و رأی تو هم شمرده می‌شود."
+            : $"تو کنار میز ایستاده‌ای، نه دور آن: {seatHint} پیش از رأی با چند نفرشان حرف بزن یا مدرکت را رو کن.";
         _council = council;
         return CouncilViewOf(council, developerView);
     }
@@ -436,6 +528,14 @@ public sealed partial class Simulation
         {
             council.MessageFa =
                 "وقت حرف‌های پیش از رأی تمام شد؛ شورا منتظر رأی‌گیری است.";
+            return CouncilViewOf(council, developerView);
+        }
+        if (!council.PlayerIsMember
+            && move is CouncilMove.Promise or CouncilMove.Bribe)
+        {
+            council.MessageFa =
+                "تو هنوز ناظری و صندلی نداری؛ قول سکه و رشوه از دهان غریبه در شورا خریدار ندارد. " +
+                "با استدلال و مدرک حرفت را بزن تا روستا تو را از خود بداند.";
             return CouncilViewOf(council, developerView);
         }
 
@@ -597,6 +697,48 @@ public sealed partial class Simulation
         return CouncilViewOf(council, developerView);
     }
 
+    /// <summary>
+    /// The player's own vote, once the village has given them a
+    /// seat: 1 yes, -1 no, 2 abstain. An observer has no vote to
+    /// cast, and the tally honestly runs without them.
+    /// </summary>
+    public CouncilView CouncilCastPlayerVote(int direction,
+        int currentDay, bool developerView = false)
+    {
+        if (_council is not { Stage: CouncilStage.Lobbying
+                or CouncilStage.Voting } council)
+            return CouncilViewOf(_council, developerView,
+                "شورایی در کار نیست که رأی بدهی.");
+        if (!council.PlayerIsMember)
+        {
+            council.MessageFa =
+                "تو ناظری و رأی نداری؛ اعضا رأی می‌دهند و تو نگاه می‌کنی. " +
+                "اعتماد روستا را که به دست آوردی، صندلی و رأی هم می‌آید.";
+            return CouncilViewOf(council, developerView);
+        }
+        if (council.PlayerVote != 0)
+        {
+            council.MessageFa = "رأیت را داده‌ای؛ رأی شورا پس گرفته نمی‌شود.";
+            return CouncilViewOf(council, developerView);
+        }
+        council.PlayerVote = direction switch
+        {
+            1 => 1,
+            -1 => -1,
+            _ => 2,
+        };
+        council.MessageFa = council.PlayerVote switch
+        {
+            1 => "رأیت را دادی: موافق. دور میز سرها به طرفت چرخید.",
+            -1 => "رأیت را دادی: مخالف. دور میز سرها به طرفت چرخید.",
+            _ => "رأی ندادی و سرت را پایین انداختی؛ شورا این را هم دید.",
+        };
+        if (council.Stage == CouncilStage.Voting
+            && council.Members.All(m => !m.Present || m.Vote != 0))
+            return SettleCouncil(council, currentDay, developerView);
+        return CouncilViewOf(council, developerView);
+    }
+
     /// <summary>Reveals the next member's vote; after the last seat
     /// the result is settled in the village's real state.</summary>
     public CouncilView CouncilRevealVote(int currentDay,
@@ -608,7 +750,15 @@ public sealed partial class Simulation
         CouncilMemberState? seat = council.Members
             .FirstOrDefault(m => m.Present && m.Vote == 0);
         if (seat is null)
+        {
+            if (council.PlayerIsMember && council.PlayerVote == 0)
+            {
+                council.MessageFa =
+                    $"{council.Chief.Name} رو به تو کرد: «رأی تو مانده است.» موافق، مخالف، یا رأی نمی‌دهی؟";
+                return CouncilViewOf(council, developerView);
+            }
             return SettleCouncil(council, currentDay, developerView);
+        }
 
         double score = seat.Lean + Uniform01() * 16 - 8;
         seat.Vote = score > 4 ? 1 : score < -4 ? -1 : 2;
@@ -619,7 +769,8 @@ public sealed partial class Simulation
             -1 => $"{seat.Person.Name} گفت: «مخالفم.» {seat.VoteReasonFa}",
             _ => $"{seat.Person.Name} سرش را پایین انداخت: «رأی نمی‌دهم.» {seat.VoteReasonFa}",
         };
-        if (council.Members.All(m => !m.Present || m.Vote != 0))
+        if (council.Members.All(m => !m.Present || m.Vote != 0)
+            && (!council.PlayerIsMember || council.PlayerVote != 0))
             return SettleCouncil(council, currentDay, developerView);
         return CouncilViewOf(council, developerView);
     }
@@ -657,8 +808,10 @@ public sealed partial class Simulation
         bool developerView)
     {
         Person chief = council.Chief;
-        int yes = council.Members.Count(m => m.Vote == 1);
-        int no = council.Members.Count(m => m.Vote == -1);
+        int yes = council.Members.Count(m => m.Vote == 1)
+            + (council.PlayerVote == 1 ? 1 : 0);
+        int no = council.Members.Count(m => m.Vote == -1)
+            + (council.PlayerVote == -1 ? 1 : 0);
         bool passed = yes > no;
         bool tie = yes == no;
         double strength = passed ? 1.0 : tie ? 0.5 : 0.0;
@@ -900,10 +1053,27 @@ public sealed partial class Simulation
             CouncilEvidenceLabelFa(council.TopicId),
             CouncilBribePrice,
             CouncilPromiseAmount,
-            council.Members.Count(m => m.Vote == 1),
-            council.Members.Count(m => m.Vote == -1),
-            council.Members.Count(m => m.Vote == 2),
+            council.Members.Count(m => m.Vote == 1)
+                + (council.PlayerVote == 1 ? 1 : 0),
+            council.Members.Count(m => m.Vote == -1)
+                + (council.PlayerVote == -1 ? 1 : 0),
+            council.Members.Count(m => m.Vote == 2)
+                + (council.PlayerVote == 2 ? 1 : 0),
             council.ResultLabelFa,
-            council.MessageFa.Length > 0 ? council.MessageFa : fallback);
+            council.MessageFa.Length > 0 ? council.MessageFa : fallback,
+            council.PlayerIsMember,
+            council.PlayerIsMember
+                ? "عضو شورا هستی و رأی داری"
+                : "ناظر شورا هستی؛ هنوز رأی نداری",
+            council.PlayerVote switch
+            {
+                1 => "موافق",
+                -1 => "مخالف",
+                2 => "رأی ندادی",
+                _ => "",
+            },
+            council.PlayerIsMember
+                ? ""
+                : CouncilMembership(council.Day).HintFa);
     }
 }

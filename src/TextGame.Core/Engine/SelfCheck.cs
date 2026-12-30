@@ -1289,6 +1289,17 @@ public static class SelfCheck
             return s;
         }
 
+        // Earns the council seat the honest way the gate reads:
+        // the chief's trust and regard plus the groups' support.
+        static void EarnCouncilSeat(GameSession s)
+        {
+            Person chief = s.PersonById("farhad");
+            RelationshipSystem.AdjustTrust(chief, s.Player.Id, 25);
+            chief.RelationshipsMutable[s.Player.Id] = 20;
+            foreach (PopulationGroup group in s.PopulationGroups)
+                group.SupportPlayer = 10;
+        }
+
         static CouncilView CouncilVoteAll(GameSession s)
         {
             CouncilView view = s.CouncilCallVote();
@@ -1322,6 +1333,7 @@ public static class SelfCheck
         Check("شورا: رشوه از پول بازیکن کم می‌شود و خاطره و خطر دارد", () =>
         {
             GameSession s = CouncilSession();
+            EarnCouncilSeat(s);
             Person nader = s.PersonById("nader");
             double moneyBefore = s.Player.Money + nader.Money;
             CouncilView view = s.StartCouncil();
@@ -1410,6 +1422,7 @@ public static class SelfCheck
         Check("شورا: قول سکه تعهد واقعی است و شکستنش کینه می‌سازد", () =>
         {
             GameSession s = CouncilSession();
+            EarnCouncilSeat(s);
             CouncilView view = s.StartCouncil();
             if (view.Stage != CouncilStage.Lobbying) return false;
             view = s.CouncilLobby("sara", CouncilMove.Promise);
@@ -2305,6 +2318,195 @@ public static class SelfCheck
                 && square.StartForestPath().Stage == ForestPathStage.Closed;
             return secondRefused && nightRefused && wrongPlace;
         });
+
+        // ---------------- playtest fixes: five verified flaws
+
+        Check("چانه بازار: تهدید رقیب پیش نادر بلوف است و گرفته می‌شود، پیش رقیب واقعی کار می‌کند", () =>
+        {
+            // Porridge is Nader's alone: the city bluff is called,
+            // patience burns double, the price does not move, and
+            // he remembers it.
+            GameSession s = MarketSession();
+            Person nader = s.PersonById("nader");
+            HaggleView view = s.StartHaggle("nader", Good.Porridge);
+            if (view.Stage != HaggleStage.Bargaining
+                || view.RivalHasTeeth
+                || view.RivalLabelFa != "بگو از شهر می‌آورم") return false;
+            int patience = view.PatienceLeft;
+            double price = view.CurrentPrice;
+            view = s.HaggleOffer(HaggleMove.Rival);
+            bool bluffCalled = view.CurrentPrice == price
+                && view.PatienceLeft == patience - 2
+                && view.MessageFa.Contains("در این روستا جنس دست من است")
+                && nader.Memory.Any(m => m.Contains("رقیب و شهر"))
+                && RelationshipSystem.GrudgeOf(nader, s.Player.Id) > 0;
+            // Wheat has a real alternative when Bahram stands here:
+            // the same move has teeth and the price really moves.
+            GameSession s2 = MarketSession();
+            Person bahram = s2.PersonById("bahram");
+            bahram.LocationId = "market";
+            bahram.InventoryMutable[Good.Wheat] = 9;
+            HaggleView wheat = s2.StartHaggle("nader", Good.Wheat);
+            if (!wheat.RivalHasTeeth
+                || wheat.RivalHintFa.Contains("بهرام") == false)
+                return false;
+            double wheatPrice = wheat.CurrentPrice;
+            wheat = s2.HaggleOffer(HaggleMove.Rival);
+            return bluffCalled
+                && wheat.CurrentPrice < wheatPrice
+                && wheat.MessageFa.Contains("بهرام");
+        });
+
+        Check("صف نانوایی: پیشخوان از نیاز صف کمتر است و تقسیم ناعادلانه واکنش دارد", () =>
+        {
+            GameSession s = BakerySession();
+            Person baker = s.PersonById("yusuf");
+            double breadBefore = baker.Inventory[Good.Bread]
+                + s.PopulationGroups.Sum(g => g.Inventory[Good.Bread]);
+            BakeryQueueView view = s.StartBakeryQueue();
+            if (view.Stage != BakeryQueueStage.Distributing) return false;
+            int need = view.Rows.Sum(r => r.Need);
+            // Early game scarcity: full shares for everyone are
+            // honestly impossible, but the pool is not a trap.
+            if (view.PoolTotal >= need
+                || view.PoolTotal < need * 0.65) return false;
+            int patience = view.PatienceLeft;
+            // Soldiers fed in full while families stand empty:
+            // the queue murmurs at once and patience drops extra.
+            view = s.BakeryQueueAllocate("farhad-soldiers", 8);
+            bool murmured = view.MessageFa.Contains("زمزمه صف")
+                && view.PatienceLeft == patience - 2;
+            PopulationGroup families = s.PopulationGroups
+                .Single(g => g.Id == "families");
+            families.SupportPlayer = 20;
+            double supportBefore = families.SupportPlayer;
+            view = s.BakeryQueueClose();
+            double breadAfter = baker.Inventory[Good.Bread]
+                + s.PopulationGroups.Sum(g => g.Inventory[Good.Bread]);
+            return murmured
+                && view.Stage == BakeryQueueStage.Done
+                && families.SupportPlayer < supportBefore
+                && Math.Abs(breadAfter - breadBefore) < 1e-9;
+        });
+
+        Check("چکش آهنگری: نشان با هر ضربه تندتر و ناحیه تنگ‌تر می‌شود", () =>
+        {
+            GameSession s = SmithySession();
+            ForgeView view = s.StartForge("axe-iron");
+            if (view.Stage != ForgeStage.Forging) return false;
+            var speeds = new List<double> { view.MarkerSpeed };
+            var zones = new List<double> { view.ZoneHalfWidth };
+            for (int i = 0; i < 4; i++)
+            {
+                if (view.Heat < 55) view = s.ForgeReheat();
+                view = s.ForgeStrike(view.ZoneCenter);
+                speeds.Add(view.MarkerSpeed);
+                zones.Add(view.ZoneHalfWidth);
+            }
+            bool ramped = speeds.Zip(speeds.Skip(1))
+                    .All(pair => pair.Second > pair.First)
+                && zones.Zip(zones.Skip(1))
+                    .All(pair => pair.Second < pair.First)
+                && speeds[^1] > speeds[0] * 1.4;
+            // Sharpening stays gentler than forging at the start.
+            GameSession s2 = SmithySession();
+            s2.BuyEquipment("davud", "axe-worn");
+            ForgeView sharpen = s2.StartForge("sharpen-axe");
+            return ramped && sharpen.MarkerSpeed < speeds[0];
+        });
+
+        Check("شورا: تازه‌وارد ناظر است، اعتماد صندلی و رأی می‌آورد", () =>
+        {
+            GameSession s = CouncilSession();
+            CouncilView view = s.StartCouncil();
+            if (view.Stage != CouncilStage.Lobbying
+                || view.PlayerIsMember
+                || !view.PlayerRoleLabelFa.Contains("ناظر")) return false;
+            double money = s.Player.Money;
+            int actions = view.ActionsLeft;
+            view = s.CouncilLobby("nader", CouncilMove.Bribe);
+            bool bribeRefused = s.Player.Money == money
+                && view.ActionsLeft == actions
+                && view.MessageFa.Contains("ناظری");
+            view = s.CouncilCastPlayerVote(1);
+            bool voteRefused = view.PlayerVoteLabelFa == ""
+                && view.MessageFa.Contains("رأی نداری");
+            // Speaking still works for an observer, and the tally
+            // settles honestly without a player vote.
+            view = s.CouncilLobby("sara", CouncilMove.Argument);
+            bool spoke = view.ActionsLeft == actions - 1;
+            view = CouncilVoteAll(s);
+            bool settled = view.Stage == CouncilStage.Done
+                && view.YesVotes + view.NoVotes + view.Abstentions
+                    == view.Members.Count(m => m.Present);
+
+            // Earned trust: the seat is announced, the vote counts.
+            GameSession s2 = CouncilSession();
+            EarnCouncilSeat(s2);
+            CouncilView member = s2.StartCouncil();
+            bool announced = member.PlayerIsMember
+                && member.MessageFa.Contains("صندلی و رأی داری");
+            member = s2.CouncilCastPlayerVote(1);
+            bool cast = member.PlayerVoteLabelFa == "موافق";
+            member = CouncilVoteAll(s2);
+            bool counted = member.Stage == CouncilStage.Done
+                && member.YesVotes + member.NoVotes
+                    + member.Abstentions
+                    == member.Members.Count(m => m.Present) + 1;
+            // A qualifying save loads as a member, not an observer.
+            GameSession loaded = SaveGame.FromJson(
+                SaveGame.ToJson(s2), "تست صندلی شورا");
+            loaded.PlayerLocationId = "chief-house";
+            loaded.Player.LocationId = "chief-house";
+            loaded.CurrentPart = DayPart.Night;
+            bool loadedMember = loaded.CouncilStatus.PlayerIsMember;
+            return bribeRefused && voteRefused && spoke && settled
+                && announced && cast && counted && loadedMember;
+        });
+
+        Check("انرژی: راه و کار جان می‌گیرد، غذا و استراحت برمی‌گرداند و ذخیره قدیمی سرحال بار می‌شود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            if (s.Energy.Value != 100) return false;
+            s.Travel("market");
+            bool travelSpent = s.Energy.Value == 94;
+            // Exhausted: work is refused with the way forward, and
+            // nothing is spent on the refusal.
+            s.Player.GoalProgressMutable["energy"] = 10;
+            string refused = s.Work();
+            bool workRefused = refused.Contains("جانت")
+                && s.Energy.Value == 10 && !s.WorkedToday;
+            // Eating from the player's own stock restores strength.
+            double breadBefore = s.Player.Inventory[Good.Bread];
+            string ate = s.EatFood();
+            bool ateOk = ate.Contains("خوردی")
+                && s.Energy.Value > 10
+                && s.Player.Inventory[Good.Bread] == breadBefore - 1;
+            // Rest restores once per part of the day, not by spam.
+            double beforeRest = s.Energy.Value;
+            string rest = s.Rest();
+            double afterRest = s.Energy.Value;
+            string restAgain = s.Rest();
+            bool restOk = rest.Contains("استراحت")
+                && afterRest > beforeRest
+                && restAgain.Contains("تازه استراحت")
+                && s.Energy.Value == afterRest;
+            // Time itself is never refused and gives a little back.
+            s.Player.GoalProgressMutable["energy"] = 5;
+            string advanced = s.AdvancePart();
+            bool partOk = advanced.Length > 0 && s.Energy.Value == 20;
+            // A fed night wakes the player rested.
+            s.AdvanceDay();
+            bool woke = s.Energy.Value == 100;
+            // An old save with no energy key loads rested.
+            JsonNode node = JsonNode.Parse(SaveGame.ToJson(s))!;
+            node["Player"]!["GoalProgress"]!.AsObject().Remove("energy");
+            GameSession loaded = SaveGame.FromJson(
+                node.ToJsonString(), "تست ذخیره قدیمی انرژی");
+            return travelSpent && workRefused && ateOk && restOk
+                && partOk && woke && loaded.Energy.Value == 100;
+        });
+
 
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."

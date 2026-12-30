@@ -321,7 +321,7 @@ public sealed partial class Simulation
                 accused.GoalProgressMutable[
                     $"evidence-{secret.Id}-denied"] = 1;
                 RelationshipSystem.Adjust(accused, Player!, -10 - level * 4);
-                accused.GrudgesMutable[Player.Id] = Clamp(
+                accused.GrudgesMutable[Player!.Id] = Clamp(
                     RelationshipSystem.GrudgeOf(accused, Player.Id)
                     + 10 + level * 5, 0, 100);
                 accused.GoalProgressMutable["michael-enemy-player-day"] =
@@ -351,7 +351,7 @@ public sealed partial class Simulation
                 accused.Suspicion = Clamp(accused.Suspicion + 0.12, 0, 1);
                 accused.GoalProgressMutable[
                     $"evidence-{secret.Id}-settled-level"] = level;
-                RelationshipSystem.Adjust(accused, Player, -7);
+                RelationshipSystem.Adjust(accused, Player!, -7);
                 accused.GrudgesMutable[Player.Id] = Clamp(
                     RelationshipSystem.GrudgeOf(accused, Player.Id) + 10,
                     0, 100);
@@ -376,7 +376,7 @@ public sealed partial class Simulation
                     rostam.ToolHealth = Clamp(rostam.ToolHealth + 10, 0, 100);
                 accused.GoalProgressMutable[
                     $"evidence-{secret.Id}-settled-level"] = level;
-                RelationshipSystem.Adjust(accused, Player, -4);
+                RelationshipSystem.Adjust(accused, Player!, -4);
                 MarkWary(accused, currentDay, 10);
                 RelationshipSystem.Remember(accused, currentDay,
                     "بازیکن دزدی ابزار را رو کرد؛ اعتراف کردم و پول دادم.");
@@ -399,14 +399,14 @@ public sealed partial class Simulation
                 {
                     accused.GoalProgressMutable[
                         $"evidence-{secret.Id}-burned-day"] = currentDay;
-                    RelationshipSystem.RecordBetrayal(accused, Player, 1.0,
+                    RelationshipSystem.RecordBetrayal(accused, Player!, 1.0,
                         currentDay,
                         "مدرک فسادم را رو کرد و باج گرفت؛ دفترم را سوزاندم.");
                 }
                 else
                 {
-                    RelationshipSystem.Adjust(accused, Player, -7);
-                    accused.GrudgesMutable[Player.Id] = Clamp(
+                    RelationshipSystem.Adjust(accused, Player!, -7);
+                    accused.GrudgesMutable[Player!.Id] = Clamp(
                         RelationshipSystem.GrudgeOf(accused, Player.Id) + 10,
                         0, 100);
                 }
@@ -449,8 +449,8 @@ public sealed partial class Simulation
                 "denial");
         }
         double paid = Pay(target, Player!, level == 3 ? 10 : 6);
-        RelationshipSystem.Adjust(target, Player, level == 3 ? 6 : 3);
-        RelationshipSystem.AdjustTrust(target, Player.Id, 6);
+        RelationshipSystem.Adjust(target, Player!, level == 3 ? 6 : 3);
+        RelationshipSystem.AdjustTrust(target, Player!.Id, 6);
         target.GoalProgressMutable[$"evidence-{secret.Id}-settled-level"] =
             level;
         RelationshipSystem.Remember(target, currentDay,

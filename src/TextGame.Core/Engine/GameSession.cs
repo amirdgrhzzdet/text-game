@@ -382,13 +382,23 @@ public sealed class GameSession
     public string StartBattle(string enemyId)
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی فرماندهی کنی.";
+        if (!_simulation.TrySpendEnergy(Simulation.EnergyCostBattle,
+                "فرماندهی نبرد", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.StartBattle(enemyId, CurrentDay);
+        if (!ok) _simulation.RestoreEnergy(Simulation.EnergyCostBattle);
         if (ok) Log(message);
         return message;
     }
     public string BattleRound(string order)
     {
+        if (order != "retreat"
+            && !_simulation.TrySpendEnergy(Simulation.EnergyCostBattleRound,
+                "ادامه نبرد", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.BattleRound(order, CurrentDay);
+        if (!ok && order != "retreat")
+            _simulation.RestoreEnergy(Simulation.EnergyCostBattleRound);
         if (ok) Log(message);
         return message;
     }
@@ -441,11 +451,42 @@ public sealed class GameSession
         return message;
     }
 
+    /// <summary>The player's strength for the interface: bar and
+    /// word; the exact number is developer detail.</summary>
+    public EnergyView Energy => _simulation.EnergyViewOf();
+
+    /// <summary>Eats one portion from the player's own stock to
+    /// get strength back during the day.</summary>
+    public string EatFood()
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی غذا بخوری.";
+        (bool ok, string message) = _simulation.PlayerEatForEnergy();
+        if (ok) Log(message);
+        return message;
+    }
+
     public string Rest()
     {
+        if (PlayerDown) return "بیهوشی و استراحت را حس نمی‌کنی.";
+        // One real rest per part of the day: resting is not a
+        // button to farm health and strength with.
+        double mark = CurrentDay * 10 + (int)CurrentPart;
+        if (Player.ProgressOf("energy-rest-mark") == mark)
+            return "تازه استراحت کرده‌ای؛ یا کاری بکن، یا وقت روز را جلو ببر، یا شب بخواب.";
+        Player.GoalProgressMutable["energy-rest-mark"] = mark;
         (bool ok, string message) = _simulation.PlayerRest();
         if (ok) Log(message);
         return message;
+    }
+
+    // Mini-game starts spend strength once; resuming one already
+    // running is free, and a refused start spends nothing.
+    private bool TryStartEnergy(double cost, string actionFa,
+        bool alreadyRunning, out string refusalFa)
+    {
+        refusalFa = "";
+        return alreadyRunning
+            || _simulation.TrySpendEnergy(cost, actionFa, out refusalFa);
     }
 
     public string ChooseGovernance(string choiceId)
@@ -524,6 +565,7 @@ public sealed class GameSession
         if (next is null)
             return "شب شده است؛ برای رفتن به صبح فردا باید روز را جلو ببری و بخوابی.";
         CurrentPart = next.Value;
+        _simulation.RestoreEnergy(Simulation.EnergyRestoreDayPart);
         _simulation.AssignLocations(CurrentDay,
             drought: CurrentDay is >= 31 and <= 60, CurrentPart);
         MarkPeopleHereSeen();
@@ -571,6 +613,13 @@ public sealed class GameSession
             return "چنین مکانی در روستا نیست؛ از جاده‌های همین مکان یکی را انتخاب کن.";
         if (!Locations.AreConnected(PlayerLocationId, locationId))
             return $"از {PlayerLocation.Name} جاده مستقیمی به {target.Name} نیست.";
+        double travelCost = locationId == "forest"
+                || PlayerLocationId == "forest"
+            ? Simulation.EnergyCostForestRoad
+            : Simulation.EnergyCostTravel;
+        if (!_simulation.TrySpendEnergy(travelCost,
+                $"راه رفتن تا {target.Name}", out string refusal))
+            return refusal;
         PlayerLocationId = locationId;
         Player.LocationId = locationId;
         MarkPeopleHereSeen();
@@ -648,8 +697,15 @@ public sealed class GameSession
         };
         if (kind.Length == 0)
             return "اینجا کار روزانه‌ای نیست؛ در مزرعه، معدن یا بازار کار پیدا می‌شود.";
+        if (!_simulation.TrySpendEnergy(Simulation.EnergyCostWork,
+                "کار روزانه", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.PlayerWork(kind);
-        if (!ok) return message;
+        if (!ok)
+        {
+            _simulation.RestoreEnergy(Simulation.EnergyCostWork);
+            return message;
+        }
         _workedOnDay = CurrentDay;
         Player.GoalProgressMutable["quest-worked-today"] = 1;
         Player.Health = Math.Clamp(Player.Health - 2, 0, 100);
@@ -686,7 +742,11 @@ public sealed class GameSession
         if (PlayerDown) return "بیهوشی و نمی‌توانی درخت ببری.";
         if (PlayerLocationId != "forest")
             return "اینجا جنگل نیست؛ از میدان به جاده خروجی روستا و بعد به جنگل آذرکوه برو.";
+        if (!_simulation.TrySpendEnergy(Simulation.EnergyCostChop,
+                "تبر زدن و درخت بریدن", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.PlayerChopTree(CurrentDay);
+        if (!ok) _simulation.RestoreEnergy(Simulation.EnergyCostChop);
         if (ok)
         {
             Player.Health = Math.Clamp(Player.Health - 1, 0, 100);
@@ -718,7 +778,11 @@ public sealed class GameSession
         if (PlayerDown) return "بیهوشی و نمی‌توانی شکار کنی.";
         if (PlayerLocationId != "forest")
             return "حیوان‌ها در جنگل آذرکوه‌اند؛ از میدان به جاده خروجی و جنگل برو.";
+        if (!_simulation.TrySpendEnergy(Simulation.EnergyCostSeekAnimal,
+                "گشتن دنبال حیوان در جنگل", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.PlayerSeekAnimal();
+        if (!ok) _simulation.RestoreEnergy(Simulation.EnergyCostSeekAnimal);
         if (ok) Log(message);
         return message;
     }
@@ -726,7 +790,11 @@ public sealed class GameSession
     public string FightRound()
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی بجنگی.";
+        if (!_simulation.TrySpendEnergy(Simulation.EnergyCostFightRound,
+                "جنگیدن با حیوان", out string refusal))
+            return refusal;
         (bool ok, string message) = _simulation.PlayerFightRound();
+        if (!ok) _simulation.RestoreEnergy(Simulation.EnergyCostFightRound);
         if (ok) Log(message);
         if (Player.Health <= 0 && !PlayerDown)
         {
@@ -740,6 +808,9 @@ public sealed class GameSession
     public string FleeAnimal()
     {
         if (PlayerDown) return "بیهوشی و نمی‌توانی فرار کنی.";
+        // Fleeing is never refused for tiredness; it spends
+        // whatever strength is left.
+        _simulation.SpendEnergyUpTo(Simulation.EnergyCostFlee);
         (bool ok, string message) = _simulation.PlayerFleeAnimal();
         if (ok) Log(message);
         if (Player.Health <= 0 && !PlayerDown)
@@ -825,8 +896,15 @@ public sealed class GameSession
     {
         if (PlayerDown)
             return _simulation.StartHaggle(sellerId, good, CurrentDay, "nowhere");
+        bool running = CurrentHaggle is { Stage: HaggleStage.Bargaining };
+        if (!TryStartEnergy(Simulation.EnergyCostHaggle,
+                "چانه زدن سر بساط", running, out string refusal))
+            return _simulation.StartHaggle(sellerId, good, CurrentDay, "nowhere")
+                with { MessageFa = refusal };
         HaggleView view = _simulation.StartHaggle(
             sellerId, good, CurrentDay, PlayerLocationId);
+        if (!running && view.Stage != HaggleStage.Bargaining)
+            _simulation.RestoreEnergy(Simulation.EnergyCostHaggle);
         if (view.Stage == HaggleStage.Bargaining)
             Log($"پای بساط {view.SellerName} برای {view.Quantity:0} واحد {view.GoodLabelFa} چانه را شروع کردی.");
         return view;
@@ -872,10 +950,20 @@ public sealed class GameSession
 
     public BakeryQueueView StartBakeryQueue()
     {
+        bool running = CurrentBakeryQueue
+            is { Stage: BakeryQueueStage.Distributing };
+        if (!PlayerDown && !TryStartEnergy(
+                Simulation.EnergyCostBakeryQueue,
+                "تقسیم صف نانوایی", running, out string refusal))
+            return _simulation.StartBakeryQueue(
+                    CurrentDay, "nowhere", CurrentPart)
+                with { MessageFa = refusal };
         BakeryQueueView view = PlayerDown
             ? _simulation.StartBakeryQueue(CurrentDay, "nowhere", CurrentPart)
             : _simulation.StartBakeryQueue(
                 CurrentDay, PlayerLocationId, CurrentPart);
+        if (!running && view.Stage != BakeryQueueStage.Distributing)
+            _simulation.RestoreEnergy(Simulation.EnergyCostBakeryQueue);
         if (view.Stage == BakeryQueueStage.Distributing)
             Log($"پای پیشخوان {view.BakerName} تقسیم صف سهمیه را شروع کردی؛ " +
                 $"{view.PoolTotal} نان روی پیشخوان بود.");
@@ -937,9 +1025,16 @@ public sealed class GameSession
 
     public ForgeView StartForge(string orderId)
     {
+        bool running = CurrentForge is { Stage: ForgeStage.Forging };
+        if (!PlayerDown && !TryStartEnergy(Simulation.EnergyCostForge,
+                "چکش زدن پای سندان", running, out string refusal))
+            return _simulation.StartForge(orderId, CurrentDay, "nowhere")
+                with { MessageFa = refusal };
         ForgeView view = PlayerDown
             ? _simulation.StartForge(orderId, CurrentDay, "nowhere")
             : _simulation.StartForge(orderId, CurrentDay, PlayerLocationId);
+        if (!running && view.Stage != ForgeStage.Forging)
+            _simulation.RestoreEnergy(Simulation.EnergyCostForge);
         if (view.Stage == ForgeStage.Forging)
             Log($"پای سندان {view.SmithName} سفارش را شروع کردی: {view.OrderLabelFa}.");
         return view;
@@ -973,10 +1068,17 @@ public sealed class GameSession
 
     public MineDigView StartMineDig()
     {
+        bool running = CurrentMineDig is { Stage: MineDigStage.Digging };
+        if (!PlayerDown && !TryStartEnergy(Simulation.EnergyCostMineDig,
+                "کلنگ زدن در معدن", running, out string refusal))
+            return _simulation.StartMineDig(CurrentDay, "nowhere", CurrentPart)
+                with { MessageFa = refusal };
         MineDigView view = PlayerDown
             ? _simulation.StartMineDig(CurrentDay, "nowhere", CurrentPart)
             : _simulation.StartMineDig(
                 CurrentDay, PlayerLocationId, CurrentPart);
+        if (!running && view.Stage != MineDigStage.Digging)
+            _simulation.RestoreEnergy(Simulation.EnergyCostMineDig);
         if (view.Stage == MineDigStage.Digging)
             Log("با فانوس زیر زمین معدن رفتی تا رگه آهن بکنی.");
         return view;
@@ -1033,11 +1135,20 @@ public sealed class GameSession
 
     public CouncilView StartCouncil()
     {
+        bool running = CurrentCouncil is { Stage: CouncilStage.Lobbying
+            or CouncilStage.Voting };
+        if (!PlayerDown && !TryStartEnergy(Simulation.EnergyCostCouncil,
+                "نشستن در شورای شب", running, out string refusal))
+            return _simulation.StartCouncil(
+                    CurrentDay, "nowhere", CurrentPart, IsDeveloperMode)
+                with { MessageFa = refusal };
         CouncilView view = PlayerDown
             ? _simulation.StartCouncil(CurrentDay, "nowhere", CurrentPart,
                 IsDeveloperMode)
             : _simulation.StartCouncil(
                 CurrentDay, PlayerLocationId, CurrentPart, IsDeveloperMode);
+        if (!running && view.Stage != CouncilStage.Lobbying)
+            _simulation.RestoreEnergy(Simulation.EnergyCostCouncil);
         if (view.Stage == CouncilStage.Lobbying)
             Log($"شب شورا شروع شد؛ دستور جلسه: {view.TopicTitleFa}.");
         return view;
@@ -1045,6 +1156,15 @@ public sealed class GameSession
 
     public CouncilView CouncilLobby(string memberId, CouncilMove move) =>
         _simulation.CouncilLobby(memberId, move, CurrentDay, IsDeveloperMode);
+
+    public CouncilView CouncilCastPlayerVote(int direction)
+    {
+        CouncilView view = _simulation.CouncilCastPlayerVote(
+            direction, CurrentDay, IsDeveloperMode);
+        if (view.Stage == CouncilStage.Done)
+            Log($"شورا: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
 
     public CouncilView CouncilCallVote() =>
         _simulation.CouncilCallVote(CurrentDay, IsDeveloperMode);
@@ -1104,10 +1224,20 @@ public sealed class GameSession
 
     public EavesdropView StartEavesdrop()
     {
+        bool running = CurrentEavesdrop
+            is { Stage: EavesdropStage.Listening };
+        if (!PlayerDown && !TryStartEnergy(
+                Simulation.EnergyCostEavesdrop,
+                "نشستن و گوش دادن در میدان", running, out string refusal))
+            return _simulation.StartEavesdrop(
+                    CurrentDay, "nowhere", CurrentPart)
+                with { MessageFa = refusal };
         EavesdropView view = PlayerDown
             ? _simulation.StartEavesdrop(CurrentDay, "nowhere", CurrentPart)
             : _simulation.StartEavesdrop(
                 CurrentDay, PlayerLocationId, CurrentPart);
+        if (!running && view.Stage != EavesdropStage.Listening)
+            _simulation.RestoreEnergy(Simulation.EnergyCostEavesdrop);
         if (view.Stage == EavesdropStage.Listening)
             Log("عصر در میدان کنار چاه نشستی تا حرف‌های مردم را بشنوی.");
         return view;
@@ -1171,10 +1301,20 @@ public sealed class GameSession
 
     public ForestPathView StartForestPath()
     {
+        bool running = CurrentForestPath is { Stage: ForestPathStage.Choosing
+            or ForestPathStage.Walking or ForestPathStage.Encounter };
+        if (!PlayerDown && !TryStartEnergy(
+                Simulation.EnergyCostForestPath,
+                "راه افتادن در مسیر جنگل", running, out string refusal))
+            return _simulation.StartForestPath(
+                    CurrentDay, "nowhere", CurrentPart)
+                with { MessageFa = refusal };
         ForestPathView view = PlayerDown
             ? _simulation.StartForestPath(CurrentDay, "nowhere", CurrentPart)
             : _simulation.StartForestPath(
                 CurrentDay, PlayerLocationId, CurrentPart);
+        if (!running && view.Stage != ForestPathStage.Choosing)
+            _simulation.RestoreEnergy(Simulation.EnergyCostForestPath);
         if (view.Stage == ForestPathStage.Choosing)
             Log("سر جاده جنگل ایستادی تا یکی از سه کوره‌راه را انتخاب کنی.");
         return view;
@@ -1191,6 +1331,15 @@ public sealed class GameSession
 
     public ForestPathView ForestPathAct(string action)
     {
+        // Gathering and pushing on cost strength; waiting, turning
+        // back and returning never do, so the road home is open.
+        bool heavy = action is "gather" or "advance" or "detour";
+        if (heavy && !_simulation.TrySpendEnergy(
+                Simulation.EnergyCostForestAct,
+                "ادامه راه جنگل", out string refusal))
+            return _simulation.CurrentForestPath is { } current
+                ? current with { MessageFa = refusal }
+                : _simulation.ForestPathAct(action, CurrentDay);
         ForestPathView view =
             _simulation.ForestPathAct(action, CurrentDay);
         if (view.Stage == ForestPathStage.Done)
@@ -1278,6 +1427,7 @@ public sealed class GameSession
     {
         var notes = new List<string>();
 
+        bool fedTonight = true;
         if (_simulation.PlayerEatMeat())
         {
             Player.HungerStreak = 0;
@@ -1298,6 +1448,7 @@ public sealed class GameSession
         }
         else
         {
+            fedTonight = false;
             Player.HungerDays++;
             Player.HungerStreak++;
             // Hunger compounds: day two hurts more than day one.
@@ -1313,6 +1464,7 @@ public sealed class GameSession
             }
         }
 
+        _simulation.WakeEnergy(fedTonight);
         DayReport fullReport = _simulation.StepDay();
         DayReport report = IsDeveloperMode ? fullReport : VisibleReport(fullReport);
         LastReport = report;
