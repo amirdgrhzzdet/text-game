@@ -9,6 +9,8 @@
 - [درباره بازی آذرکوه](https://amirdgrhzzdet.github.io/text-game/about.html)
 - [شخصیت‌های آذرکوه](https://amirdgrhzzdet.github.io/text-game/characters.html)
 - [راهنمای بازی آذرکوه](https://amirdgrhzzdet.github.io/text-game/guide.html)
+- [صفحه آذرکوه در itch.io](https://azarkuh.itch.io/azarkuh)
+- [ویدیوی معرفی آذرکوه در یوتیوب](https://youtu.be/NZ8jGo6aHyA)
 
 بازی نقش‌آفرینی جهان‌باز و شبیه‌سازی‌محور است، با شروع کوچک: یک روستا، ۱۳ شخصیت اصلی و شبیه‌سازی زنده‌ای که بازیکن وارد آن می‌شود. در یک جمله، آذرکوه یک بازی داستانی انتخابی فارسی است: شبیه‌سازی سیاست و اقتصاد یک روستا، جایی که تصمیم‌های بازیکن و مردم پیامد واقعی دارند.
 
