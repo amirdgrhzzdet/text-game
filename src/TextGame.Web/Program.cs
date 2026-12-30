@@ -31,6 +31,18 @@ foreach (string name in assembly.GetManifestResourceNames())
 }
 Dialogue.UseContentTexts(dialogues, ReadEmbedded("content/story/intro.txt"));
 
+// Interface languages: Persian source plus translations from the same
+// content/i18n folder. UseCatalogs refuses a catalog whose keys do
+// not match the Persian source, so no half-translated screen ships.
+var catalogs = new Dictionary<string, string>();
+foreach (string name in assembly.GetManifestResourceNames())
+{
+    if (!name.StartsWith("content/i18n/ui.") || !name.EndsWith(".txt")) continue;
+    string code = name["content/i18n/ui.".Length..^".txt".Length];
+    catalogs[code] = ReadEmbedded(name);
+}
+UiText.UseCatalogs(catalogs);
+
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");

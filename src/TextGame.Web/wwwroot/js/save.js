@@ -50,6 +50,26 @@ window.textGameSave = {
     }
 };
 
+// Interface language preference. It lives beside the saves, never
+// inside them: an old save loads in either language, and switching
+// language mid-game changes only what is on screen. Applying it also
+// flips the page direction so English reads left-to-right and
+// Persian right-to-left.
+window.textGameLang = {
+    key: "azarkuh-ui-language",
+    get: function () { return localStorage.getItem(this.key); },
+    set: function (code) {
+        localStorage.setItem(this.key, code);
+        this.apply(code);
+    },
+    apply: function (code) {
+        document.documentElement.lang = code;
+        document.documentElement.dir =
+            (code === "fa" || code === "ar" || code === "ur" || code === "he")
+                ? "rtl" : "ltr";
+    }
+};
+
 // Player feedback and story/character proposals. Sending goes
 // through Web3Forms to the maker's email (the payload, including
 // the public send-only access key, is built by FeedbackPanel);

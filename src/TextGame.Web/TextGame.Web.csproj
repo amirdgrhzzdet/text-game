@@ -40,6 +40,22 @@
                       LogicalName="content/dialogues/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../content/story/intro.txt"
                       LogicalName="content/story/intro.txt" />
+    <!-- Interface language catalogs, same content/ source of truth:
+         Persian is the source, English beside it with the same keys.
+         Parity is verified at startup (UiText.UseCatalogs). -->
+    <EmbeddedResource Include="../../content/i18n/ui.*.txt"
+                      LogicalName="content/i18n/%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- Share image (og-image.jpg): the upload path sends text files
+       only, so the picture travels as base64 text beside this project
+       and is decoded into the published wwwroot here. Without this
+       the link preview had no picture (the old og-image.png was a
+       404 on the live site). Skipped on Windows, where the local
+       wwwroot copy already serves development. -->
+  <Target Name="DecodeShareImage" AfterTargets="Publish"
+          Condition="'$(OS)' != 'Windows_NT' and '$(PublishDir)' != ''">
+    <Exec Command="base64 -d &quot;$(MSBuildProjectDirectory)/og-image.jpg.b64&quot; &gt; &quot;$(PublishDir)wwwroot/og-image.jpg&quot;" />
+  </Target>
 
 </Project>

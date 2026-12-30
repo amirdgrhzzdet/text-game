@@ -1,30 +1,34 @@
 @page "/"
 @inject IJSRuntime JS
 
-<PageTitle>آذرکوه | بازی متنی فارسی شبیه‌سازی روستا، سیاست و بقا</PageTitle>
+<PageTitle>@T("app.title")</PageTitle>
 
-<div class="wrap">
+<div class="wrap" dir="@(UiText.IsRightToLeft(_lang) ? "rtl" : "ltr")" lang="@_lang">
     <header class="top">
-        <h1>آذرکوه</h1>
+        <h1>@T("app.name")</h1>
+        <div class="lang-switch" role="group" aria-label="@T("lang.choose")">
+            <button class="@(_lang == "fa" ? "active" : "")" @onclick='() => SetLang("fa")'>@T("lang.fa")</button>
+            <button class="@(_lang == "en" ? "active" : "")" @onclick='() => SetLang("en")'>@T("lang.en")</button>
+        </div>
         @if (_session is not null)
         {
             <div class="stats">
-                <b>@_session.ModeLabelFa</b> |
-                روز <b>@Fa(_session.CurrentDay)</b> (@_session.PhaseLabel) |
-                وقت: <b>@_session.CurrentPartLabel</b> |
-                جمعیت: <b>@Fa(_session.VillagePopulation)</b> نفر |
-                مکان: <b>@_session.PlayerLocation.Name</b> |
-                پول: <b>@Fa(_session.Player.Money, "0.#")</b> سکه |
-                نان: <b>@Fa(_session.Player.Inventory[Good.Bread], "0.#")</b> |
-                آش: <b>@Fa(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
-                سلامت: <b>@(_session.IsDeveloperMode ? Fa(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
+                <b>@(_session.IsDeveloperMode ? T("stats.modeDeveloper") : T("stats.modeNormal"))</b> |
+                @T("stats.day") <b>@N(_session.CurrentDay)</b> (@_session.PhaseLabel) |
+                @T("stats.time"): <b>@_session.CurrentPartLabel</b> |
+                @T("stats.population"): <b>@N(_session.VillagePopulation)</b> @T("stats.people") |
+                @T("stats.place"): <b>@_session.PlayerLocation.Name</b> |
+                @T("stats.money"): <b>@N(_session.Player.Money, "0.#")</b> @T("stats.coins") |
+                @T("stats.bread"): <b>@N(_session.Player.Inventory[Good.Bread], "0.#")</b> |
+                @T("stats.porridge"): <b>@N(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
+                @T("stats.health"): <b>@(_session.IsDeveloperMode ? N(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
                 <span class="energy" title="@_session.Energy.HintFa">
-                    جان: <b>@_session.Energy.LabelFa</b>@if (_session.IsDeveloperMode) { <text> (@Fa(_session.Energy.Value, "0"))</text> }
+                    @T("stats.energy"): <b>@_session.Energy.LabelFa</b>@if (_session.IsDeveloperMode) { <text> (@N(_session.Energy.Value, "0"))</text> }
                     <span class="energy-bar"><span style="width:@((_session.Energy.Value / _session.Energy.Max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
                 </span> |
-                چوب: <b>@Fa(_session.Player.Inventory[Good.Wood], "0.#")</b> |
-                گوشت: <b>@Fa(_session.Player.Inventory[Good.Meat], "0.#")</b> |
-                پوست: <b>@Fa(_session.Player.Inventory[Good.Pelt], "0.#")</b>
+                @T("stats.wood"): <b>@N(_session.Player.Inventory[Good.Wood], "0.#")</b> |
+                @T("stats.meat"): <b>@N(_session.Player.Inventory[Good.Meat], "0.#")</b> |
+                @T("stats.pelt"): <b>@N(_session.Player.Inventory[Good.Pelt], "0.#")</b>
             </div>
         }
     </header>
@@ -35,66 +39,114 @@
     @if (_session is not null)
     {
         <div class="toolbar">
-            <button @onclick="Save">ذخیره در مرورگر</button>
-            <button @onclick="DownloadSave">دانلود فایل ذخیره</button>
+            <button @onclick="Save">@T("toolbar.save")</button>
+            <button @onclick="DownloadSave">@T("toolbar.download")</button>
             <label class="file">
-                <span class="muted">بارگذاری فایل ذخیره:</span>
+                <span class="muted">@T("toolbar.upload")</span>
                 <InputFile OnChange="UploadSave" accept=".json" />
             </label>
-            <button @onclick="() => NewGame(GameMode.Normal)">بازی تازه</button>
+            <button @onclick="() => NewGame(GameMode.Normal)">@T("toolbar.newGame")</button>
         </div>
     }
 
     @if (_session is null)
     {
         <section class="hero">
-            <img class="hero-icon" src="favicon.svg" alt="آذرکوه" width="112" height="112" />
-            <p class="hero-kicker">روستایی زنده، خشکسالی در راه، و آدم‌هایی که بدون تو هم نقشه می‌کشند</p>
-            <h2>به آذرکوه خوش آمدی</h2>
-            <p class="hero-text">
-                تو غریبه‌ای با چهل سکه و دو نان. کدخدا پیر شده، پسرش تشنه قدرت است،
-                تاجر روستا را در مشتش گرفته و کشاورز سخت‌گیر از ایمانش لشکر می‌سازد.
-                کار کن، دوست پیدا کن، رازها را یاد بگیر و وقتی خشکسالی رسید، انتخاب کن کنار چه کسی می‌ایستی.
-                هیچ پایان از پیش نوشته‌ای نیست؛ روستا با تصمیم‌های تو و آن‌ها زندگی می‌کند.
-            </p>
+            <div class="hero-scene" aria-hidden="true">
+                <svg viewBox="0 0 760 300" focusable="false" preserveAspectRatio="xMidYMid slice">
+                    <defs>
+                        <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#0d2b36" />
+                            <stop offset="0.62" stop-color="#173f42" />
+                            <stop offset="1" stop-color="#2c3a26" />
+                        </linearGradient>
+                        <linearGradient id="heroFlame" x1="0" y1="1" x2="0" y2="0">
+                            <stop offset="0" stop-color="#f6c453" />
+                            <stop offset="0.55" stop-color="#ef8f2e" />
+                            <stop offset="1" stop-color="#e05d1f" />
+                        </linearGradient>
+                        <radialGradient id="heroGlow" cx="0.5" cy="0.5" r="0.5">
+                            <stop offset="0" stop-color="#f2a541" stop-opacity="0.55" />
+                            <stop offset="1" stop-color="#f2a541" stop-opacity="0" />
+                        </radialGradient>
+                    </defs>
+                    <rect width="760" height="300" fill="url(#heroSky)" />
+                    <circle cx="668" cy="52" r="24" class="hero-moon" />
+                    <g class="hero-stars">
+                        <circle cx="70" cy="44" r="2.2" /><circle cx="150" cy="78" r="1.6" />
+                        <circle cx="238" cy="36" r="2" /><circle cx="540" cy="42" r="1.8" />
+                        <circle cx="612" cy="92" r="1.5" /><circle cx="96" cy="118" r="1.4" />
+                        <circle cx="470" cy="70" r="1.5" /><circle cx="330" cy="60" r="1.4" />
+                    </g>
+                    <path d="M40 300 L250 96 L330 168 L420 62 L560 190 L640 128 L760 300 Z" class="hero-mountain far" />
+                    <path d="M120 300 L380 44 L470 150 L540 104 L700 300 Z" class="hero-mountain near" />
+                    <circle cx="380" cy="168" r="86" fill="url(#heroGlow)" />
+                    <path d="M380 226 q-34-30-22-66 q4 18 16 24 q-4-30 14-52 q26 30 18 62 q8-12 16-30 q20 34-6 62 q-18 16-36 0" fill="url(#heroFlame)" class="hero-flame" />
+                    <g class="hero-houses">
+                        <path d="M252 300 v-34 l26-18 26 18 v34 Z" /><path d="M356 300 v-38 l28-20 28 20 v38 Z" />
+                        <path d="M462 300 v-34 l26-18 26 18 v34 Z" />
+                    </g>
+                    <g class="hero-windows">
+                        <rect x="268" y="278" width="9" height="12" /><rect x="288" y="278" width="9" height="12" />
+                        <rect x="374" y="274" width="10" height="13" /><rect x="396" y="274" width="10" height="13" />
+                        <rect x="478" y="278" width="9" height="12" /><rect x="498" y="278" width="9" height="12" />
+                    </g>
+                    <g class="hero-wheat">
+                        <path d="M120 300 v-58 M640 300 v-58" />
+                        <path d="M120 252 q-16-6-18-24 q16 2 18 16 q2-14 18-16 q-2 18-18 24 M640 252 q-16-6-18-24 q16 2 18 16 q2-14 18-16 q-2 18-18 24" />
+                    </g>
+                </svg>
+            </div>
+            <div class="lang-choose" role="group" aria-label="@T("lang.choose")">
+                <span>@T("lang.choose")</span>
+                <button class="@(_lang == "fa" ? "primary" : "")" @onclick='() => SetLang("fa")'>@T("lang.fa")</button>
+                <button class="@(_lang == "en" ? "primary" : "")" @onclick='() => SetLang("en")'>@T("lang.en")</button>
+            </div>
+            @if (_lang != "fa")
+            {
+                <p class="lang-note">@T("lang.note")</p>
+            }
+            <p class="hero-kicker">@T("hero.kicker")</p>
+            <h2>@T("hero.welcome")</h2>
+            <p class="hero-text">@T("hero.text")</p>
             <div class="hero-choices">
-                <button class="@(_girl ? "primary" : "")" @onclick="() => _girl = true">با شخصیت دختر شروع کن</button>
-                <button class="@(!_girl ? "primary" : "")" @onclick="() => _girl = false">با شخصیت پسر شروع کن</button>
+                <button class="@(_girl ? "primary" : "")" @onclick="() => _girl = true">@T("hero.girl")</button>
+                <button class="@(!_girl ? "primary" : "")" @onclick="() => _girl = false">@T("hero.boy")</button>
             </div>
-            <button class="primary start" @onclick="() => NewGame(GameMode.Normal)">ورود به آذرکوه</button>
+            <button class="primary start" @onclick="() => NewGame(GameMode.Normal)">@T("hero.enter")</button>
             <div class="hero-links">
-                <button disabled="@(!_hasNormalSave)" @onclick="() => ContinueSaved(GameMode.Normal)">ادامه بازی ذخیره‌شده</button>
-                <button @onclick="() => NewGame(GameMode.Developer)">حالت توسعه‌دهنده برای تست</button>
-                <button disabled="@(!_hasDeveloperSave)" @onclick="() => ContinueSaved(GameMode.Developer)">ادامه ذخیره توسعه‌دهنده</button>
+                <button disabled="@(!_hasNormalSave)" @onclick="() => ContinueSaved(GameMode.Normal)">@T("hero.continue")</button>
+                <button @onclick="() => NewGame(GameMode.Developer)">@T("hero.dev")</button>
+                <button disabled="@(!_hasDeveloperSave)" @onclick="() => ContinueSaved(GameMode.Developer)">@T("hero.devContinue")</button>
             </div>
             <div class="hero-links">
-                <button @onclick="() => _showFeedback = !_showFeedback">نظر داری؟ داستان یا شخصیتی پیشنهاد بده</button>
+                <button @onclick="() => _showFeedback = !_showFeedback">@T("hero.feedback")</button>
             </div>
             @if (_showFeedback)
             {
                 <FeedbackPanel />
             }
-            <p class="muted">هر روز صبح، ظهر، عصر و شب دارد. نان و پولت را نگه دار، با آدم‌ها حرف بزن و شب بخواب تا روستا یک روز جلو برود.</p>
+            <p class="muted">@T("hero.hint")</p>
         </section>
     }
     else
     {
         @if (_session.PlayerDown)
         {
-            <div class="error">بیهوش شده‌ای و این شخصیت دیگر نمی‌تواند ادامه دهد. بازی تازه شروع کن یا بازی ذخیره‌شده را ادامه بده.</div>
+            <div class="error">@T("player.down")</div>
         }
 
-        <nav class="tabs" aria-label="بخش‌های بازی">
-            <button class="@(_tab == "map" ? "active" : "")" @onclick='() => _tab = "map"'>نقشه و مکان</button>
-            <button class="@(_tab == "people" ? "active" : "")" @onclick='() => _tab = "people"'>آدم‌های حاضر و گفتگو</button>
-            <button class="@(_tab == "events" ? "active" : "")" @onclick='() => _tab = "events"'>اتفاق و سیاست</button>
-            <button class="@(_tab == "village" ? "active" : "")" @onclick='() => _tab = "village"'>وضعیت روستا</button>
-            <button class="@(_tab == "diary" ? "active" : "")" @onclick='() => _tab = "diary"'>دفتر</button>
-            <button class="@(_tab == "feedback" ? "active" : "")" @onclick='() => _tab = "feedback"'>نظر و پیشنهاد</button>
+        <nav class="tabs" aria-label="@T("tabs.aria")">
+            <button class="@(_tab == "map" ? "active" : "")" @onclick='() => _tab = "map"'>@T("tabs.map")</button>
+            <button class="@(_tab == "people" ? "active" : "")" @onclick='() => _tab = "people"'>@T("tabs.people")</button>
+            <button class="@(_tab == "events" ? "active" : "")" @onclick='() => _tab = "events"'>@T("tabs.events")</button>
+            <button class="@(_tab == "village" ? "active" : "")" @onclick='() => _tab = "village"'>@T("tabs.village")</button>
+            <button class="@(_tab == "diary" ? "active" : "")" @onclick='() => _tab = "diary"'>@T("tabs.diary")</button>
+            <button class="@(_tab == "feedback" ? "active" : "")" @onclick='() => _tab = "feedback"'>@T("tabs.feedback")</button>
         </nav>
 
         <section class="objective">
-            <b>هدف امروز:</b> @ObjectiveFa
+            <b>@T("objective.label")</b> @ObjectiveText
         </section>
 
         <section class="cases" aria-label="پرونده‌های روستا">
@@ -1833,6 +1885,24 @@
 </div>
 
 @code {
+    // Interface language: a browser preference, never part of the
+    // save. Persian is the source catalog; English switches the
+    // interface and page direction while story texts arrive later.
+    private string _lang = UiText.SourceLanguage;
+    private string T(string key) => UiText.Get(_lang, key);
+    private string N(double value, string format = "0") =>
+        _lang == "fa"
+            ? Fa(value, format)
+            : value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task SetLang(string code)
+    {
+        if (!UiText.HasLanguage(code)) return;
+        _lang = code;
+        try { await JS.InvokeVoidAsync("textGameLang.set", code); }
+        catch (JSException) { /* screen already switched */ }
+    }
+
     private GameSession? _session;
     private DialogueScene? _scene;
     private string _tab = "map";
@@ -1893,6 +1963,12 @@
     {
         try
         {
+            string? savedLang = await JS.InvokeAsync<string?>("textGameLang.get");
+            if (savedLang is not null && UiText.HasLanguage(savedLang))
+            {
+                _lang = savedLang;
+                await JS.InvokeVoidAsync("textGameLang.apply", savedLang);
+            }
             _hasNormalSave = await JS.InvokeAsync<string?>("textGameSave.get", "normal") is not null;
             _hasDeveloperSave = await JS.InvokeAsync<string?>("textGameSave.get", "developer") is not null;
         }
@@ -2182,14 +2258,14 @@
 
     private bool _girl;
 
-    private string ObjectiveFa => _session is null ? "" : _session.CurrentDay switch
+    private string ObjectiveText => _session is null ? "" : T(_session.CurrentDay switch
     {
-        <= 3 => "روستا را بشناس؛ با سه نفر حرف بزن، یک کار پیدا کن و برای فردا نان داشته باش.",
-        <= 15 => "جای خودت را پیدا کن؛ پول دربیار، دوست و دشمن را بشناس و بفهم قدرت دست چه کسی است.",
-        <= 30 => "خشکسالی نزدیک است؛ نان و پول ذخیره کن و بدان در بحران کنار چه کسی می‌ایستی.",
-        <= 60 => "خشکسالی رسیده است؛ زنده بمان، به گرسنه‌ها کمک کن یا از بحران سود ببر، ولی پیامدش را بپذیر.",
-        _ => "روستا از بحران گذشته و با تصمیم‌های تو عوض شده است؛ حالا آینده‌اش را بساز.",
-    };
+        <= 3 => "objective.early",
+        <= 15 => "objective.settle",
+        <= 30 => "objective.beforeDrought",
+        <= 60 => "objective.drought",
+        _ => "objective.after",
+    });
 
     private void PlayerAppearance(bool strict)
     {

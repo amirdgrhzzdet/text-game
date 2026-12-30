@@ -1241,3 +1241,63 @@ button.forest-route:hover:not(:disabled) { border-color: #ffd98a; }
 .queue-pressure { color: #ffc98a; }
 .council-role { color: #ffc98a; font-weight: bold; }
 .council-player-vote { margin: 0.6rem 0; }
+
+/* Language choice and the start-screen scene. The scene is drawn
+   shapes with no baked-in words, so it reads the same in every
+   language; labels around it come from the language catalog. */
+.lang-switch { display: flex; gap: 0.35rem; }
+.lang-switch button { border-radius: 999px; padding: 0.15rem 0.8rem; }
+.lang-switch button.active {
+    background: var(--accent); color: var(--accent-ink);
+    border-color: var(--accent); font-weight: bold;
+}
+.lang-choose {
+    display: flex; flex-wrap: wrap; gap: 0.5rem;
+    align-items: center; justify-content: center; margin: 1rem 0 0.4rem;
+}
+.lang-choose span { color: var(--muted); }
+.lang-note {
+    background: #2c2417; border: 1px solid var(--accent);
+    border-radius: 0.6rem; padding: 0.45rem 0.9rem; margin: 0.6rem auto;
+    max-width: 560px; font-size: 0.92rem;
+}
+.hero-scene {
+    margin: -2.2rem -1.6rem 0; border-radius: 1.2rem 1.2rem 0 0;
+    overflow: hidden; line-height: 0;
+}
+.hero-scene svg { width: 100%; height: auto; display: block; }
+.hero-moon { fill: #f0e6d6; opacity: 0.9; }
+.hero-stars circle { fill: #f0e6d6; opacity: 0.75; }
+.hero-mountain.far { fill: #10262e; opacity: 0.85; }
+.hero-mountain.near { fill: #0a1a20; }
+.hero-flame { filter: drop-shadow(0 0 14px rgba(242, 165, 65, 0.65)); }
+.hero-houses path { fill: #1d150e; }
+.hero-windows rect { fill: #f6c453; }
+.hero-wheat path { stroke: #d9a441; stroke-width: 3; fill: none; stroke-linecap: round; }
+@media (max-width: 640px) {
+    .hero-scene { margin: -1.4rem -1rem 0; }
+}
+
+/* Left-to-right interface (English): mirror the few directional
+   rules so panels, bubbles and choices stay tidy. Persian story
+   text inside keeps its own direction through unicode-bidi. */
+[dir="ltr"] body, [dir="ltr"] .wrap { text-align: left; }
+[dir="ltr"] .person, [dir="ltr"] .choices button { text-align: left; }
+[dir="ltr"] .dialogue-line {
+    border-right: none; border-left: 3px solid var(--line);
+    padding-right: 0; padding-left: 0.7rem;
+}
+[dir="ltr"] .opening {
+    border-right: none; border-left: 3px solid var(--accent);
+    padding-right: 0; padding-left: 0.8rem;
+}
+[dir="ltr"] .bubble.mine {
+    margin-right: 0; margin-left: auto;
+    border-bottom-left-radius: 1rem; border-bottom-right-radius: 0.25rem;
+}
+[dir="ltr"] .bubble.theirs {
+    margin-left: 0; margin-right: auto;
+    border-bottom-right-radius: 1rem; border-bottom-left-radius: 0.25rem;
+}
+[dir="ltr"] .feedback, [dir="ltr"] .feedback-item { text-align: left; }
+[dir="ltr"] #blazor-error-ui .dismiss { float: right; }

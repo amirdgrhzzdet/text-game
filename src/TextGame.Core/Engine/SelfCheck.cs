@@ -2507,6 +2507,53 @@ public static class SelfCheck
                 && partOk && woke && loaded.Energy.Value == 100;
         });
 
+        Check("چندزبانه: کاتالوگ فارسی و انگلیسی هم‌کلیدند و زبان داخل ذخیره نیست", () =>
+        {
+            // Parity: same keys pass, a missing or extra key is a
+            // clear error instead of a half-translated screen.
+            var fa = UiText.Parse("fa", "ui.fa.txt",
+                "hero.enter = ورود\ntabs.map = نقشه\n");
+            var en = UiText.Parse("en", "ui.en.txt",
+                "hero.enter = Enter\ntabs.map = Map\n");
+            UiText.VerifyParity("en", fa, en);
+            bool missingCaught = false;
+            try
+            {
+                UiText.VerifyParity("en", fa,
+                    UiText.Parse("en", "ui.en.txt", "hero.enter = Enter\n"));
+            }
+            catch (DialogueContentException) { missingCaught = true; }
+            bool duplicateCaught = false;
+            try
+            {
+                UiText.Parse("fa", "ui.fa.txt", "a.b = یک\na.b = دو\n");
+            }
+            catch (DialogueContentException) { duplicateCaught = true; }
+
+            UiText.UseCatalogs(new Dictionary<string, string>
+            {
+                ["fa"] = "hero.enter = ورود به آذرکوه\n",
+                ["en"] = "hero.enter = Enter Azarkuh\n",
+            });
+            bool english = UiText.Get("en", "hero.enter") == "Enter Azarkuh";
+            bool persian = UiText.Get("fa", "hero.enter") == "ورود به آذرکوه";
+            // Unknown language falls back to the Persian source and
+            // direction is known per language.
+            bool fallback = UiText.Get("de", "hero.enter") == "ورود به آذرکوه"
+                && UiText.IsRightToLeft("fa") && !UiText.IsRightToLeft("en");
+
+            // Language is an interface preference, never save state:
+            // the same old save loads whichever language is on screen.
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            string json = SaveGame.ToJson(s);
+            bool noLanguageInSave = !json.Contains("\"Language\"")
+                && !json.Contains("\"UiLanguage\"");
+            GameSession loaded = SaveGame.FromJson(json, "تست ذخیره چندزبانه");
+            bool loads = loaded.CurrentDay == s.CurrentDay
+                && loaded.Player.Money == s.Player.Money;
+            return missingCaught && duplicateCaught && english && persian
+                && fallback && noLanguageInSave && loads;
+        });
 
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
