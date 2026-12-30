@@ -49,15 +49,29 @@
                       LogicalName="content/i18n/%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Share image (og-image.jpg): the upload path sends text files
-       only, so the picture travels as base64 text beside this project
-       and is decoded into the published wwwroot here. Without this
-       the link preview had no picture (the old og-image.png was a
-       404 on the live site). Skipped on Windows, where the local
-       wwwroot copy already serves development. -->
-  <Target Name="DecodeShareImage" AfterTargets="Publish"
-          Condition="'$(OS)' != 'Windows_NT' and '$(PublishDir)' != ''">
-    <Exec Command="base64 -d &quot;$(MSBuildProjectDirectory)/og-image.jpg.b64&quot; &gt; &quot;$(PublishDir)wwwroot/og-image.jpg&quot;" />
+  <!-- Pictures (visual overhaul 2026-12-31): the upload path sends
+       text files only, so every picture travels as base64 text in
+       img-src/ (img/ for scene pictures, root/ for the app icons)
+       plus og-image.jpg.b64 beside this project, and is decoded
+       into wwwroot here at build time (for local runs) and again
+       into the publish folder after Publish (the fresh-checkout
+       release path, where wwwroot pictures do not exist yet).
+       The decoded files are generated, not source (see .gitignore);
+       editing a picture means replacing its .b64 text. No picture
+       carries baked-in words, so both languages share them. -->
+  <Target Name="DecodeImages" BeforeTargets="Build">
+    <Exec Condition="'$(OS)' != 'Windows_NT'"
+          Command="mkdir -p &quot;$(MSBuildProjectDirectory)/wwwroot/img&quot; &amp;&amp; for f in &quot;$(MSBuildProjectDirectory)/img-src/img&quot;/*.b64; do base64 -d &quot;$f&quot; &gt; &quot;$(MSBuildProjectDirectory)/wwwroot/img/%24(basename &quot;$f&quot; .b64)&quot;; done &amp;&amp; for f in &quot;$(MSBuildProjectDirectory)/img-src/root&quot;/*.b64; do base64 -d &quot;$f&quot; &gt; &quot;$(MSBuildProjectDirectory)/wwwroot/%24(basename &quot;$f&quot; .b64)&quot;; done &amp;&amp; base64 -d &quot;$(MSBuildProjectDirectory)/og-image.jpg.b64&quot; &gt; &quot;$(MSBuildProjectDirectory)/wwwroot/og-image.jpg&quot;" />
+    <Exec Condition="'$(OS)' == 'Windows_NT'"
+          Command="powershell -NoProfile -Command &quot;$d='$(MSBuildProjectDirectory)'; New-Item -ItemType Directory -Force -Path &quot;$d/wwwroot/img&quot; | Out-Null; Get-ChildItem &quot;$d/img-src/img/*.b64&quot; | ForEach-Object { [IO.File]::WriteAllBytes(&quot;$d/wwwroot/img/&quot; + $_.BaseName, [Convert]::FromBase64String((Get-Content -Raw $_.FullName))) }; Get-ChildItem &quot;$d/img-src/root/*.b64&quot; | ForEach-Object { [IO.File]::WriteAllBytes(&quot;$d/wwwroot/&quot; + $_.BaseName, [Convert]::FromBase64String((Get-Content -Raw $_.FullName))) }; [IO.File]::WriteAllBytes(&quot;$d/wwwroot/og-image.jpg&quot;, [Convert]::FromBase64String((Get-Content -Raw &quot;$d/og-image.jpg.b64&quot;)))&quot;" />
+  </Target>
+
+  <Target Name="DecodeImagesPublish" AfterTargets="Publish"
+          Condition="'$(PublishDir)' != ''">
+    <Exec Condition="'$(OS)' != 'Windows_NT'"
+          Command="mkdir -p &quot;$(PublishDir)wwwroot/img&quot; &amp;&amp; for f in &quot;$(MSBuildProjectDirectory)/img-src/img&quot;/*.b64; do base64 -d &quot;$f&quot; &gt; &quot;$(PublishDir)wwwroot/img/%24(basename &quot;$f&quot; .b64)&quot;; done &amp;&amp; for f in &quot;$(MSBuildProjectDirectory)/img-src/root&quot;/*.b64; do base64 -d &quot;$f&quot; &gt; &quot;$(PublishDir)wwwroot/%24(basename &quot;$f&quot; .b64)&quot;; done &amp;&amp; base64 -d &quot;$(MSBuildProjectDirectory)/og-image.jpg.b64&quot; &gt; &quot;$(PublishDir)wwwroot/og-image.jpg&quot;" />
+    <Exec Condition="'$(OS)' == 'Windows_NT'"
+          Command="powershell -NoProfile -Command &quot;$d='$(MSBuildProjectDirectory)'; $o='$(PublishDir)wwwroot'; New-Item -ItemType Directory -Force -Path '$o/img' | Out-Null; Get-ChildItem '$d/img-src/img/*.b64' | ForEach-Object { [IO.File]::WriteAllBytes('$o/img/' + $_.BaseName, [Convert]::FromBase64String((Get-Content -Raw $_.FullName))) }; Get-ChildItem '$d/img-src/root/*.b64' | ForEach-Object { [IO.File]::WriteAllBytes('$o/' + $_.BaseName, [Convert]::FromBase64String((Get-Content -Raw $_.FullName))) }; [IO.File]::WriteAllBytes('$o/og-image.jpg', [Convert]::FromBase64String((Get-Content -Raw '$d/og-image.jpg.b64')))&quot;" />
   </Target>
 
 </Project>

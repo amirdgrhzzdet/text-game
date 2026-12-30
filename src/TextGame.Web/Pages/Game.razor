@@ -52,51 +52,7 @@
     @if (_session is null)
     {
         <section class="hero">
-            <div class="hero-scene" aria-hidden="true">
-                <svg viewBox="0 0 760 300" focusable="false" preserveAspectRatio="xMidYMid slice">
-                    <defs>
-                        <linearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0" stop-color="#0d2b36" />
-                            <stop offset="0.62" stop-color="#173f42" />
-                            <stop offset="1" stop-color="#2c3a26" />
-                        </linearGradient>
-                        <linearGradient id="heroFlame" x1="0" y1="1" x2="0" y2="0">
-                            <stop offset="0" stop-color="#f6c453" />
-                            <stop offset="0.55" stop-color="#ef8f2e" />
-                            <stop offset="1" stop-color="#e05d1f" />
-                        </linearGradient>
-                        <radialGradient id="heroGlow" cx="0.5" cy="0.5" r="0.5">
-                            <stop offset="0" stop-color="#f2a541" stop-opacity="0.55" />
-                            <stop offset="1" stop-color="#f2a541" stop-opacity="0" />
-                        </radialGradient>
-                    </defs>
-                    <rect width="760" height="300" fill="url(#heroSky)" />
-                    <circle cx="668" cy="52" r="24" class="hero-moon" />
-                    <g class="hero-stars">
-                        <circle cx="70" cy="44" r="2.2" /><circle cx="150" cy="78" r="1.6" />
-                        <circle cx="238" cy="36" r="2" /><circle cx="540" cy="42" r="1.8" />
-                        <circle cx="612" cy="92" r="1.5" /><circle cx="96" cy="118" r="1.4" />
-                        <circle cx="470" cy="70" r="1.5" /><circle cx="330" cy="60" r="1.4" />
-                    </g>
-                    <path d="M40 300 L250 96 L330 168 L420 62 L560 190 L640 128 L760 300 Z" class="hero-mountain far" />
-                    <path d="M120 300 L380 44 L470 150 L540 104 L700 300 Z" class="hero-mountain near" />
-                    <circle cx="380" cy="168" r="86" fill="url(#heroGlow)" />
-                    <path d="M380 226 q-34-30-22-66 q4 18 16 24 q-4-30 14-52 q26 30 18 62 q8-12 16-30 q20 34-6 62 q-18 16-36 0" fill="url(#heroFlame)" class="hero-flame" />
-                    <g class="hero-houses">
-                        <path d="M252 300 v-34 l26-18 26 18 v34 Z" /><path d="M356 300 v-38 l28-20 28 20 v38 Z" />
-                        <path d="M462 300 v-34 l26-18 26 18 v34 Z" />
-                    </g>
-                    <g class="hero-windows">
-                        <rect x="268" y="278" width="9" height="12" /><rect x="288" y="278" width="9" height="12" />
-                        <rect x="374" y="274" width="10" height="13" /><rect x="396" y="274" width="10" height="13" />
-                        <rect x="478" y="278" width="9" height="12" /><rect x="498" y="278" width="9" height="12" />
-                    </g>
-                    <g class="hero-wheat">
-                        <path d="M120 300 v-58 M640 300 v-58" />
-                        <path d="M120 252 q-16-6-18-24 q16 2 18 16 q2-14 18-16 q-2 18-18 24 M640 252 q-16-6-18-24 q16 2 18 16 q2-14 18-16 q-2 18-18 24" />
-                    </g>
-                </svg>
-            </div>
+            <img class="scene-img hero-img" src="img/hero-start.webp" alt="@T("img.hero")" fetchpriority="high" decoding="async" />
             <div class="lang-choose" role="group" aria-label="@T("lang.choose")">
                 <span>@T("lang.choose")</span>
                 <button class="@(_lang == "fa" ? "primary" : "")" @onclick='() => SetLang("fa")'>@T("lang.fa")</button>
@@ -188,6 +144,7 @@
                 VillageCase shown = SelectedCase;
             }
             <article class="case-scene case-@shown.Id @(shown.Revealed ? "revealed" : "vague") state-@shown.State.ToString().ToLowerInvariant()">
+                <img class="scene-img case-img" src="@CaseImage(shown.Id)" alt="@T(CaseImageAltKey(shown.Id))" loading="lazy" decoding="async" />
                 <div class="case-motif" aria-hidden="true">
                     @if (shown.Id == "cellar" && shown.Revealed)
                     {
@@ -256,6 +213,7 @@
         {
             <section class="panel">
                 <h2>نقشه روستا — الان در @_session.PlayerLocation.Name هستی</h2>
+                <img class="scene-img place-img" src="@PlaceImage(_session.PlayerLocationId)" alt="@T("img.place")" loading="lazy" decoding="async" />
                 <VillageMap @key="_session" Session="_session"
                             CanMove="@(!_session.PlayerDown && _scene is null)"
                             CanMoveReasonFa="@(_session.PlayerDown ? "بیهوشی و نمی‌توانی حرکت کنی." : _scene is not null ? "وسط گفتگو هستی؛ اول گفتگو را تمام کن یا ببند، بعد در روستا حرکت کن." : "")"
@@ -283,6 +241,7 @@
                 @if (_session.PlayerLocationId == "bakery")
                 {
                     <section class="queue-scene" aria-label="صف نانوایی و تقسیم سهمیه نان">
+                        <img class="scene-img game-img" src="img/game-queue.webp" alt="@T("img.queue")" loading="lazy" decoding="async" />
                         <div class="queue-head">
                             <h3>صف نانوایی؛ سهمیه امروز دست توست</h3>
                             @if (_queue is { Stage: BakeryQueueStage.Distributing })
@@ -414,6 +373,7 @@
                 @if (_session.PlayerLocationId == "market")
                 {
                     <section class="haggle-scene" aria-label="چانه‌زنی بازار و ترازو">
+                        <img class="scene-img game-img" src="img/game-haggle.webp" alt="@T("img.haggle")" loading="lazy" decoding="async" />
                         <div class="haggle-head">
                             <h3>بساط بازار؛ چانه و ترازو</h3>
                             @if (_haggle is { Stage: HaggleStage.Bargaining or HaggleStage.Weighing })
@@ -555,6 +515,7 @@
                 @if (_session.PlayerLocationId == "smithy")
                 {
                     <section class="forge-scene" aria-label="چکش آهنگری و سفارش روی سندان">
+                        <img class="scene-img game-img" src="img/game-forge.webp" alt="@T("img.forge")" loading="lazy" decoding="async" />
                         <div class="forge-head">
                             <h3>سندان آهنگری؛ چکش دست توست</h3>
                             @if (_forge is { Stage: ForgeStage.Forging })
@@ -684,6 +645,7 @@
                 @if (_session.PlayerLocationId == "mine")
                 {
                     <section class="mine-scene" aria-label="حفاری معدن و دیوار سنگی">
+                        <img class="scene-img game-img" src="img/game-mine.webp" alt="@T("img.mine")" loading="lazy" decoding="async" />
                         <div class="mine-head">
                             <h3>تونل معدن؛ کلنگ و فانوس و سقف سست</h3>
                             @if (_mineDig is { Stage: MineDigStage.Digging })
@@ -801,6 +763,7 @@
                 @if (_session.PlayerLocationId is "chief-house" or "square")
                 {
                     <section class="council-scene" aria-label="شب شورا و رأی‌گیری روستا">
+                        <img class="scene-img game-img" src="img/game-council.webp" alt="@T("img.council")" loading="lazy" decoding="async" />
                         <div class="council-head">
                             <h3>شب شورا؛ فانوس و میز و رأی</h3>
                             @if (_council is { Stage: CouncilStage.Lobbying })
@@ -978,6 +941,7 @@
                 @if (_session.PlayerLocationId == "square")
                 {
                     <section class="eavesdrop-scene" aria-label="شنود میدان در عصر و چیدن خبر">
+                        <img class="scene-img game-img" src="img/game-eavesdrop.webp" alt="@T("img.eavesdrop")" loading="lazy" decoding="async" />
                         <div class="eavesdrop-head">
                             <h3>میدان عصرگاهی؛ حرف‌های دور چاه</h3>
                             @if (_eavesdrop is { Stage: EavesdropStage.Listening })
@@ -1135,6 +1099,7 @@
                 @if (_session.PlayerLocationId is "forest-road" or "forest")
                 {
                     <section class="forest-scene" aria-label="مسیر جنگل آذرکوه">
+                        <img class="scene-img game-img" src="img/game-forest-path.webp" alt="@T("img.forestPath")" loading="lazy" decoding="async" />
                         <div class="forest-head">
                             <h3>مسیر جنگل؛ کوره‌راه و رد پا و فانوس گشت</h3>
                             @if (_forestPath is { Stage: ForestPathStage.Walking or ForestPathStage.Encounter })
@@ -1370,6 +1335,7 @@
                          && evidence.Stage is EvidenceStage.Choosing or EvidenceStage.Done)
                     {
                         <section class="evidence-scene mood-@evidence.Mood" aria-label="رو کردن مدرک در گفتگو">
+                            <img class="scene-img game-img" src="img/game-evidence.webp" alt="@T("img.evidence")" loading="lazy" decoding="async" />
                             <div class="evidence-head">
                                 <h3>کارت مدرک روی میز</h3>
                                 <span class="evidence-target">@Fa(_scene.Npc.Name)</span>
@@ -1637,6 +1603,7 @@
                 @if (_board is not null && (_board.Active || _board.Finished))
                 {
                     <section class="battle-scene terrain-@_board.TerrainId" aria-label="صفحه نبرد تاکتیکی">
+                        <img class="scene-img game-img" src="img/game-war.webp" alt="@T("img.war")" loading="lazy" decoding="async" />
                         <div class="battle-head">
                             <h3>صفحه نبرد — @_board.TerrainFa</h3>
                             <span class="battle-round">دور @Fa(_board.Round)</span>
@@ -1774,6 +1741,7 @@
         {
             <section class="panel">
                 <h2>وضعیت روستا</h2>
+                <img class="scene-img place-img" src="@(_session.CurrentPart == DayPart.Night ? "img/overview-night.webp" : "img/overview-day.webp")" alt="@T(_session.CurrentPart == DayPart.Night ? "img.overviewNight" : "img.overviewDay")" loading="lazy" decoding="async" />
                 @if (_session.IsDeveloperMode)
                 {
                     <p>
@@ -1926,6 +1894,38 @@
         try { await JS.InvokeVoidAsync("textGameLang.set", code); }
         catch (JSException) { /* screen already switched */ }
     }
+
+
+    // Scene pictures (visual overhaul): textless images in
+    // wwwroot/img, alt text from the language catalog. The place
+    // mapping uses the stable location ids from Core; the case
+    // pictures stay generic so no secret leaks before its time.
+    private static string PlaceImage(string locationId) => locationId switch
+    {
+        "bakery" => "img/loc-bakery.webp",
+        "market" => "img/loc-market.webp",
+        "chief-house" => "img/loc-chief-house.webp",
+        "farm" => "img/loc-farm.webp",
+        "mine" => "img/loc-mine.webp",
+        "smithy" => "img/loc-smithy.webp",
+        "forest-road" => "img/loc-forest-road.webp",
+        "forest" => "img/loc-forest.webp",
+        _ => "img/loc-square.webp",
+    };
+
+    private static string CaseImage(string caseId) => caseId switch
+    {
+        "succession" => "img/case-succession.webp",
+        "coup" => "img/case-coup.webp",
+        _ => "img/case-bread-cellar.webp",
+    };
+
+    private static string CaseImageAltKey(string caseId) => caseId switch
+    {
+        "succession" => "img.caseSuccession",
+        "coup" => "img.caseCoup",
+        _ => "img.caseCellar",
+    };
 
     private GameSession? _session;
     private DialogueScene? _scene;

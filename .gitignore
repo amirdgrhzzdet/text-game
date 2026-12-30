@@ -3,3 +3,10 @@ obj/
 .vs/
 *.user
 savegame.json
+# Generated pictures: decoded from src/TextGame.Web/img-src/*.b64
+# (and og-image.jpg.b64) at build time; the .b64 text is the source.
+src/TextGame.Web/wwwroot/img/
+src/TextGame.Web/wwwroot/icon.png
+src/TextGame.Web/wwwroot/icon-192.png
+src/TextGame.Web/wwwroot/apple-touch-icon.png
+src/TextGame.Web/wwwroot/og-image.jpg

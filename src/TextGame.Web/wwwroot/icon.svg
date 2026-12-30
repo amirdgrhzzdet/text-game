@@ -1,43 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="آذرکوه">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#12343e"/>
-      <stop offset="1" stop-color="#0a1f26"/>
-    </linearGradient>
-    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#f6c453"/>
-      <stop offset="0.55" stop-color="#ef8f2e"/>
-      <stop offset="1" stop-color="#e05d1f"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
-  <!-- کوه تیره آذرکوه -->
-  <path d="M256 84 L452 396 L356 396 L256 452 L156 396 L60 396 Z" fill="#101b20"/>
-  <path d="M256 84 L452 396 L356 396 L256 452 Z" fill="#16242b"/>
-  <!-- شعله در قلب کوه -->
-  <path d="M256 318 C214 282 202 238 224 198 C232 226 246 238 252 214 C258 190 250 168 268 140 C300 182 316 220 304 262 C294 296 278 312 256 318 Z" fill="url(#flame)"/>
-  <path d="M256 306 C236 286 232 258 248 236 C252 254 262 260 266 240 C284 264 284 292 256 306 Z" fill="#ffe3a3"/>
-  <!-- سه خانه روشن روستا -->
-  <g fill="#f2c879">
-    <path d="M150 368 L182 344 L214 368 Z"/>
-    <rect x="160" y="368" width="44" height="30"/>
-    <path d="M224 368 L256 344 L288 368 Z"/>
-    <rect x="234" y="368" width="44" height="30"/>
-    <path d="M298 368 L330 344 L362 368 Z"/>
-    <rect x="308" y="368" width="44" height="30"/>
-  </g>
-  <g fill="#7a4a12">
-    <rect x="174" y="378" width="12" height="20"/>
-    <rect x="248" y="378" width="12" height="20"/>
-    <rect x="322" y="378" width="12" height="20"/>
-  </g>
-  <!-- خوشه گندم -->
-  <g stroke="#f2c879" stroke-width="7" stroke-linecap="round" fill="none">
-    <path d="M256 484 L256 432"/>
-    <path d="M256 460 C240 454 232 442 232 428"/>
-    <path d="M256 460 C272 454 280 442 280 428"/>
-    <path d="M256 442 C242 436 236 426 236 414"/>
-    <path d="M256 442 C270 436 276 426 276 414"/>
-  </g>
-  <path d="M256 402 C246 414 246 428 256 438 C266 428 266 414 256 402 Z" fill="#f2c879"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Azarkuh">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#1d4654"/><stop offset="1" stop-color="#0a1c22"/></linearGradient></defs>
+<rect width="512" height="512" rx="96" fill="url(#bg)"/>
+<circle cx="256" cy="215" r="58" fill="#f6a83c"/>
+<path d="M256 118 L292 205 L272 262 L240 262 L220 205 Z" fill="#e05d1f"/>
+<path d="M28 420 L170 205 L256 300 L342 205 L484 420 Z" fill="#2a5a6e"/>
+<path d="M170 205 L205 252 L170 272 L138 250 Z" fill="#e8eef0"/>
+<path d="M342 205 L374 250 L342 270 L312 248 Z" fill="#d8e2e6"/>
+<rect y="408" width="512" height="104" fill="#122a24"/>
+<g><rect x="120" y="394" width="74" height="58" fill="#e3d3ae"/><path d="M110 394 L157 350 L204 394 Z" fill="#8a4632"/><rect x="146" y="412" width="22" height="26" fill="#ffcf6e"/></g>
+<g><rect x="219" y="382" width="86" height="70" fill="#e3d3ae"/><path d="M209 382 L262 338 L315 382 Z" fill="#8a4632"/><rect x="251" y="400" width="22" height="26" fill="#ffcf6e"/></g>
+<g><rect x="330" y="394" width="74" height="58" fill="#e3d3ae"/><path d="M320 394 L367 350 L414 394 Z" fill="#8a4632"/><rect x="356" y="412" width="22" height="26" fill="#ffcf6e"/></g>
+<circle cx="256" cy="256" r="238" fill="none" stroke="#e8c98a" stroke-width="9"/>
 </svg>

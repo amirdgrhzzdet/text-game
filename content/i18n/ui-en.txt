@@ -62,3 +62,21 @@ objective.drought = The drought has arrived; survive, help the hungry or profit 
 objective.after = The village has passed the crisis and changed by your decisions; now build its future.
 
 player.down = You have collapsed and this character can go no further. Start a new game or continue a saved one.
+
+# Alt text for scene pictures (the pictures carry no words)
+img.hero = The village of Azarkuh under the mountain, with its flame and lit houses
+img.overviewDay = Azarkuh village seen whole by day
+img.overviewNight = Azarkuh village seen whole by night, windows lit
+img.place = The place you are standing in now
+img.queue = Villagers queueing at the bakery
+img.haggle = The village market, haggling over the scales
+img.forge = The village smithy, forge and anvil
+img.mine = The mine and its rock face
+img.council = Council night, the village elders gathered
+img.eavesdrop = The village square, listening for news
+img.forestPath = The forest path of Azarkuh
+img.evidence = Presenting evidence in a conversation
+img.war = A battlefield and ranks of fighters
+img.caseCellar = Bread, wheat and the village market
+img.caseSuccession = The bakery oven and the smith's anvil
+img.caseCoup = The headman's house in the shadow of night

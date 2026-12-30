@@ -10,11 +10,12 @@
 // - Fingerprinted framework files (_framework/*.wasm with a hash in
 //   the name) and the vendored PixiJS never change under the same
 //   name, so they are cache-first.
-// - Everything else same-origin (css, js) is stale-while-revalidate:
+// - Everything else same-origin (css, js, scene pictures in img/)
+//   is stale-while-revalidate:
 //   instant from cache, refreshed in the background for next time.
 // - Player saves and feedback live in localStorage, never here, and
 //   cross-origin requests (the feedback form) are left alone.
-var CACHE = "azarkuh-v2";
+var CACHE = "azarkuh-v3";
 
 self.addEventListener("install", function () {
     self.skipWaiting();
