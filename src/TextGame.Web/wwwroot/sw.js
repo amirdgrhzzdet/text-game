@@ -15,7 +15,7 @@
 //   instant from cache, refreshed in the background for next time.
 // - Player saves and feedback live in localStorage, never here, and
 //   cross-origin requests (the feedback form) are left alone.
-var CACHE = "azarkuh-v3";
+var CACHE = "azarkuh-v4";
 
 self.addEventListener("install", function () {
     self.skipWaiting();

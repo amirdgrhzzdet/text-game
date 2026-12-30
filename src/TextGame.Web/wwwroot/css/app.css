@@ -1277,18 +1277,24 @@ button.forest-route:hover:not(:disabled) { border-color: #ffd98a; }
     border-radius: 0.6rem; padding: 0.45rem 0.9rem; margin: 0.6rem auto;
     max-width: 560px; font-size: 0.92rem;
 }
-/* Start-page picture, full-bleed across the top of the hero card. */
-.hero-img {
+/* Start-page picture, full-bleed across the top of the hero card.
+   Two-class selector on purpose: the later .scene-img width:100%
+   must not override the full-bleed width, or the negative side
+   margins push the picture past the card edges. The card clips
+   anything left over (overflow hidden). */
+.hero { overflow: hidden; }
+.scene-img.hero-img {
     margin: -2.2rem -1.6rem 1rem;
     width: calc(100% + 3.2rem);
     max-width: none;
     aspect-ratio: 16 / 9;
+    max-height: 430px;
     object-fit: cover;
     border-radius: 1.2rem 1.2rem 0 0;
     box-shadow: none;
 }
 @media (max-width: 640px) {
-    .hero-img { margin: -1.4rem -1rem 0.8rem; width: calc(100% + 2rem); }
+    .scene-img.hero-img { margin: -1.4rem -1rem 0.8rem; width: calc(100% + 2rem); }
 }
 
 /* Left-to-right interface (English): mirror the few directional
@@ -1326,10 +1332,21 @@ button.forest-route:hover:not(:disabled) { border-color: #ffd98a; }
     margin: 0 0 0.9rem;
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
-.place-img, .game-img, .case-img { aspect-ratio: 16 / 9; object-fit: cover; }
-/* The case picture spans the top; motif and text sit below it. */
-.case-scene { flex-wrap: wrap; }
-.case-img { flex: 1 1 100%; }
+.place-img, .game-img { aspect-ratio: 16 / 9; object-fit: cover; }
+/* The case picture spans the top; motif and text sit below it.
+   Banner ratio with a height cap: at full panel width a 16/9
+   picture stood taller than the viewport and pushed the case
+   title far below the fold. */
+.case-scene { flex-wrap: wrap; align-content: flex-start; }
+.scene-img.case-img {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 21 / 9;
+    max-height: min(44vh, 400px);
+    object-fit: cover;
+    align-self: flex-start;
+}
 @media (max-width: 640px) {
     .scene-img { border-radius: 0.6rem; }
 }
