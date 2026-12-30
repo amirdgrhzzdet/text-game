@@ -1153,6 +1153,78 @@ public sealed class GameSession
         return message;
     }
 
+    // ------------------------------------------------ forest path
+    // Last place mini-game: the road out and the forest as a
+    // walk with readable signs. The rules live in Simulation
+    // (ForestPath.cs); the session only gates where the player
+    // stands and writes the result into the diary.
+
+    /// <summary>Whether the forest path can be walked here, and
+    /// if not, why.</summary>
+    public ForestPathStatus ForestPathStatus => PlayerDown
+        ? new ForestPathStatus(false, "بیهوشی و نمی‌توانی راه جنگل را بروی.")
+        : _simulation.ForestPathAvailability(
+            CurrentDay, PlayerLocationId, CurrentPart);
+
+    public ForestPathView? CurrentForestPath =>
+        _simulation.CurrentForestPath;
+
+    public ForestPathView StartForestPath()
+    {
+        ForestPathView view = PlayerDown
+            ? _simulation.StartForestPath(CurrentDay, "nowhere", CurrentPart)
+            : _simulation.StartForestPath(
+                CurrentDay, PlayerLocationId, CurrentPart);
+        if (view.Stage == ForestPathStage.Choosing)
+            Log("سر جاده جنگل ایستادی تا یکی از سه کوره‌راه را انتخاب کنی.");
+        return view;
+    }
+
+    public ForestPathView ChooseForestRoute(string routeId)
+    {
+        ForestPathView view =
+            _simulation.ChooseForestRoute(routeId, CurrentDay);
+        if (view.Stage == ForestPathStage.Walking)
+            Log($"راه جنگل: {view.RouteNameFa} را گرفتی.");
+        return view;
+    }
+
+    public ForestPathView ForestPathAct(string action)
+    {
+        ForestPathView view =
+            _simulation.ForestPathAct(action, CurrentDay);
+        if (view.Stage == ForestPathStage.Done)
+            Log($"مسیر جنگل: {view.MessageFa} ({view.ResultLabelFa})");
+        else if (view.Stage == ForestPathStage.Encounter)
+            Log($"مسیر جنگل: {view.MessageFa}");
+        return view;
+    }
+
+    public ForestPathView ReturnFromForestPath()
+    {
+        ForestPathView view =
+            _simulation.ReturnFromForestPath(CurrentDay);
+        if (view.Stage == ForestPathStage.Done)
+            Log($"مسیر جنگل: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    /// <summary>Developer mode only: morning on the forest road
+    /// with a graded axe and sword, so the scene can be seen
+    /// without first earning the tools.</summary>
+    public string DeveloperForestPathSetup()
+    {
+        if (!IsDeveloperMode)
+            return "این دکمه فقط در حالت توسعه‌دهنده است.";
+        CurrentPart = DayPart.Morning;
+        PlayerLocationId = "forest-road";
+        Player.LocationId = "forest-road";
+        string message = _simulation.DeveloperForestPathSetup();
+        MarkPeopleHereSeen();
+        Log(message);
+        return message;
+    }
+
     /// <summary>Buys bread from the baker; the market really feels it.</summary>
     public string BuyBread(double quantity)
     {

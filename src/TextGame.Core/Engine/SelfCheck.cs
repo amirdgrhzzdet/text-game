@@ -2078,6 +2078,175 @@ public static class SelfCheck
                     RelationshipSystem.GrudgeOf(p, "player") == 0);
         });
 
+        static GameSession ForestSession(bool withAxe = false)
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            s.PlayerLocationId = "forest-road";
+            s.Player.LocationId = "forest-road";
+            s.CurrentPart = DayPart.Morning;
+            if (withAxe)
+            {
+                s.Player.AxeId = "axe-iron";
+                s.Player.AxeDurability = 80;
+                s.Player.GoalProgressMutable["axe-quality"] = 1.15;
+                s.Player.SwordId = "sword-iron";
+                s.Player.SwordDurability = 80;
+                s.Player.GoalProgressMutable["sword-quality"] = 1.1;
+            }
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        static double VillageWood(GameSession s) =>
+            s.People.Sum(p => p.Inventory[Good.Wood])
+            + s.Player.Inventory[Good.Wood];
+
+        Check("مسیر جنگل: کوره‌راه نزدیک پاداش کم و بدون خطر می‌دهد", () =>
+        {
+            GameSession s = ForestSession();
+            double woodBefore = VillageWood(s);
+            double healthBefore = s.Player.Health;
+            ForestPathView view = s.StartForestPath();
+            if (view.Stage != ForestPathStage.Choosing
+                || view.Routes.Count != 3) return false;
+            view = s.ChooseForestRoute("near");
+            view = s.ForestPathAct("gather");
+            view = s.ForestPathAct("advance");
+            view = s.ForestPathAct("gather");
+            double load = view.LoadWood;
+            view = s.ForestPathAct("return");
+            return view.Stage == ForestPathStage.Done
+                && load is > 0 and < 2
+                && !s.InEncounter
+                && s.Player.Health >= healthBefore - 2
+                && Math.Abs(VillageWood(s) - woodBefore - load) < 1e-9
+                && Math.Abs(s.Player.Inventory[Good.Wood] - load) < 1e-9;
+        });
+
+        Check("مسیر جنگل: راه عمیق با بازی درست چوب بیشتر و دفتر بالانس می‌دهد", () =>
+        {
+            GameSession s = ForestSession(withAxe: true);
+            double woodBefore = VillageWood(s);
+            s.StartForestPath();
+            ForestPathView view = s.ChooseForestRoute("deep");
+            view = s.ForestPathAct("gather");
+            double firstTree = view.LoadWood;
+            view = s.ForestPathAct("advance");   // to the animal sign
+            if (view.HazardKind != "animal") return false;
+            view = s.ForestPathAct("wait");      // let it move away
+            view = s.ForestPathAct("advance");   // slip past
+            if (view.Stage != ForestPathStage.Walking || s.InEncounter)
+                return false;
+            view = s.ForestPathAct("gather");    // second good tree
+            double load = view.LoadWood;
+            view = s.ForestPathAct("advance");   // to the prey tracks
+            if (view.HazardKind != "prey") return false;
+            view = s.ForestPathAct("return");
+            return view.Stage == ForestPathStage.Done
+                && firstTree > 1.2
+                && load > firstTree + 1.2
+                && view.HeavyLoad
+                && Math.Abs(VillageWood(s) - woodBefore - load) < 1e-9
+                && s.Player.AxeDurability < 80;
+        });
+
+        Check("مسیر جنگل: اشتباه زمان‌بندی گیر گشت می‌اندازد، نه مرگ ناگهانی", () =>
+        {
+            GameSession s = ForestSession(withAxe: true);
+            double woodBefore = VillageWood(s);
+            s.StartForestPath();
+            ForestPathView view = s.ChooseForestRoute("patrol");
+            view = s.ForestPathAct("gather");
+            view = s.ForestPathAct("advance");   // to the far patrol sign
+            view = s.ForestPathAct("advance");   // slip past it
+            if (view.Stage != ForestPathStage.Walking) return false;
+            view = s.ForestPathAct("gather");    // rich timber, heavy load
+            if (!view.HeavyLoad) return false;
+            double loadBefore = view.LoadWood;
+            view = s.ForestPathAct("advance");   // to the near return watch
+            if (view.HazardKind != "patrol") return false;
+            view = s.ForestPathAct("advance");   // push on, heavy: caught
+            bool grudge = s.People.Any(p =>
+                RelationshipSystem.GrudgeOf(p, "player") > 0
+                && p.Memory.Any(m => m.Contains("گشت جنگل")));
+            return view.Stage == ForestPathStage.Done
+                && view.ResultLabelFa.Contains("گشت")
+                && view.LoadWood < loadBefore
+                && s.Player.Health >= 5
+                && grudge
+                && Math.Abs(VillageWood(s) - woodBefore - loadBefore) < 1e-9;
+        });
+
+        Check("مسیر جنگل: بار سنگین خطر را بیشتر می‌کند و صبر و دور زدن نجات می‌دهد", () =>
+        {
+            // Same near watch, light load: slips past.
+            GameSession light = ForestSession();
+            light.StartForestPath();
+            light.ChooseForestRoute("patrol");
+            light.ForestPathAct("advance");      // to the far patrol
+            light.ForestPathAct("advance");      // slip past
+            ForestPathView view = light.ForestPathAct("advance");
+            if (view.HazardKind != "patrol" || view.HeavyLoad)
+                return false;
+            view = light.ForestPathAct("advance");
+            bool lightPassed = view.Stage == ForestPathStage.Walking;
+            // Heavy load, but waiting lets the watch move away.
+            GameSession heavy = ForestSession(withAxe: true);
+            heavy.StartForestPath();
+            heavy.ChooseForestRoute("patrol");
+            heavy.ForestPathAct("gather");
+            heavy.ForestPathAct("advance");      // to the far patrol
+            heavy.ForestPathAct("advance");      // slip past
+            heavy.ForestPathAct("gather");
+            view = heavy.ForestPathAct("advance");
+            if (!view.HeavyLoad || view.HazardKind != "patrol")
+                return false;
+            view = heavy.ForestPathAct("wait");
+            view = heavy.ForestPathAct("advance");
+            bool waitedPast = view.Stage == ForestPathStage.Walking;
+            view = heavy.ForestPathAct("return");
+            return lightPassed && waitedPast
+                && view.Stage == ForestPathStage.Done
+                && view.LoadWood >= 3;
+        });
+
+        Check("مسیر جنگل: محدودیت روزانه، ریست نشدن و ورودی نامعتبر چوب خلق نمی‌کند", () =>
+        {
+            GameSession s = ForestSession(withAxe: true);
+            double woodBefore = VillageWood(s);
+            ForestPathView view = s.StartForestPath();
+            view = s.ChooseForestRoute("moon-road");
+            if (view.Stage != ForestPathStage.Choosing
+                || VillageWood(s) != woodBefore) return false;
+            view = s.ChooseForestRoute("deep");
+            view = s.ForestPathAct("gather");
+            int step = view.Step;
+            double load = view.LoadWood;
+            view = s.ForestPathAct("fly");
+            if (view.Step != step || view.LoadWood != load
+                || VillageWood(s) - woodBefore - load > 1e-9)
+                return false;
+            // Leaving and returning resumes the same step and load.
+            s.PlayerLocationId = "square";
+            s.PlayerLocationId = "forest";
+            ForestPathView resumed = s.StartForestPath();
+            if (resumed.Stage != ForestPathStage.Walking
+                || resumed.Step != step
+                || resumed.LoadWood != load) return false;
+            s.ForestPathAct("return");
+            bool secondRefused =
+                s.StartForestPath().Stage == ForestPathStage.Closed
+                && !s.ForestPathStatus.Available;
+            GameSession night = ForestSession();
+            night.CurrentPart = DayPart.Night;
+            bool nightRefused = !night.ForestPathStatus.Available
+                && night.StartForestPath().Stage == ForestPathStage.Closed;
+            GameSession square = GameSession.NewGame(42, GameMode.Normal);
+            bool wrongPlace = !square.ForestPathStatus.Available
+                && square.StartForestPath().Stage == ForestPathStage.Closed;
+            return secondRefused && nightRefused && wrongPlace;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

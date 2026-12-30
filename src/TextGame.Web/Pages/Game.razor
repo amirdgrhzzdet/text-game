@@ -1038,6 +1038,156 @@
                         </button>
                     </div>
                 }
+                @if (_session.PlayerLocationId is "forest-road" or "forest")
+                {
+                    <section class="forest-scene" aria-label="مسیر جنگل آذرکوه">
+                        <div class="forest-head">
+                            <h3>مسیر جنگل؛ کوره‌راه و رد پا و فانوس گشت</h3>
+                            @if (_forestPath is { Stage: ForestPathStage.Walking or ForestPathStage.Encounter })
+                            {
+                                <span class="forest-load @(_forestPath.HeavyLoad ? "heavy" : "")">
+                                    @Fa(_forestPath.RouteNameFa) | گام @Fa(_forestPath.Step) از @Fa(_forestPath.StepsTotal)
+                                    | بار: @Fa(_forestPath.LoadWood, "0.00") واحد چوب (@Fa(_forestPath.LoadLabelFa))
+                                    @if (_session.IsDeveloperMode) { <text> | فاصله خطر: @Fa(_forestPath.HazardDistance)</text> }
+                                </span>
+                            }
+                        </div>
+                        <div class="forest-art" aria-hidden="true">
+                            <svg viewBox="0 0 360 150" focusable="false">
+                                <rect x="0" y="0" width="360" height="150" class="forest-sky" />
+                                @foreach ((int x, int h) in new[] { (18, 74), (58, 92), (104, 66), (252, 88), (300, 70), (338, 96) })
+                                {
+                                    <path d="M@(x) 150 V@(150 - h)" class="forest-trunk-back" />
+                                    <path d="M@(x - 20) @(150 - h + 34) L@(x) @(150 - h) L@(x + 20) @(150 - h + 34) Z" class="forest-pine-back" />
+                                    <path d="M@(x - 15) @(150 - h + 52) L@(x) @(150 - h + 20) L@(x + 15) @(150 - h + 52) Z" class="forest-pine-back" />
+                                }
+                                <path d="M150 150 C 168 122, 150 108, 176 88 C 196 72, 188 58, 204 40 L 224 40 C 210 60, 220 74, 198 92 C 176 110, 196 124, 186 150 Z" class="forest-trail" />
+                                <path d="M172 138 q4 -6 8 0 M186 116 q4 -6 8 0 M182 96 q4 -6 8 0" class="forest-tracks" />
+                                @foreach ((int x, int h) in new[] { (36, 104), (128, 96), (232, 108), (322, 100) })
+                                {
+                                    <path d="M@(x) 150 V@(150 - h)" class="forest-trunk" />
+                                    <path d="M@(x - 26) @(150 - h + 44) L@(x) @(150 - h) L@(x + 26) @(150 - h + 44) Z" class="forest-pine" />
+                                    <path d="M@(x - 20) @(150 - h + 68) L@(x) @(150 - h + 28) L@(x + 20) @(150 - h + 68) Z" class="forest-pine" />
+                                }
+                                <ellipse cx="86" cy="140" rx="34" ry="13" class="forest-bush" />
+                                <ellipse cx="282" cy="142" rx="38" ry="14" class="forest-bush" />
+                                @if (_forestPath is { HazardKind: "animal" or "prey" }
+                                    || _forestPath is { Stage: ForestPathStage.Encounter })
+                                {
+                                    <g class="forest-eyes">
+                                        <circle cx="76" cy="136" r="3" />
+                                        <circle cx="90" cy="136" r="3" />
+                                    </g>
+                                }
+                                @if (_forestPath is { HazardKind: "patrol" })
+                                {
+                                    <g class="forest-patrol">
+                                        <line x1="282" y1="142" x2="282" y2="104" />
+                                        <rect x="273" y="88" width="18" height="22" rx="4" />
+                                        <circle cx="282" cy="99" r="6" class="forest-patrol-flame" />
+                                        <path d="M262 142 q20 -10 40 0" class="forest-patrol-smoke" />
+                                    </g>
+                                }
+                                <g class="forest-you">
+                                    <circle cx="178" cy="126" r="6" />
+                                    <path d="M178 132 v12 M178 137 l-8 6 M178 137 l8 6" />
+                                    @if (_forestPath is { LoadWood: > 0 })
+                                    {
+                                        <path d="M186 130 l12 -4 M186 135 l12 -4" class="forest-load-wood" />
+                                    }
+                                </g>
+                            </svg>
+                        </div>
+                        @if (_session.IsDeveloperMode)
+                        {
+                            <div class="choices">
+                                <button @onclick="DeveloperForestPathSetup">مسیر جنگل آزمایشی توسعه‌دهنده (تبر و شمشیر آهنی، سر جاده)</button>
+                            </div>
+                        }
+                        @if (_forestPath is null || _forestPath.Stage is ForestPathStage.Done or ForestPathStage.Closed)
+                        {
+                            @if (_forestPath is not null && _forestPath.Stage == ForestPathStage.Done)
+                            {
+                                <p class="forest-result">@Fa(_forestPath.ResultLabelFa)</p>
+                                <p>@Fa(_forestPath.MessageFa)</p>
+                            }
+                            else if (_session.ForestPathStatus.Available)
+                            {
+                                <p>سه راه از جاده جنگل جدا می‌شود: کوره‌راه نزدیک و امن با هیزم کم، راه عمیق جنگل با درخت‌های خوب و رد حیوان، و گذر کنار گشت سربازها با چوب فراوان. نشانه‌های هر راه را قبل از انتخاب می‌بینی؛ در راه می‌توانی صبر کنی، دور بزنی یا با بارت برگردی.</p>
+                            }
+                            @if (!_session.ForestPathStatus.Available)
+                            {
+                                <p class="muted">@Fa(_session.ForestPathStatus.ReasonFa)</p>
+                            }
+                            else
+                            {
+                                <button class="primary forest-start" disabled="@_session.PlayerDown" @onclick="StartForestPath">
+                                    سر جاده بایست و راه‌ها را بسنج
+                                </button>
+                            }
+                        }
+                        else if (_forestPath.Stage == ForestPathStage.Choosing)
+                        {
+                            <p>@Fa(_forestPath.MessageFa)</p>
+                            <div class="forest-routes" role="group" aria-label="سه راه جنگل">
+                                @foreach (ForestRouteView route in _forestPath.Routes)
+                                {
+                                    <button class="forest-route route-@route.Id"
+                                            disabled="@_session.PlayerDown"
+                                            @onclick="() => ChooseForestRoute(route.Id)">
+                                        <span class="forest-route-name">@Fa(route.NameFa) <small>(خطر: @Fa(route.RiskLabelFa))</small></span>
+                                        <span class="forest-route-sign">@Fa(route.SignFa)</span>
+                                        <span class="forest-route-reward">@Fa(route.RewardFa)</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                        else if (_forestPath.Stage == ForestPathStage.Walking)
+                        {
+                            <p>@Fa(_forestPath.MessageFa)</p>
+                            <p class="forest-sign">@Fa(_forestPath.SignFa)</p>
+                            <div class="choices forest-actions">
+                                <button class="primary" disabled="@_session.PlayerDown" @onclick='() => ForestPathAct("advance")'>
+                                    جلو برو
+                                </button>
+                                <button disabled="@_session.PlayerDown" @onclick='() => ForestPathAct("gather")'>
+                                    هیزم و چوب جمع کن
+                                    <small>تبر و تیزی لبه‌اش بازده را تعیین می‌کند.</small>
+                                </button>
+                                <button disabled="@_session.PlayerDown" @onclick='() => ForestPathAct("wait")'>
+                                    صبر کن تا رد شود
+                                    <small>برای کمین حیوان و گشت سربازها.</small>
+                                </button>
+                                <button disabled="@_session.PlayerDown" @onclick='() => ForestPathAct("detour")'>
+                                    از بوته‌ها دور بزن
+                                    <small>همیشه رد می‌شوی؛ بار سنگین به بوته گیر می‌کند.</small>
+                                </button>
+                                <button disabled="@_session.PlayerDown" @onclick='() => ForestPathAct("return")'>
+                                    با بارت برگرد (@Fa(_forestPath.LoadWood, "0.00") واحد چوب)
+                                </button>
+                            </div>
+                        }
+                        else if (_forestPath.Stage == ForestPathStage.Encounter)
+                        {
+                            <p class="forest-result">روبه‌رو شدی</p>
+                            <p>@Fa(_forestPath.MessageFa)</p>
+                            @if (_session.InEncounter)
+                            {
+                                <p><b>@_session.EncounterLabelFa</b></p>
+                                <div class="row">
+                                    <button class="primary" disabled="@_session.PlayerDown" @onclick="FightRound">حمله با شمشیر یا تبر</button>
+                                    <button disabled="@_session.PlayerDown" @onclick="FleeAnimal">فرار کن</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="primary forest-return" disabled="@_session.PlayerDown" @onclick="ReturnFromForestPath">
+                                    با بارت به جاده برگرد
+                                </button>
+                            }
+                        }
+                    </section>
+                }
                 @if (_session.PlayerLocationId == "forest")
                 {
                     <div class="row">
@@ -1690,6 +1840,7 @@
     private ForgeView? _forge;
     private MineDigView? _mineDig;
     private EavesdropView? _eavesdrop;
+    private ForestPathView? _forestPath;
     private CouncilView? _council;
     private EvidenceView? _evidence;
     private BattleBoardView? _board;
@@ -2378,6 +2529,57 @@
     {
         if (_session is null) return;
         Guard(() => Say(_session.SellIron(buyerId)));
+    }
+
+    // Forest path presentation only: the routes, the signs, the
+    // ambush and every consequence live in Core (ForestPath.cs).
+    private void StartForestPath()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _forestPath = _session.StartForestPath();
+            if (_forestPath.Stage != ForestPathStage.Choosing)
+                Say(_forestPath.MessageFa);
+        });
+    }
+
+    private void ChooseForestRoute(string routeId)
+    {
+        if (_session is null) return;
+        Guard(() => _forestPath = _session.ChooseForestRoute(routeId));
+    }
+
+    private void ForestPathAct(string action)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _forestPath = _session.ForestPathAct(action);
+            if (_forestPath.Stage is ForestPathStage.Done
+                or ForestPathStage.Encounter)
+                Say(_forestPath.MessageFa);
+        });
+    }
+
+    private void ReturnFromForestPath()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _forestPath = _session.ReturnFromForestPath();
+            Say(_forestPath.MessageFa);
+        });
+    }
+
+    private void DeveloperForestPathSetup()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            Say(_session.DeveloperForestPathSetup());
+            _forestPath = null;
+        });
     }
 
     // Council night presentation only: the agenda, the leans, the
