@@ -943,3 +943,102 @@ button.start {
     .battle-order-buttons { grid-template-columns: 1fr 1fr; }
     .battle-units { grid-template-columns: 1fr 1fr; }
 }
+
+/* Mine digging: a dark tunnel of its own — lantern amber against
+   slate rock, timber props, a grid of stone cells whose signs
+   (cracks, iron glint, hollow knock) are the game. Distinct from
+   the stall, the oven, the forge, the council and the battlefield.
+   Programmed shapes only. */
+.mine-scene {
+    border: 1px solid #5a6a72; border-radius: 1rem;
+    padding: 0.9rem; margin-bottom: 1rem; overflow: hidden;
+    background:
+        radial-gradient(ellipse 280px 170px at 22% 30%, rgba(255,190,90,0.20), transparent 70%),
+        repeating-linear-gradient(0deg, rgba(140,160,170,0.05) 0 14px, transparent 14px 28px),
+        linear-gradient(170deg, #20262a, #10141a);
+}
+.mine-head {
+    display: flex; flex-wrap: wrap; gap: 0.4rem 0.8rem;
+    align-items: baseline; justify-content: space-between;
+}
+.mine-head h3 { margin: 0; color: #cfe0e8; font-size: 1.15rem; }
+.mine-stability {
+    border: 1px solid currentColor; border-radius: 999px;
+    padding: 0.05rem 0.7rem; font-size: 0.85rem; white-space: nowrap;
+}
+.mine-stability.band-3 { color: #b8d8a8; }
+.mine-stability.band-2 { color: #ffd98a; }
+.mine-stability.band-1 { color: #ffb066; }
+.mine-stability.band-0 { color: #ff8a70; }
+.mine-art svg { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto; }
+.mine-tunnel { fill: #39434a; stroke: #7a8a94; stroke-width: 3; }
+.mine-tunnel-inner { fill: #0c0f14; stroke: #55636c; stroke-width: 2.5; }
+.mine-timber { fill: #6a4a26; stroke: #9a7038; stroke-width: 2; }
+.mine-beam { fill: #7a562c; stroke: #a87c40; stroke-width: 2; }
+.mine-lantern-string { stroke: #c9b896; stroke-width: 2; }
+.mine-lantern { fill: #3a2c14; stroke: #d9a441; stroke-width: 2; }
+.mine-lantern-flame {
+    fill: #ffd98a;
+    animation: queue-flicker 0.9s ease-in-out infinite alternate;
+}
+.mine-floor { fill: #2a3138; }
+.mine-hill { fill: #46525c; stroke: #7a8a94; stroke-width: 2.5; stroke-linejoin: round; }
+.mine-vein { stroke: #e8c88a; stroke-width: 3; stroke-linecap: round; }
+.mine-cart { fill: #5a4026; stroke: #8a6238; stroke-width: 2; }
+.mine-wheel { fill: #2a2f36; stroke: #8a97a2; stroke-width: 2; }
+.mine-rubble { fill: #55636c; stroke: #8a97a2; stroke-width: 2; stroke-linejoin: round; }
+.mine-scene p { margin: 0.35rem 0; }
+.mine-result { color: #ffd98a; font-weight: bold; font-size: 1.05rem; }
+.mine-tool { color: #cfe0e8; }
+.mine-hand b { color: #ffd98a; }
+.mine-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: 0.45rem; margin: 0.7rem 0;
+}
+.mine-cell {
+    min-height: 4.6rem; padding: 0.35rem 0.2rem;
+    border-radius: 0.55rem; touch-action: manipulation;
+    background:
+        repeating-linear-gradient(135deg, rgba(180,200,210,0.07) 0 8px, transparent 8px 16px),
+        linear-gradient(160deg, #3d474f, #262e35);
+    border: 1px solid #6a7a84; color: #e8eef2;
+    display: flex; align-items: center; justify-content: center;
+}
+.mine-cell:hover:not(:disabled) { border-color: #ffd98a; }
+.mine-cell.opened {
+    background: linear-gradient(160deg, #232a30, #171d22);
+    border-color: #46525c; opacity: 1;
+}
+.mine-cell.opened.iron {
+    background:
+        radial-gradient(ellipse 60% 50% at 50% 45%, rgba(255,217,138,0.35), transparent 75%),
+        linear-gradient(160deg, #4a3f2a, #2c2618);
+    border-color: #d9a441;
+}
+.mine-cell.opened.loose {
+    background: linear-gradient(160deg, #4a2c24, #2c1a14);
+    border-color: #c65a3a;
+}
+.mine-cell-kind { font-weight: bold; font-size: 0.92rem; line-height: 1.5; }
+.mine-cell.iron .mine-cell-kind { color: #ffd98a; }
+.mine-cell.loose .mine-cell-kind { color: #ff9a7a; }
+.mine-signs {
+    display: flex; flex-direction: column; gap: 0.1rem;
+    align-items: center; line-height: 1.45;
+}
+.mine-sign { font-size: 0.8rem; white-space: nowrap; }
+.mine-sign.crack { color: #ff9a7a; }
+.mine-sign.glint { color: #ffd98a; }
+.mine-sign.hollow { color: #a8bcc6; }
+.mine-sign.quiet { color: #7a8a94; }
+.mine-start, .mine-leave {
+    width: 100%; padding: 0.9rem; font-size: 1.1rem;
+    border-radius: 0.8rem; touch-action: manipulation; margin-top: 0.5rem;
+}
+@media (max-width: 640px) {
+    .mine-scene { padding: 0.8rem; }
+    .mine-grid { gap: 0.35rem; }
+    .mine-cell { min-height: 4.2rem; padding: 0.25rem 0.1rem; }
+    .mine-sign { font-size: 0.72rem; }
+    .mine-cell-kind { font-size: 0.82rem; }
+}

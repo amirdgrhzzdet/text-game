@@ -601,6 +601,123 @@
                         </div>
                     </section>
                 }
+                @if (_session.PlayerLocationId == "mine")
+                {
+                    <section class="mine-scene" aria-label="حفاری معدن و دیوار سنگی">
+                        <div class="mine-head">
+                            <h3>تونل معدن؛ کلنگ و فانوس و سقف سست</h3>
+                            @if (_mineDig is { Stage: MineDigStage.Digging })
+                            {
+                                <span class="mine-stability band-@MineStabilityBand()">
+                                    @Fa(_mineDig.StabilityLabelFa)
+                                    @if (_session.IsDeveloperMode) { <text> (@Fa(_mineDig.Stability))</text> }
+                                </span>
+                            }
+                        </div>
+                        <div class="mine-art" aria-hidden="true">
+                            <svg viewBox="0 0 360 120" focusable="false">
+                                <path d="M10 116 V52 a70 46 0 0 1 140 0 V116" class="mine-tunnel" />
+                                <path d="M34 116 V60 a46 34 0 0 1 92 0 V116" class="mine-tunnel-inner" />
+                                <rect x="44" y="52" width="10" height="64" class="mine-timber" />
+                                <rect x="106" y="52" width="10" height="64" class="mine-timber" />
+                                <rect x="40" y="44" width="80" height="10" rx="3" class="mine-beam" />
+                                <line x1="80" y1="54" x2="80" y2="66" class="mine-lantern-string" />
+                                <rect x="71" y="66" width="18" height="24" rx="4" class="mine-lantern" />
+                                <circle cx="80" cy="78" r="6" class="mine-lantern-flame" />
+                                <ellipse cx="80" cy="114" rx="52" ry="6" class="mine-floor" />
+                                <path d="M196 116 l26-34 20 18 24-44 30 34 18-22 36 48 Z" class="mine-hill" />
+                                <path d="M250 84 l6 10 M282 70 l5 9 M310 92 l6 8" class="mine-vein" />
+                                <rect x="206" y="102" width="34" height="12" rx="3" class="mine-cart" />
+                                <circle cx="216" cy="118" r="4" class="mine-wheel" />
+                                <circle cx="232" cy="118" r="4" class="mine-wheel" />
+                                @if (_mineDig is { Stage: MineDigStage.Collapsed })
+                                {
+                                    <path d="M30 116 l24-20 18 12 22-16 20 24 Z" class="mine-rubble" />
+                                }
+                            </svg>
+                        </div>
+                        @if (_mineDig is null || _mineDig.Stage is MineDigStage.Left or MineDigStage.Collapsed or MineDigStage.Closed)
+                        {
+                            @if (_mineDig is not null && _mineDig.Stage is MineDigStage.Left or MineDigStage.Collapsed)
+                            {
+                                <p class="mine-result">@Fa(_mineDig.ResultLabelFa)</p>
+                                <p>@Fa(_mineDig.MessageFa)</p>
+                            }
+                            else if (_session.MineDigStatus.Available)
+                            {
+                                <p>زیر زمین یک دیوار سنگی منتظر کلنگ توست: ترک یعنی سنگ سست نزدیک است، برق یعنی رگه آهن و صدای توخالی یعنی سنگ خالی. ردیف‌های پایین‌تر آهن بیشتری دارند، ولی هر کندن سقف را سست‌تر می‌کند؛ هر وقت خواستی با آهن دستت برگرد.</p>
+                            }
+                            @if (!_session.MineDigStatus.Available)
+                            {
+                                <p class="muted">@Fa(_session.MineDigStatus.ReasonFa)</p>
+                            }
+                            else
+                            {
+                                <button class="primary mine-start" disabled="@_session.PlayerDown" @onclick="StartMineDig">
+                                    با فانوس زیر زمین برو و بکن
+                                </button>
+                            }
+                        }
+                        else if (_mineDig.Stage == MineDigStage.Digging)
+                        {
+                            <p class="mine-tool">@Fa(_mineDig.ToolLabelFa)</p>
+                            <p>@Fa(_mineDig.MessageFa)</p>
+                            <p class="mine-hand">
+                                آهن در دستت: <b>@Fa(_mineDig.IronInHand, "0.00") واحد</b>
+                                <span class="muted">(قیمت هر واحد آهن @Fa(_session.Prices[Good.Iron], "0.00") سکه)</span>
+                            </p>
+                            <div class="mine-grid" role="group" aria-label="دیوار سنگی معدن">
+                                @foreach (MineCellView cell in _mineDig.Cells)
+                                {
+                                    <button class="mine-cell @(cell.Opened ? "opened" : "") @(cell.Opened && cell.KindFa == "رگه آهن" ? "iron" : "") @(cell.Opened && cell.KindFa == "سنگ سست" ? "loose" : "")"
+                                            disabled="@(_session.PlayerDown || cell.Opened)"
+                                            @onclick="() => MineDigCell(cell.Index)">
+                                        @if (cell.Opened)
+                                        {
+                                            @if (cell.KindFa == "رگه آهن")
+                                            {
+                                                <span class="mine-cell-kind">آهن @Fa(cell.IronYield, "0.00")</span>
+                                            }
+                                            else if (cell.KindFa == "سنگ سست")
+                                            {
+                                                <span class="mine-cell-kind">سنگ سست</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="mine-cell-kind">سنگ خالی</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="mine-signs">
+                                                @if (cell.CrackSigns > 0)
+                                                {
+                                                    <span class="mine-sign crack">ترک ×@Fa(cell.CrackSigns)</span>
+                                                }
+                                                @if (cell.IronGlint)
+                                                {
+                                                    <span class="mine-sign glint">برق آهن</span>
+                                                }
+                                                @if (cell.HollowKnock)
+                                                {
+                                                    <span class="mine-sign hollow">توخالی</span>
+                                                }
+                                                @if (cell.CrackSigns == 0 && !cell.IronGlint && !cell.HollowKnock)
+                                                {
+                                                    <span class="mine-sign quiet">بی‌نشانه</span>
+                                                }
+                                            </span>
+                                        }
+                                    </button>
+                                }
+                            </div>
+                            <p class="muted">ترک یعنی کنار این سنگ، سنگ سست هست؛ برق یعنی رگه آهن به آن چسبیده؛ توخالی یعنی دورش بیشتر سنگ خالی است. سنگی که همسایه‌اش هیچ ترکی ندارد، خودش سست نیست.</p>
+                            <button class="primary mine-leave" disabled="@_session.PlayerDown" @onclick="LeaveMineDig">
+                                با @Fa(_mineDig.IronInHand, "0.00") واحد آهن برگرد
+                            </button>
+                        }
+                    </section>
+                }
                 @if (_session.PlayerLocationId is "chief-house" or "square")
                 {
                     <section class="council-scene" aria-label="شب شورا و رأی‌گیری روستا">
@@ -782,6 +899,10 @@
                         <button disabled="@(_session.PlayerDown || _session.Player.Inventory[Good.Wood] < 0.5)"
                                 @onclick="() => SellWood(sellerId)">
                             فروش همه چوب‌ها (@Fa(_session.Player.Inventory[Good.Wood], "0.0") واحد، هر واحد @Fa(_session.Prices[Good.Wood], "0.00") سکه)
+                        </button>
+                        <button disabled="@(_session.PlayerDown || _session.Player.Inventory[Good.Iron] < 0.1)"
+                                @onclick="() => SellIron(sellerId)">
+                            فروش همه آهن‌ها (@Fa(_session.Player.Inventory[Good.Iron], "0.00") واحد، هر واحد @Fa(_session.Prices[Good.Iron], "0.00") سکه)
                         </button>
                     </div>
                 }
@@ -1435,6 +1556,7 @@
     private HaggleView? _haggle;
     private BakeryQueueView? _queue;
     private ForgeView? _forge;
+    private MineDigView? _mineDig;
     private CouncilView? _council;
     private EvidenceView? _evidence;
     private BattleBoardView? _board;
@@ -2020,6 +2142,52 @@
         : _forge.Heat >= 55 ? 2
         : _forge.Heat >= 35 ? 1
         : 0;
+
+    // Mine digging presentation only: the face, the signs, the
+    // roof and every consequence live in Core (MineDig.cs).
+    private void StartMineDig()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _mineDig = _session.StartMineDig();
+            if (_mineDig.Stage != MineDigStage.Digging)
+                Say(_mineDig.MessageFa);
+        });
+    }
+
+    private void MineDigCell(int index)
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _mineDig = _session.MineDigCell(index);
+            if (_mineDig.Stage == MineDigStage.Collapsed)
+                Say(_mineDig.MessageFa);
+        });
+    }
+
+    private void LeaveMineDig()
+    {
+        if (_session is null) return;
+        Guard(() =>
+        {
+            _mineDig = _session.LeaveMineDig();
+            Say(_mineDig.MessageFa);
+        });
+    }
+
+    private int MineStabilityBand() => _mineDig is null ? 3
+        : _mineDig.Stability > 70 ? 3
+        : _mineDig.Stability > 45 ? 2
+        : _mineDig.Stability > 20 ? 1
+        : 0;
+
+    private void SellIron(string buyerId)
+    {
+        if (_session is null) return;
+        Guard(() => Say(_session.SellIron(buyerId)));
+    }
 
     // Council night presentation only: the agenda, the leans, the
     // votes and every consequence live in Core (CouncilNight.cs).

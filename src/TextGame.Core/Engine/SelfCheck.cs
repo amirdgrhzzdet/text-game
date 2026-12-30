@@ -1713,6 +1713,216 @@ public static class SelfCheck
                 && view.Units.All(u => u.Troops >= 0 && u.Wounded >= 0);
         });
 
+        static GameSession MineSession(int seed = 42)
+        {
+            GameSession s = GameSession.NewGame(seed, GameMode.Normal);
+            s.PlayerLocationId = "mine";
+            s.Player.LocationId = "mine";
+            s.MarkPeopleHereSeen();
+            return s;
+        }
+
+        static IEnumerable<int> MineNeighbourIdx(int index, int columns)
+        {
+            int row = index / columns, col = index % columns;
+            for (int dr = -1; dr <= 1; dr++)
+            for (int dc = -1; dc <= 1; dc++)
+            {
+                if (dr == 0 && dc == 0) continue;
+                int r = row + dr, c = col + dc;
+                if (r is >= 0 and < 4 && c is >= 0 and < 5)
+                    yield return r * columns + c;
+            }
+        }
+
+        Check("حفاری معدن: برگشتن به‌موقع آهن را نگه می‌دارد و دفتر بالانس است", () =>
+        {
+            GameSession s = MineSession();
+            double ironBefore = s.People.Sum(p => p.Inventory[Good.Iron])
+                                + s.Player.Inventory[Good.Iron];
+            MineDigView view = s.StartMineDig();
+            if (view.Stage != MineDigStage.Digging) return false;
+            // Careful play: only dig cells a zero-crack neighbour
+            // proves are not loose, preferring glinting ground, and
+            // walk out before the roof complains too much.
+            for (int guard = 0; guard < 20; guard++)
+            {
+                if (view.IronInHand >= 1.5 || view.Stability <= 35)
+                    break;
+                MineCellView? safe = view.Cells
+                    .Where(c => !c.Opened && MineNeighbourIdx(c.Index, view.Columns)
+                        .Any(n => !view.Cells[n].Opened
+                                  && view.Cells[n].CrackSigns == 0))
+                    .OrderByDescending(c => c.IronGlint)
+                    .FirstOrDefault()
+                    ?? view.Cells.FirstOrDefault(c => !c.Opened);
+                if (safe is null) break;
+                view = s.MineDigCell(safe.Index);
+                if (view.Stage != MineDigStage.Digging) break;
+            }
+            if (view.Stage != MineDigStage.Digging) return false;
+            double inHand = view.IronInHand;
+            view = s.LeaveMineDig();
+            double ironAfter = s.People.Sum(p => p.Inventory[Good.Iron])
+                               + s.Player.Inventory[Good.Iron];
+            return view.Stage == MineDigStage.Left
+                && Math.Abs(view.IronKept - inHand) < 1e-9
+                && Math.Abs(ironAfter - ironBefore - view.IronKept) < 1e-9
+                && Math.Abs(s.Player.Inventory[Good.Iron]
+                            - view.IronKept) < 1e-9;
+        });
+
+        Check("حفاری معدن: طمع سقف را می‌ریزد، آهن کم و بازیکن زخمی می‌شود ولی نمی‌میرد", () =>
+        {
+            GameSession s = MineSession();
+            double healthBefore = s.Player.Health;
+            MineDigView view = s.StartMineDig();
+            double inHandBeforeCollapse = 0;
+            for (int guard = 0; guard < 20
+                 && view.Stage == MineDigStage.Digging; guard++)
+            {
+                MineCellView next = view.Cells.First(c => !c.Opened);
+                inHandBeforeCollapse = view.IronInHand;
+                view = s.MineDigCell(next.Index);
+            }
+            return view.Stage == MineDigStage.Collapsed
+                && s.Player.Health < healthBefore
+                && s.Player.Health >= 5
+                && view.IronKept <= inHandBeforeCollapse / 2 + 1.0
+                && Math.Abs(s.Player.Inventory[Good.Iron]
+                            - view.IronKept) < 1e-9
+                && s.ActionLog.Any(l => l.Contains("معدن"));
+        });
+
+        Check("حفاری معدن: نشانه‌ها با محتوای خانه‌ها می‌خوانند", () =>
+        {
+            bool sawLoose = false, sawIron = false;
+            for (int seed = 42; seed < 52 && !(sawLoose && sawIron); seed++)
+            {
+                GameSession s = MineSession(seed);
+                s.Player.AxeId = "axe-iron";
+                s.Player.AxeDurability = 80;
+                s.Player.GoalProgressMutable["axe-quality"] = 1.15;
+                MineDigView view = s.StartMineDig();
+                for (int guard = 0; guard < 20
+                     && view.Stage == MineDigStage.Digging; guard++)
+                {
+                    MineCellView next = view.Cells.First(c => !c.Opened);
+                    view = s.MineDigCell(next.Index);
+                    MineCellView opened = view.Cells[next.Index];
+                    if (opened.KindFa == "سنگ سست")
+                    {
+                        sawLoose = true;
+                        // Every still-closed neighbour must have
+                        // been warning about this loose stone.
+                        foreach (int n in MineNeighbourIdx(
+                                     next.Index, view.Columns))
+                            if (!view.Cells[n].Opened
+                                && view.Cells[n].CrackSigns < 1)
+                                return false;
+                    }
+                    if (opened.KindFa == "رگه آهن")
+                    {
+                        sawIron = true;
+                        if (opened.IronYield <= 0) return false;
+                        foreach (int n in MineNeighbourIdx(
+                                     next.Index, view.Columns))
+                            if (!view.Cells[n].Opened
+                                && !view.Cells[n].IronGlint)
+                                return false;
+                    }
+                }
+            }
+            return sawLoose && sawIron;
+        });
+
+        Check("حفاری معدن: محدودیت روزانه و جای و ساعت اشتباه مینی‌گیم جعلی نمی‌دهد", () =>
+        {
+            GameSession s = MineSession();
+            MineDigView view = s.StartMineDig();
+            if (view.Stage != MineDigStage.Digging) return false;
+            view = s.MineDigCell(view.Cells.First(c => !c.Opened).Index);
+            int stability = view.Stability;
+            // Leaving and returning resumes the same face.
+            s.PlayerLocationId = "square";
+            s.PlayerLocationId = "mine";
+            MineDigView resumed = s.StartMineDig();
+            if (resumed.Stage != MineDigStage.Digging
+                || resumed.Stability != stability) return false;
+            s.LeaveMineDig();
+            bool secondRefused =
+                s.StartMineDig().Stage == MineDigStage.Closed
+                && !s.MineDigStatus.Available;
+            GameSession evening = MineSession();
+            evening.CurrentPart = DayPart.Evening;
+            bool eveningRefused = !evening.MineDigStatus.Available
+                && evening.StartMineDig().Stage == MineDigStage.Closed;
+            GameSession square = GameSession.NewGame(42, GameMode.Normal);
+            bool wrongPlace = !square.MineDigStatus.Available
+                && square.StartMineDig().Stage == MineDigStage.Closed;
+            return secondRefused && eveningRefused && wrongPlace;
+        });
+
+        Check("حفاری معدن: ورودی نامعتبر آهن خلق نمی‌کند و فروش آهن دفتر را بالانس نگه می‌دارد", () =>
+        {
+            GameSession s = MineSession();
+            s.Player.AxeId = "axe-iron";
+            s.Player.AxeDurability = 80;
+            s.Player.GoalProgressMutable["axe-quality"] = 1.15;
+            MineDigView view = s.StartMineDig();
+            view = s.MineDigCell(-1);
+            view = s.MineDigCell(999);
+            if (view.IronInHand != 0 || view.Stability != 100)
+                return false;
+            int first = view.Cells.First(c => !c.Opened).Index;
+            view = s.MineDigCell(first);
+            int stability = view.Stability;
+            double inHand = view.IronInHand;
+            view = s.MineDigCell(first);
+            if (view.Stability != stability
+                || Math.Abs(view.IronInHand - inHand) > 1e-9)
+                return false;
+            // Dig until some iron is in hand, then leave and sell.
+            // A glinting cell means a vein touches it, so the vein
+            // itself is one of its unopened neighbours; prefer
+            // neighbours a zero-crack cell proves are not loose.
+            for (int guard = 0; guard < 20
+                 && view.Stage == MineDigStage.Digging
+                 && view.IronInHand < 0.5 && view.Stability > 25; guard++)
+            {
+                MineCellView? vein = view.Cells
+                    .Where(c => !c.Opened && MineNeighbourIdx(
+                        c.Index, view.Columns)
+                        .Any(n => !view.Cells[n].Opened
+                                  && view.Cells[n].IronGlint))
+                    .OrderByDescending(c => MineNeighbourIdx(
+                        c.Index, view.Columns)
+                        .Any(n => !view.Cells[n].Opened
+                                  && view.Cells[n].CrackSigns == 0))
+                    .ThenByDescending(c => c.Index)
+                    .FirstOrDefault()
+                    ?? view.Cells.FirstOrDefault(c => !c.Opened);
+                if (vein is null) break;
+                view = s.MineDigCell(vein.Index);
+            }
+            if (view.Stage == MineDigStage.Digging)
+                view = s.LeaveMineDig();
+            if (s.Player.Inventory[Good.Iron] < 0.1) return false;
+            s.PlayerLocationId = "smithy";
+            s.Player.LocationId = "smithy";
+            Person davud = s.PersonById("davud");
+            double moneyBefore = s.Player.Money + davud.Money;
+            double ironBefore = s.Player.Inventory[Good.Iron]
+                                + davud.Inventory[Good.Iron];
+            string sold = s.SellIron("davud");
+            return sold.Contains("فروختی")
+                && Math.Abs(s.Player.Money + davud.Money
+                            - moneyBefore) < 1e-9
+                && Math.Abs(s.Player.Inventory[Good.Iron]
+                            + davud.Inventory[Good.Iron]
+                            - ironBefore) < 1e-9;
+        });
+
         lines.Add(ok
             ? "همه بررسی‌ها سبز شدند."
             : "بعضی بررسی‌ها قرمز شدند؛ خط‌های FAIL را بفرست.");

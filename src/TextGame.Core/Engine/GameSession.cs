@@ -956,6 +956,67 @@ public sealed class GameSession
     public ForgeView ForgeReheat() =>
         _simulation.ForgeReheat(CurrentDay);
 
+    // ------------------------------------------------ mine digging
+    // Place mini-game: the player's own face in the iron mine.
+    // The rules live in Simulation (MineDig.cs); the session only
+    // gates where the player stands and writes the result into
+    // the diary.
+
+    /// <summary>Whether the mine face can be worked here, and if
+    /// not, why.</summary>
+    public MineDigStatus MineDigStatus => PlayerDown
+        ? new MineDigStatus(false, "بیهوشی و نمی‌توانی کلنگ بزنی.")
+        : _simulation.MineDigAvailability(
+            CurrentDay, PlayerLocationId, CurrentPart);
+
+    public MineDigView? CurrentMineDig => _simulation.CurrentMineDig;
+
+    public MineDigView StartMineDig()
+    {
+        MineDigView view = PlayerDown
+            ? _simulation.StartMineDig(CurrentDay, "nowhere", CurrentPart)
+            : _simulation.StartMineDig(
+                CurrentDay, PlayerLocationId, CurrentPart);
+        if (view.Stage == MineDigStage.Digging)
+            Log("با فانوس زیر زمین معدن رفتی تا رگه آهن بکنی.");
+        return view;
+    }
+
+    public MineDigView MineDigCell(int index)
+    {
+        MineDigView view = _simulation.MineDigCell(index, CurrentDay);
+        if (view.Stage == MineDigStage.Collapsed)
+            Log($"معدن: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    public MineDigView LeaveMineDig()
+    {
+        MineDigView view = _simulation.LeaveMineDig(CurrentDay);
+        if (view.Stage == MineDigStage.Left)
+            Log($"معدن: {view.MessageFa} ({view.ResultLabelFa})");
+        return view;
+    }
+
+    /// <summary>Sells carried iron to Davud (smithy) or Nader
+    /// (market), like cut wood.</summary>
+    public string SellIron(string buyerId)
+    {
+        if (PlayerDown) return "بیهوشی و نمی‌توانی بفروشی.";
+        if (buyerId == "davud")
+        {
+            if (Smith is null)
+                return "آهنگری بسته است و هنوز کسی جایش را نگرفته؛ آهنت را در بازار به نادر بفروش.";
+            buyerId = Smith.Id;
+        }
+        string needed = buyerId == "nader" ? "market" : "smithy";
+        if (PlayerLocationId != needed)
+            return "آهن را در آهنگری به آهنگر یا در بازار به نادر بفروش.";
+        (bool ok, string message) = _simulation.PlayerSellIron(buyerId);
+        if (ok) Log(message);
+        return message;
+    }
+
     // ------------------------------------------------ council night
     // Loop 4: the night council and its vote. The rules live in
     // Simulation (CouncilNight.cs); the session only gates where
