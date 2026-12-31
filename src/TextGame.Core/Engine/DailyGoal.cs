@@ -92,7 +92,7 @@ internal static class DailyGoalBoard
         var subGoals = new List<DailySubGoal>
         {
             FoodStep(food, bread, foodTarget, drought),
-            PeopleStep(talked, friends),
+            PeopleStep(s, talked, friends),
             promise is not null
                 ? PromiseStep(s, promise)
                 : MoneyStep(money, s.WorkedToday),
@@ -123,7 +123,8 @@ internal static class DailyGoalBoard
                 ? "نانت تمام شده است؛ امروز از نانوایی نان بگیر تا امشب و فردا گرسنه نمانی."
                 : "برای امشب غذا داری، برای فردا نه؛ امروز یک نان دیگر بگیر تا خیالت راحت باشد.";
         else if (friends < 2)
-            headline = "نان و سکه‌ات بد نیست، ولی در این روستا هنوز دوست واقعی نداری؛ امروز با کسی صمیمی‌تر شو.";
+            headline = "نان و سکه‌ات بد نیست، ولی در این روستا هنوز دوست واقعی نداری؛ " +
+                       FriendHint(s);
         else if (!councilMember)
             headline = "دیگر غریبه نیستی، ولی در شورا هنوز صندلی نداری؛ اعتماد کدخدا و مردم را بیشتر کن تا رأیت شمرده شود.";
         else if (forming is not null)
@@ -151,8 +152,8 @@ internal static class DailyGoalBoard
             0 => "غذا برای امشب بخر؛ کیسه‌ات خالی است",
             1 => "یک غذای دیگر بگیر؛ برای فردا چیزی نداری",
             _ when food >= target => drought
-                ? "انبار غذایت برای روزهای خشکسالی بد نیست"
-                : "برای امشب و فردا غذا داری",
+                ? $"انبار غذایت بد نیست؛ {FaDigits.Of(food)} غذا در کیسه‌ات است"
+                : $"برای امشب و فردا غذا داری؛ {FaDigits.Of(food)} غذا در کیسه‌ات است",
             _ => "غذای بیشتری ذخیره کن",
         };
         if (bread == 0 && food > 0 && food < target)
@@ -161,20 +162,94 @@ internal static class DailyGoalBoard
             Math.Min(food, target), target);
     }
 
-    private static DailySubGoal PeopleStep(int talked, int friends)
+    private static DailySubGoal PeopleStep(
+        GameSession s, int talked, int friends)
     {
         if (talked < 3)
             return new DailySubGoal("people",
-                "با سه نفر از مردم روستا حرف بزن", talked, 3);
+                "با سه نفر از مردم روستا حرف بزن؛ " + NextPersonHint(s),
+                talked, 3);
+        // The milestone stays visible with its tick instead of being
+        // silently swapped for a bigger target the moment it is met:
+        // a finished step the player never sees finish teaches them
+        // that progress does not matter.
         if (talked < 6)
             return new DailySubGoal("people",
-                "با آدم‌های بیشتری آشنا شو", talked, 6);
+                "با سه نفر حرف زدی ✓؛ با آدم‌های بیشتری آشنا شو؛ "
+                + NextPersonHint(s),
+                talked, 6);
         if (friends < 2)
             return new DailySubGoal("people",
-                "دو دوست واقعی در روستا پیدا کن", friends, 2);
+                "دو دوست واقعی در روستا پیدا کن؛ " + FriendHint(s),
+                friends, 2);
         return new DailySubGoal("people",
             "دوست‌هایت را نگه دار؛ در روزهای سخت به کارت می‌آیند",
             Math.Min(friends, 2), 2);
+    }
+
+    /// <summary>The concrete next conversation: a named villager the
+    /// player has not talked to yet, where they are standing right
+    /// now, and what to do there. Nearest by road first, so the hint
+    /// is a short walk, not a riddle. Naming a workplace villager is
+    /// public village knowledge, not a secret leak.</summary>
+    private static string NextPersonHint(GameSession s)
+    {
+        Person? next = s.People
+            .Where(p => p.IsAlive && !p.LeftVillage && !p.IsImprisoned
+                        && !s.LastDialogueChoices.ContainsKey(p.Id))
+            .OrderBy(p => RoadDistance(s.PlayerLocationId, p.LocationId))
+            .ThenBy(p => p.Name, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (next is null)
+            return "با همه حرف زده‌ای؛ دوباره سراغشان برو";
+        return next.LocationId == s.PlayerLocationId
+            ? $"قدم بعدی: {next.Name} همین‌جاست؛ رویش بزن و حرف بزن"
+            : $"قدم بعدی: برو {Locations.ById(next.LocationId).Name} " +
+              $"و با {next.Name} حرف بزن";
+    }
+
+    /// <summary>Who is closest to becoming a real friend, where they
+    /// are, and how the player moves them: talk again and help in
+    /// the conversation, not an abstract «become closer».</summary>
+    private static string FriendHint(GameSession s)
+    {
+        Person? closest = s.People
+            .Where(p => p.IsAlive && !p.LeftVillage && !p.IsImprisoned
+                        && RelationshipSystem.Get(p, s.Player.Id) < 15)
+            .OrderByDescending(p =>
+                RelationshipSystem.Get(p, s.Player.Id))
+            .ThenBy(p => RoadDistance(s.PlayerLocationId, p.LocationId))
+            .FirstOrDefault();
+        if (closest is null)
+            return "دوست‌هایت را نگه دار";
+        string where = closest.LocationId == s.PlayerLocationId
+            ? "همین‌جاست"
+            : $"در {Locations.ById(closest.LocationId).Name} است";
+        string regard = RelationshipSystem.Label(
+            RelationshipSystem.Get(closest, s.Player.Id));
+        return $"نزدیک‌ترین نفر {closest.Name} است ({where}، نگاهش به تو: " +
+               $"{regard})؛ برو حرف بزن و در گفت‌وگو کمکش کن تا دوست واقعی شود";
+    }
+
+    /// <summary>Roads between two places, for choosing the nearest
+    /// person to point at. Unknown places sort last.</summary>
+    private static int RoadDistance(string fromId, string toId)
+    {
+        if (fromId == toId) return 0;
+        var seen = new HashSet<string> { fromId };
+        var frontier = new List<string> { fromId };
+        for (int distance = 1; distance <= Locations.All.Count; distance++)
+        {
+            var next = new List<string>();
+            foreach (string id in frontier)
+                foreach (string road in Locations.ById(id).Roads)
+                {
+                    if (road == toId) return distance;
+                    if (seen.Add(road)) next.Add(road);
+                }
+            frontier = next;
+        }
+        return int.MaxValue;
     }
 
     private static DailySubGoal MoneyStep(double money, bool workedToday)
@@ -193,7 +268,8 @@ internal static class DailyGoalBoard
             return new DailySubGoal("money",
                 "برای روزهای سخت هشتاد سکه ذخیره کن", coins, 80);
         return new DailySubGoal("money",
-            "پس‌اندازت برای روزهای سخت بد نیست", 80, 80);
+            $"پس‌اندازت برای روزهای سخت بد نیست؛ {FaDigits.Of(coins)} سکه داری",
+            80, 80);
     }
 
     private static DailySubGoal PromiseStep(

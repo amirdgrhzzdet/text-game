@@ -396,11 +396,19 @@ public static class Dialogue
         switch (effect.Kind)
         {
             case "رابطه":
+                // A conversation moves both sides: the villager who
+                // was listened to, helped or insulted feels it too.
+                // Adjusting only the player's side left the friendship
+                // goal and the morning report reading a direction
+                // dialogue never changed, so «غریبه» never moved.
                 Person other = effect.Arg.Length == 0 ? npc : session.PersonById(effect.Arg);
                 RelationshipSystem.Adjust(player, other, effect.Number);
+                RelationshipSystem.Adjust(other, player, effect.Number);
                 break;
             case "رابطه-هدیه":
-                RelationshipSystem.Adjust(player, npc, GiftRelationshipGain(npc));
+                double giftGain = GiftRelationshipGain(npc);
+                RelationshipSystem.Adjust(player, npc, giftGain);
+                RelationshipSystem.Adjust(npc, player, giftGain);
                 break;
             case "پول":
                 bool moved = effect.Number < 0
@@ -497,6 +505,7 @@ public static class Dialogue
                     npc.DebtCreditorId = "";
                     RelationshipSystem.AdjustTrust(npc, player.Id, 18);
                     RelationshipSystem.Adjust(player, npc, 8);
+                    RelationshipSystem.Adjust(npc, player, 8);
                     RelationshipSystem.Remember(npc, day,
                         "بازیکن بدهی‌ام را پرداخت؛ این لطف را فراموش نمی‌کنم.");
                 }

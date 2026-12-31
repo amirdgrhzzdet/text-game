@@ -2536,7 +2536,19 @@ public static class SelfCheck
                     && g.ProgressLabelFa == "۲/۲")
                 && fresh.SubGoals.Any(g => g.Id == "people"
                     && g.Progress == 0 && g.Target == 3
-                    && g.ProgressLabelFa == "۰/۳");
+                    && g.ProgressLabelFa == "۰/۳"
+                    // The next step names a person and a place,
+                    // not an abstract «talk to people».
+                    && g.TextFa.Contains("قدم بعدی:"));
+            // Three conversations keep their tick visible instead
+            // of silently becoming a bigger target.
+            GameSession met = GameSession.NewGame(42, GameMode.Normal);
+            met.RememberDialogueChoice("yusuf", "سلام");
+            met.RememberDialogueChoice("sara", "سلام");
+            met.RememberDialogueChoice("farhad", "سلام");
+            bool tickKept = met.TodayGoal.SubGoals.Any(g =>
+                g.Id == "people" && g.TextFa.Contains("✓")
+                && g.TextFa.Contains("قدم بعدی:"));
 
             // One conversation moves the count, visibly.
             s.RememberDialogueChoice("yusuf", "سلام");
@@ -2562,9 +2574,32 @@ public static class SelfCheck
                 s.PersonById("farhad"), s.Player, 25);
             s.Player.Money = 5;
             bool workNext = s.TodayGoal.HeadlineFa.Contains("کار کن");
-            return freshOk && counted && hungryFirst && friendNext
-                && workNext
+            return freshOk && tickKept && counted && hungryFirst
+                && friendNext && workNext
                 && fresh.HeadlineFa != s.TodayGoal.HeadlineFa;
+        });
+
+        Check("گفت‌وگو رابطه هر دو طرف را تکان می‌دهد و برچسب از غریبه جلو می‌رود", () =>
+        {
+            GameSession s = GameSession.NewGame(42, GameMode.Normal);
+            Person yusuf = s.PersonById("yusuf");
+            s.PlayerLocationId = yusuf.LocationId;
+            s.Player.LocationId = yusuf.LocationId;
+            double mineBefore =
+                RelationshipSystem.Get(s.Player, "yusuf");
+            double hisBefore =
+                RelationshipSystem.Get(yusuf, s.Player.Id);
+            // Yusuf's «ask how he is» carries رابطه +۲ in his file.
+            Dialogue.Choose(s, "yusuf", "ask");
+            bool bothMoved =
+                RelationshipSystem.Get(s.Player, "yusuf")
+                    == mineBefore + 2
+                && RelationshipSystem.Get(yusuf, s.Player.Id)
+                    == hisBefore + 2;
+            bool labelMoves =
+                RelationshipSystem.Label(2) == "تازه آشنا"
+                && RelationshipSystem.Label(0) == "غریبه";
+            return bothMoved && labelMoves;
         });
 
         Check("گزارش صبح: نان صفر با هشدار گرسنگی و جهت قیمت گفته می‌شود", () =>
