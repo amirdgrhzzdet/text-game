@@ -881,7 +881,7 @@ public sealed class GameSession
                 : $"{axe.NameFa} (کلاس {axe.Level}، دوام {Player.AxeDurability:0})";
             string swordText = sword is null ? "شمشیر نداری"
                 : $"{sword.NameFa} (کلاس {sword.Level}، قدرت {sword.Power:0}، دوام {Player.SwordDurability:0})";
-            return $"{axeText} | {swordText} | چوب: {Player.InventoryMutable[Good.Wood]:0.0} واحد";
+            return $"{axeText} | {swordText} | چوب: {Player.InventoryMutable[Good.Wood]:0.##} واحد";
         }
     }
 

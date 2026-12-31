@@ -2560,11 +2560,19 @@ public static class SelfCheck
             bool hungryFirst = s.TodayGoal.HeadlineFa
                 .Contains("چیزی برای خوردن نداری");
 
-            // Fed and acquainted, the next step is friendship…
+            // Fed and acquainted with three, headline and sub-goal
+            // name the SAME next person (no two rival «قدم بعدی»).
             s.Player.InventoryMutable[Good.Bread] = 2;
             s.RememberDialogueChoice("sara", "سلام");
             s.RememberDialogueChoice("farhad", "سلام");
-            bool friendNext = s.TodayGoal.HeadlineFa.Contains("دوست");
+            string peopleText = s.TodayGoal.SubGoals
+                .First(g => g.Id == "people").TextFa;
+            bool friendNext = s.TodayGoal.HeadlineFa.Contains("آشنا شو")
+                && s.TodayGoal.HeadlineFa.Contains("قدم بعدی:")
+                && peopleText.Contains("قدم بعدی:")
+                && s.TodayGoal.HeadlineFa.Split("قدم بعدی:")[1].Trim()
+                    .StartsWith(peopleText.Split("قدم بعدی:")[1]
+                        .Trim().Split('؛')[0].Trim());
 
             // …and with friends but no coin, it is work. The same
             // sentence is never simply repeated day after day.

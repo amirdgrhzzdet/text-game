@@ -55,11 +55,6 @@ tabs.feedback = Feedback and ideas
 tabs.aria = Game sections
 
 objective.label = Today's goal:
-objective.early = Get to know the village; talk to three people, find work, and keep bread for tomorrow.
-objective.settle = Find your place; earn money, learn who is friend and who is enemy, and understand whose hands hold power.
-objective.beforeDrought = The drought is near; store bread and coins, and know whose side you will stand on in the crisis.
-objective.drought = The drought has arrived; survive, help the hungry or profit from the crisis, but accept the consequences.
-objective.after = The village has passed the crisis and changed by your decisions; now build its future.
 
 player.down = You have collapsed and this character can go no further. Start a new game or continue a saved one.
 

@@ -113,7 +113,8 @@ internal static class DailyGoalBoard
         else if (food < foodTarget && money < s.Prices[Good.Bread])
             headline = "غذا کم داری و پول خریدش را هم نداری؛ امروز در مزرعه، معدن یا بازار کار کن تا هم سکه بگیری هم نان.";
         else if (talked < 3)
-            headline = "تازه به روستا آمده‌ای و کسی تو را نمی‌شناسد؛ امروز با چند نفر حرف بزن و جای خودت را پیدا کن.";
+            headline = "تازه به روستا آمده‌ای و کسی تو را نمی‌شناسد؛ " +
+                       NextPersonHint(s) + " تا جای خودت را پیدا کنی.";
         else if (money < 15)
             headline = "کیسه‌ات سبک شده است؛ امروز کار کن تا برای نان فردا دستت خالی نماند.";
         else if (s.CurrentDay is >= 24 and <= 30 && food < foodTarget)
@@ -122,6 +123,11 @@ internal static class DailyGoalBoard
             headline = bread == 0
                 ? "نانت تمام شده است؛ امروز از نانوایی نان بگیر تا امشب و فردا گرسنه نمانی."
                 : "برای امشب غذا داری، برای فردا نه؛ امروز یک نان دیگر بگیر تا خیالت راحت باشد.";
+        else if (talked < 6)
+            // Same next person as the people sub-goal: two different
+            // «قدم بعدی» on one screen read as a contradiction.
+            headline = "سه نفر را شناخته‌ای ✓؛ حالا با آدم‌های بیشتری آشنا شو؛ " +
+                       NextPersonHint(s) + ".";
         else if (friends < 2)
             headline = "نان و سکه‌ات بد نیست، ولی در این روستا هنوز دوست واقعی نداری؛ " +
                        FriendHint(s);

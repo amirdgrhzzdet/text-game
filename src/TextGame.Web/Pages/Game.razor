@@ -22,8 +22,8 @@
                 @T("stats.bread"): <b>@N(_session.Player.Inventory[Good.Bread], "0.#")</b> |
                 @T("stats.porridge"): <b>@N(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
                 @T("stats.health"): <b>@(_session.IsDeveloperMode ? N(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
-                <span class="energy" title="@_session.Energy.HintFa">
-                    @T("stats.energy"): <b>@_session.Energy.LabelFa</b>@if (_session.IsDeveloperMode) { <text> (@N(_session.Energy.Value, "0"))</text> }
+                <span class="energy" title="@Fa(_session.Energy.HintFa)">
+                    @T("stats.energy"): <b>@Fa(_session.Energy.LabelFa)</b>@if (_session.IsDeveloperMode) { <text> (@N(_session.Energy.Value, "0"))</text> }
                     <span class="energy-bar"><span style="width:@((_session.Energy.Value / _session.Energy.Max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
                 </span> |
                 @T("stats.wood"): <b>@N(_session.Player.Inventory[Good.Wood], "0.#")</b> |
@@ -102,16 +102,16 @@
         </nav>
 
         <section class="objective">
-            <b>@T("objective.label")</b> @_session.TodayGoal.HeadlineFa
+            <b>@T("objective.label")</b> @Fa(_session.TodayGoal.HeadlineFa)
             <ul class="subgoals">
                 @foreach (DailySubGoal step in _session.TodayGoal.SubGoals)
                 {
                     <li class="@(step.Done ? "done" : "")">
                         <span aria-hidden="true">@(step.Done ? "✓" : "○")</span>
-                        @step.TextFa
+                        @Fa(step.TextFa)
                         @if (step.ProgressLabelFa.Length > 0)
                         {
-                            <b class="subgoal-progress">@step.ProgressLabelFa</b>
+                            <b class="subgoal-progress">@Fa(step.ProgressLabelFa)</b>
                         }
                     </li>
                 }
@@ -136,7 +136,7 @@
                             class="case-tab case-tab-@villageCase.Id @(SelectedCase.Id == villageCase.Id ? "active" : "")"
                             @onclick="() => _caseId = villageCase.Id">
                         @villageCase.TitleFa
-                        <small>@villageCase.StateLabelFa</small>
+                        <small>@Fa(villageCase.StateLabelFa)</small>
                     </button>
                 }
             </div>
@@ -201,7 +201,7 @@
                 <div class="case-body">
                     <div class="case-head">
                         <h2>@shown.TitleFa</h2>
-                        <span class="case-state">@shown.StateLabelFa</span>
+                        <span class="case-state">@Fa(shown.StateLabelFa)</span>
                     </div>
                     <p>@Fa(shown.StatusFa)</p>
                     <p class="case-next"><b>قدم بعدی ممکن:</b> @Fa(shown.NextStepFa)</p>
@@ -232,7 +232,7 @@
                     }
                 </div>
                 <p class="muted">فقط مکان‌هایی که از اینجا جاده مستقیم دارند فعال‌اند. از میدان به جاده خروجی روستا و بعد جنگل آذرکوه می‌رسی.</p>
-                <p>@_session.EquipmentLabelFa</p>
+                <p>@Fa(_session.EquipmentLabelFa)</p>
                 <p>@Fa(_session.LocationInfo())</p>
             </section>
 
@@ -596,7 +596,7 @@
                                             {
                                                 <button disabled="@(_session.PlayerDown || !offer.Available)"
                                                         @onclick="() => StartForge(offer.OrderId)">
-                                                    @offer.LabelFa
+                                                    @Fa(offer.LabelFa)
                                                     <small>
                                                         قیمت پایه @Fa(offer.BasePrice, "0.0") سکه
                                                         @if (offer.IronNeeded > 0)
@@ -1232,7 +1232,7 @@
                             <p>@Fa(_forestPath.MessageFa)</p>
                             @if (_session.InEncounter)
                             {
-                                <p><b>@_session.EncounterLabelFa</b></p>
+                                <p><b>@Fa(_session.EncounterLabelFa)</b></p>
                                 <div class="row">
                                     <button class="primary" disabled="@_session.PlayerDown" @onclick="FightRound">حمله با شمشیر یا تبر</button>
                                     <button disabled="@_session.PlayerDown" @onclick="FleeAnimal">فرار کن</button>
@@ -1257,7 +1257,7 @@
                     </div>
                     @if (_session.InEncounter)
                     {
-                        <p><b>@_session.EncounterLabelFa</b></p>
+                        <p><b>@Fa(_session.EncounterLabelFa)</b></p>
                         <div class="row">
                             <button class="primary" disabled="@_session.PlayerDown" @onclick="FightRound">حمله با شمشیر یا تبر</button>
                             <button disabled="@_session.PlayerDown" @onclick="FleeAnimal">فرار کن</button>
@@ -1284,7 +1284,7 @@
                 }
                 <div class="row">
                     <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work"
-                            title="@_session.WorkUnavailableReasonFa">
+                            title="@Fa(_session.WorkUnavailableReasonFa)">
                         کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : _session.HasDailyWorkHere ? "" : " — اینجا کار نیست")
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="EatFood">
@@ -1322,10 +1322,10 @@
                         @foreach (DialogueChoice choice in _scene.Choices)
                         {
                             <button disabled="@(!choice.Enabled)" @onclick="() => Choose(choice.Id)">
-                                @choice.Text
+                                @Fa(choice.Text)
                                 @if (!choice.Enabled)
                                 {
-                                    <small>بسته است: @choice.DisabledReason</small>
+                                    <small>بسته است: @Fa(choice.DisabledReason)</small>
                                 }
                             </button>
                         }
@@ -1494,10 +1494,10 @@
                     @foreach (PoliticsChoice choice in _session.PoliticsChoices)
                     {
                         <button disabled="@(!choice.Enabled || _session.PlayerDown)" @onclick="() => ChoosePolitics(choice.Id)">
-                            @choice.Text
+                            @Fa(choice.Text)
                             @if (!choice.Enabled)
                             {
-                                <small>بسته است: @choice.DisabledReason</small>
+                                <small>بسته است: @Fa(choice.DisabledReason)</small>
                             }
                         </button>
                     }
@@ -1508,10 +1508,10 @@
                     @foreach (PoliticsChoice choice in _session.GovernanceChoices)
                     {
                         <button disabled="@(!choice.Enabled || _session.PlayerDown)" @onclick="() => ChooseGovernance(choice.Id)">
-                            @choice.Text
+                            @Fa(choice.Text)
                             @if (!choice.Enabled)
                             {
-                                <small>بسته است: @choice.DisabledReason</small>
+                                <small>بسته است: @Fa(choice.DisabledReason)</small>
                             }
                         </button>
                     }
@@ -1524,7 +1524,7 @@
                 @foreach (QuestOffer quest in _session.QuestOffers)
                 {
                     <div class="row">
-                        <span><b>@quest.TitleFa</b> — @quest.TextFa
+                        <span><b>@quest.TitleFa</b> — @Fa(quest.TextFa)
                         @if (quest.Reward > 0)
                         {
                             <span>پاداش: @Fa(quest.Reward) سکه.</span>
@@ -1557,7 +1557,7 @@
                 @foreach (ItemKind item in Items.Catalog)
                 {
                     <div class="row">
-                        <span><b>@item.NameFa</b> — @item.EffectFa (@Fa(item.Price) سکه، @(item.SellerId == "davud" ? "آهنگری داوود" : "بازار نادر"))</span>
+                        <span><b>@item.NameFa</b> — @Fa(item.EffectFa) (@Fa(item.Price) سکه، @(item.SellerId == "davud" ? "آهنگری داوود" : "بازار نادر"))</span>
                         @if (_session.OwnsItem(item.Id))
                         {
                             <button disabled="@_session.PlayerDown" @onclick="() => UseItem(item.Id)">استفاده کن</button>
@@ -1681,7 +1681,7 @@
                         <p class="muted">@Fa(_board.SupplyFa)</p>
                         @if (_board.Finished)
                         {
-                            <p class="battle-result">@_board.ResultFa</p>
+                            <p class="battle-result">@Fa(_board.ResultFa)</p>
                             <p>@Fa(_board.MessageFa)</p>
                             <button class="primary battle-execute" @onclick="CloseBattleBoard">برگشتن از میدان</button>
                         }
@@ -1696,10 +1696,10 @@
                                         @foreach (BattleOrderOption option in unit.Orders)
                                         {
                                             <button class="@(BoardOrderOf(unit) == option.Id ? "selected" : "")"
-                                                    @onclick="() => ChooseBoardOrder(unit.Id, option.Id)">@option.LabelFa</button>
+                                                    @onclick="() => ChooseBoardOrder(unit.Id, option.Id)">@Fa(option.LabelFa)</button>
                                         }
                                     </div>
-                                    <p class="muted">@unit.Orders.First(o => o.Id == BoardOrderOf(unit)).HintFa</p>
+                                    <p class="muted">@Fa(unit.Orders.First(o => o.Id == BoardOrderOf(unit)).HintFa)</p>
                                 </div>
                             }
                             <button class="primary battle-execute" disabled="@_session.PlayerDown" @onclick="ExecuteBattleBoard">اجرا — هر دو لشکر هم‌زمان</button>
@@ -1763,7 +1763,7 @@
                 else
                 {
                     <p>قیمت نان @Fa(_session.Prices[Good.Bread], "0.00") و آش @Fa(_session.Prices[Good.Porridge], "0.00") سکه است.</p>
-                    <p>@_session.VillageFoodLabelFa. @_session.VillageMoodLabelFa.</p>
+                    <p>@Fa(_session.VillageFoodLabelFa). @Fa(_session.VillageMoodLabelFa).</p>
                     <p class="muted">موجودی دقیق روستا و رضایت عددی مردم را نمی‌دانی؛ از بازار، صف نان و حرف مردم می‌فهمی.</p>
                 }
                 <p>سیاست: @Fa(_session.PoliticsStatusFa)</p>
@@ -1789,10 +1789,10 @@
                         {
                             <span>الان کجاست نمی‌دانی |</span>
                         }
-                        @(person.StateLabelFa.Length > 0 && (_session.IsDeveloperMode || here) ? person.StateLabelFa + " | " : "")
+                        @(person.StateLabelFa.Length > 0 && (_session.IsDeveloperMode || here) ? Fa(person.StateLabelFa) + " | " : "")
                         حال: @Mood(person) | سلامت: @HealthLabel(person) |
-                        پول: @_session.MoneyEstimateFor(person) |
-                        مهارت: @_session.SkillLabelFor(person) |
+                        پول: @Fa(_session.MoneyEstimateFor(person)) |
+                        مهارت: @Fa(_session.SkillLabelFor(person)) |
                         رابطه با تو: @RelationshipSystem.Label(RelationshipSystem.Get(_session.Player, person.Id))
                     </p>
                 }
