@@ -464,9 +464,31 @@ public sealed class GameSession
         return message;
     }
 
-    /// <summary>The player's strength for the interface: bar and
-    /// word; the exact number is developer detail.</summary>
+    /// <summary>The player's strength for the interface: bar, word
+    /// and number, so a button can honestly preview its cost and
+    /// the player can plan the day instead of being surprised.</summary>
     public EnergyView Energy => _simulation.EnergyViewOf();
+
+    /// <summary>True when the player can pay this effort right now;
+    /// the interface greys heavy buttons out instead of letting the
+    /// player click into a refusal they could not foresee.</summary>
+    public bool HasEnergyFor(double cost) => Energy.Value >= cost;
+
+    /// <summary>Strength one road to this place will spend, the
+    /// same number Travel charges — shown on the button first.</summary>
+    public double TravelEnergyCost(string locationId) =>
+        locationId == "forest" || PlayerLocationId == "forest"
+            ? Simulation.EnergyCostForestRoad
+            : Simulation.EnergyCostTravel;
+
+    /// <summary>Strength the next eaten portion gives back (meat,
+    /// then bread, then porridge — the order EatFood uses), or 0
+    /// when the bag holds no food.</summary>
+    public double EatEnergyRestore =>
+        Player.Inventory[Good.Meat] >= 1 ? Simulation.EnergyRestoreMeat
+        : Player.Inventory[Good.Bread] >= 1 ? Simulation.EnergyRestoreBread
+        : Player.Inventory[Good.Porridge] >= 1 ? Simulation.EnergyRestorePorridge
+        : 0;
 
     /// <summary>Eats one portion from the player's own stock to
     /// get strength back during the day.</summary>
@@ -626,10 +648,7 @@ public sealed class GameSession
             return "چنین مکانی در روستا نیست؛ از جاده‌های همین مکان یکی را انتخاب کن.";
         if (!Locations.AreConnected(PlayerLocationId, locationId))
             return $"از {PlayerLocation.Name} جاده مستقیمی به {target.Name} نیست.";
-        double travelCost = locationId == "forest"
-                || PlayerLocationId == "forest"
-            ? Simulation.EnergyCostForestRoad
-            : Simulation.EnergyCostTravel;
+        double travelCost = TravelEnergyCost(locationId);
         if (!_simulation.TrySpendEnergy(travelCost,
                 $"راه رفتن تا {target.Name}", out string refusal))
             return refusal;

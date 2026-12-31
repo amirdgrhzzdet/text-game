@@ -23,7 +23,7 @@
                 @T("stats.porridge"): <b>@N(_session.Player.Inventory[Good.Porridge], "0.#")</b> |
                 @T("stats.health"): <b>@(_session.IsDeveloperMode ? N(_session.Player.Health, "0") : HealthLabel(_session.Player))</b> |
                 <span class="energy" title="@Fa(_session.Energy.HintFa)">
-                    @T("stats.energy"): <b>@Fa(_session.Energy.LabelFa)</b>@if (_session.IsDeveloperMode) { <text> (@N(_session.Energy.Value, "0"))</text> }
+                    @T("stats.energy"): <b>@Fa(_session.Energy.LabelFa)</b> (@N(_session.Energy.Value)/@N(_session.Energy.Max))
                     <span class="energy-bar"><span style="width:@((_session.Energy.Value / _session.Energy.Max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
                 </span> |
                 @T("stats.wood"): <b>@N(_session.Player.Inventory[Good.Wood], "0.#")</b> |
@@ -227,7 +227,7 @@
                                 disabled="@(here || !reachable || _session.PlayerDown || _scene is not null)"
                                 @onclick="() => Travel(place.Id)">
                             @Icon(place.Id) @place.Name
-                            <span class="who">@(here ? "اینجایی" : _session.VisiblePresentCountAt(place.Id) is { } count ? $"{Fa(count)} نفر آنجاست" : "از حاضرینش خبر نداری")</span>
+                            <span class="who">@(here ? "اینجایی" : _session.VisiblePresentCountAt(place.Id) is { } count ? $"{Fa(count)} نفر آنجاست" : "از حاضرینش خبر نداری")@(reachable && !here ? $" · جان −{Fa(_session.TravelEnergyCost(place.Id))}" : "")</span>
                         </button>
                     }
                 </div>
@@ -308,8 +308,8 @@
                             {
                                 <p>صف سهمیه جلوی تنور ایستاده است: خانواده‌ها، کارگرها، بافنده‌ها و سربازها. نان پیشخوان محدود است و هر تصمیم تو صبر صف را کم می‌کند؛ سرباز سیر و کودک گرسنه را مردم فراموش نمی‌کنند.</p>
                                 <div class="choices">
-                                    <button class="primary queue-start" disabled="@_session.PlayerDown" @onclick="StartBakeryQueue">
-                                        تقسیم صف امروز را شروع کن
+                                    <button class="primary queue-start" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostBakeryQueue))" @onclick="StartBakeryQueue">
+                                        تقسیم صف امروز را شروع کن @EnergyCostLabel(Simulation.EnergyCostBakeryQueue)
                                     </button>
                                 </div>
                             }
@@ -446,10 +446,10 @@
                                     <div class="choices">
                                         @foreach (HaggleOffer offer in _session.MarketHaggleOffers)
                                         {
-                                            <button disabled="@_session.PlayerDown"
+                                            <button disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostHaggle))"
                                                     @onclick="() => StartHaggle(offer.SellerId, offer.Good)">
                                                 چانه با @offer.SellerName سر @Fa(offer.Quantity) واحد @offer.GoodLabelFa
-                                                <small>قیمت اول: @Fa(offer.AskingPrice, "0.00") سکه</small>
+                                                <small>قیمت اول: @Fa(offer.AskingPrice, "0.00") سکه · @EnergyCostLabel(Simulation.EnergyCostHaggle)</small>
                                             </button>
                                         }
                                         @if (_session.MarketHaggleOffers.Count == 0)
@@ -594,11 +594,11 @@
                                         <div class="choices">
                                             @foreach (ForgeOffer offer in _session.SmithyForgeOffers)
                                             {
-                                                <button disabled="@(_session.PlayerDown || !offer.Available)"
+                                                <button disabled="@(_session.PlayerDown || !offer.Available || !_session.HasEnergyFor(Simulation.EnergyCostForge))"
                                                         @onclick="() => StartForge(offer.OrderId)">
                                                     @Fa(offer.LabelFa)
                                                     <small>
-                                                        قیمت پایه @Fa(offer.BasePrice, "0.0") سکه
+                                                        قیمت پایه @Fa(offer.BasePrice, "0.0") سکه · @EnergyCostLabel(Simulation.EnergyCostForge)
                                                         @if (offer.IronNeeded > 0)
                                                         {
                                                             <text> | آهن لازم @Fa(offer.IronNeeded, "0") واحد از انبار آهنگر</text>
@@ -695,8 +695,8 @@
                             }
                             else
                             {
-                                <button class="primary mine-start" disabled="@_session.PlayerDown" @onclick="StartMineDig">
-                                    با فانوس زیر زمین برو و بکن
+                                <button class="primary mine-start" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostMineDig))" @onclick="StartMineDig">
+                                    با فانوس زیر زمین برو و بکن @EnergyCostLabel(Simulation.EnergyCostMineDig)
                                 </button>
                             }
                         }
@@ -849,8 +849,8 @@
                                     <p class="muted">@Fa(_session.CouncilStatus.MembershipHintFa)</p>
                                 }
                                 <p class="muted">پیش از رأی با چند عضو حرف بزن: استدلال، قول سکه، رشوه با خطر لو رفتن، یا مدرکی که واقعاً داری. بعد رأی‌گیری جلوی همه است.</p>
-                                <button class="primary council-start" disabled="@_session.PlayerDown" @onclick="StartCouncil">
-                                    فانوس‌ها را روشن کن؛ شورا را شروع کن
+                                <button class="primary council-start" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostCouncil))" @onclick="StartCouncil">
+                                    فانوس‌ها را روشن کن؛ شورا را شروع کن @EnergyCostLabel(Simulation.EnergyCostCouncil)
                                 </button>
                             }
                             else
@@ -1022,8 +1022,8 @@
                             }
                             else
                             {
-                                <button class="primary eavesdrop-start" disabled="@_session.PlayerDown" @onclick="StartEavesdrop">
-                                    کنار چاه بنشین و گوش بده
+                                <button class="primary eavesdrop-start" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostEavesdrop))" @onclick="StartEavesdrop">
+                                    کنار چاه بنشین و گوش بده @EnergyCostLabel(Simulation.EnergyCostEavesdrop)
                                 </button>
                             }
                         }
@@ -1180,8 +1180,8 @@
                             }
                             else
                             {
-                                <button class="primary forest-start" disabled="@_session.PlayerDown" @onclick="StartForestPath">
-                                    سر جاده بایست و راه‌ها را بسنج
+                                <button class="primary forest-start" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostForestPath))" @onclick="StartForestPath">
+                                    سر جاده بایست و راه‌ها را بسنج @EnergyCostLabel(Simulation.EnergyCostForestPath)
                                 </button>
                             }
                         }
@@ -1250,8 +1250,8 @@
                 @if (_session.PlayerLocationId == "forest")
                 {
                     <div class="row">
-                        <button class="primary" disabled="@_session.PlayerDown" @onclick="ChopTree">
-                            قطع یک درخت جنگل آذرکوه با تبر
+                        <button class="primary" disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostChop))" @onclick="ChopTree">
+                            قطع یک درخت جنگل آذرکوه با تبر @EnergyCostLabel(Simulation.EnergyCostChop)
                         </button>
                         <span class="muted">روزی حداکثر دو درخت؛ تبر فرسوده می‌شود و جنگل کم‌کم دوباره سبز می‌شود.</span>
                     </div>
@@ -1266,8 +1266,8 @@
                     else
                     {
                         <div class="row">
-                            <button disabled="@_session.PlayerDown" @onclick="SeekAnimal">
-                                در جنگل دنبال حیوان بگرد (خرگوش، آهو، گراز، گرگ، خرس)
+                            <button disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostSeekAnimal))" @onclick="SeekAnimal">
+                                در جنگل دنبال حیوان بگرد (خرگوش، آهو، گراز، گرگ، خرس) @EnergyCostLabel(Simulation.EnergyCostSeekAnimal)
                             </button>
                             <span class="muted">شکار گوشت و پوست می‌دهد؛ گرگ و خرس زخمی‌ات می‌کنند. بدون شمشیر خطرناک است.</span>
                         </div>
@@ -1285,16 +1285,16 @@
                 <div class="row">
                     <button disabled="@(_session.PlayerDown || _session.WorkedToday)" @onclick="Work"
                             title="@Fa(_session.WorkUnavailableReasonFa)">
-                        کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : _session.HasDailyWorkHere ? "" : " — اینجا کار نیست")
+                        کار روزانه اینجا@(_session.WorkedToday ? " — امروز کار کرده‌ای" : _session.HasDailyWorkHere ? $" {EnergyCostLabel(Simulation.EnergyCostWork)}" : " — اینجا کار نیست")
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="EatFood">
-                        غذا بخور و جانت را برگردان
+                        غذا بخور و جانت را برگردان@(_session.EatEnergyRestore > 0 ? $" {EnergyGainLabel(_session.EatEnergyRestore)}" : " — غذایی در کیسه نیست")
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="Rest">
-                        استراحت کن
+                        استراحت کن @EnergyGainLabel(Simulation.EnergyRestoreRest)
                     </button>
                     <button disabled="@_session.PlayerDown" @onclick="AdvancePart">
-                        جلو بردن وقت روز (@_session.CurrentPartLabel)
+                        جلو بردن وقت روز (@_session.CurrentPartLabel) @EnergyGainLabel(Simulation.EnergyRestoreDayPart)
                     </button>
                     <button class="primary" disabled="@_session.PlayerDown" @onclick="AdvanceDay">
                         خوابیدن و جلو بردن یک روز
@@ -1578,7 +1578,7 @@
                         <span><b>@army.LeaderName</b> — @Fa(army.Troops) سرباز سالم@(army.Wounded > 0 ? $" و {Fa(army.Wounded)} زخمی" : "")، روحیه @(_session.IsDeveloperMode ? Fa(army.Morale) : army.MoraleLabelFa)، فرماندهی @(_session.IsDeveloperMode ? Fa(army.CommanderSkill) : army.CommanderSkillLabelFa)</span>
                         @if (army.LeaderId != "player" && !_session.InBattle)
                         {
-                            <button disabled="@_session.PlayerDown" @onclick="() => StartBattle(army.LeaderId)">نبرد با @army.LeaderName</button>
+                            <button disabled="@(_session.PlayerDown || !_session.HasEnergyFor(Simulation.EnergyCostBattle))" @onclick="() => StartBattle(army.LeaderId)">نبرد با @army.LeaderName @EnergyCostLabel(Simulation.EnergyCostBattle)</button>
                         }
                     </div>
                 }
@@ -1886,6 +1886,14 @@
         _lang == "fa"
             ? Fa(value, format)
             : value.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+
+    // Energy preview on the button itself: what this click will
+    // spend (or give back), in the same numbers the stats bar
+    // shows, so no heavy action surprises the player afterwards.
+    private string EnergyCostLabel(double cost) =>
+        $"({T("stats.energy")} −{N(cost)})";
+    private string EnergyGainLabel(double gain) =>
+        $"({T("stats.energy")} +{N(gain)})";
 
     private async Task SetLang(string code)
     {
@@ -2843,6 +2851,12 @@
             _scene = null;
             _usedChoices.Clear();
             _dialogueHistory.Clear();
+            // Yesterday's mini-game panels end with the day: a
+            // refusal from last night must not greet the player
+            // in the morning as if it were still true.
+            _haggle = null; _queue = null; _forge = null;
+            _mineDig = null; _eavesdrop = null; _forestPath = null;
+            _council = null; _evidence = null; _board = null;
             (DayReport report, IReadOnlyList<string> notes) = _session.AdvanceDay();
             foreach (string note in notes) Say(note);
             foreach (string scene in report.Scenes) Say(scene);

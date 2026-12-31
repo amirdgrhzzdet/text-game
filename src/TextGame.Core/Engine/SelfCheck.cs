@@ -2488,6 +2488,13 @@ public static class SelfCheck
         {
             GameSession s = GameSession.NewGame(42, GameMode.Normal);
             if (s.Energy.Value != 100) return false;
+            // The button preview is the charged number: a village
+            // road previews 6, the forest road 10, and the food in
+            // the bag previews exactly what eating gives back.
+            bool previewOk = s.TravelEnergyCost("market") == 6
+                && s.TravelEnergyCost("forest") == 10
+                && s.HasEnergyFor(Simulation.EnergyCostWork)
+                && s.EatEnergyRestore == Simulation.EnergyRestoreBread;
             s.Travel("market");
             bool travelSpent = s.Energy.Value == 94;
             // Exhausted: work is refused with the way forward, and
@@ -2523,7 +2530,7 @@ public static class SelfCheck
             node["Player"]!["GoalProgress"]!.AsObject().Remove("energy");
             GameSession loaded = SaveGame.FromJson(
                 node.ToJsonString(), "تست ذخیره قدیمی انرژی");
-            return travelSpent && workRefused && ateOk && restOk
+            return previewOk && travelSpent && workRefused && ateOk && restOk
                 && partOk && woke && loaded.Energy.Value == 100;
         });
 
