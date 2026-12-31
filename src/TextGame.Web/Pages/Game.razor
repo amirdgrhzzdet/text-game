@@ -108,10 +108,9 @@
                 {
                     <li class="@(step.Done ? "done" : "")">
                         <span aria-hidden="true">@(step.Done ? "✓" : "○")</span>
-                        @Fa(step.TextFa)
-                        @if (step.ProgressLabelFa.Length > 0)
+                        @Fa(step.TextFa)@if (step.ProgressLabelFa.Length > 0)
                         {
-                            <b class="subgoal-progress">@Fa(step.ProgressLabelFa)</b>
+                            @(" ")<b class="subgoal-progress">@Fa(step.ProgressLabelFa)</b>
                         }
                     </li>
                 }
@@ -687,7 +686,7 @@
                             }
                             else if (_session.MineDigStatus.Available)
                             {
-                                <p>زیر زمین یک دیوار سنگی منتظر کلنگ توست: ترک یعنی سنگ سست نزدیک است، برق یعنی رگه آهن و صدای توخالی یعنی سنگ خالی. ردیف‌های پایین‌تر آهن بیشتری دارند، ولی هر کندن سقف را سست‌تر می‌کند؛ هر وقت خواستی با آهن دستت برگرد.</p>
+                                <p>زیر زمین یک دیوار سنگی منتظر کلنگ توست. نشانه هر سنگ مال همسایه‌هایش است، نه خودش: «برق کنارش» یعنی رگه آهن به آن چسبیده و «ترک کنارش» یعنی سنگ سست کنارش است؛ سنگی که رویش «امن» نوشته سست نیست. ردیف‌های پایین‌تر آهن بیشتری دارند، ولی هر کندن سقف را سست‌تر می‌کند؛ هر وقت خواستی با آهن دستت برگرد.</p>
                             }
                             @if (!_session.MineDigStatus.Available)
                             {
@@ -732,19 +731,23 @@
                                         else
                                         {
                                             <span class="mine-signs">
+                                                @if (cell.ProvenSafe)
+                                                {
+                                                    <span class="mine-sign safe">امن</span>
+                                                }
                                                 @if (cell.CrackSigns > 0)
                                                 {
-                                                    <span class="mine-sign crack">ترک ×@Fa(cell.CrackSigns)</span>
+                                                    <span class="mine-sign crack">ترک کنارش ×@Fa(cell.CrackSigns)</span>
                                                 }
                                                 @if (cell.IronGlint)
                                                 {
-                                                    <span class="mine-sign glint">برق آهن</span>
+                                                    <span class="mine-sign glint">برق کنارش@(cell.GlintSigns > 1 ? $" ×{Fa(cell.GlintSigns)}" : "")</span>
                                                 }
                                                 @if (cell.HollowKnock)
                                                 {
-                                                    <span class="mine-sign hollow">توخالی</span>
+                                                    <span class="mine-sign hollow">دورش خالی</span>
                                                 }
-                                                @if (cell.CrackSigns == 0 && !cell.IronGlint && !cell.HollowKnock)
+                                                @if (!cell.ProvenSafe && cell.CrackSigns == 0 && !cell.IronGlint && !cell.HollowKnock)
                                                 {
                                                     <span class="mine-sign quiet">بی‌نشانه</span>
                                                 }
@@ -753,7 +756,7 @@
                                     </button>
                                 }
                             </div>
-                            <p class="muted">ترک یعنی کنار این سنگ، سنگ سست هست؛ برق یعنی رگه آهن به آن چسبیده؛ توخالی یعنی دورش بیشتر سنگ خالی است. سنگی که همسایه‌اش هیچ ترکی ندارد، خودش سست نیست.</p>
+                            <p class="muted">نشانه‌ها مال همسایه‌ها هستند: «امن» یعنی این سنگ سست نیست؛ «برق کنارش» یعنی رگه آهن به آن چسبیده، پس سنگ‌های دورش را بکن؛ «ترک کنارش» یعنی سنگ سست کنارش است و کندن خودِ آن سنگ سست سقف را سخت می‌لرزاند.</p>
                             <button class="primary mine-leave" disabled="@_session.PlayerDown" @onclick="LeaveMineDig">
                                 با @Fa(_mineDig.IronInHand, "0.00") واحد آهن برگرد
                             </button>
@@ -1081,7 +1084,7 @@
                         {
                             <button disabled="@(_session.PlayerDown || _session.Player.Money < price)"
                                     @onclick="() => BuyEquipment(sellerId, item.Id)">
-                                @item.NameFa — کلاس @Fa(item.Level) (@item.ClassFa) | @item.PowerLabelFa | دوام @Fa(item.Durability, "0") | @Fa(price, "0.0") سکه
+                                @item.NameFa — کلاس @Fa(item.Level) (@item.ClassFa) | @Fa(item.PowerLabelFa) | دوام @Fa(item.Durability, "0") | @Fa(price, "0.0") سکه
                             </button>
                         }
                     </div>

@@ -1063,6 +1063,7 @@ button.start {
     align-items: center; line-height: 1.45;
 }
 .mine-sign { font-size: 0.8rem; white-space: nowrap; }
+.mine-sign.safe { color: #9fe8a8; font-weight: bold; }
 .mine-sign.crack { color: #ff9a7a; }
 .mine-sign.glint { color: #ffd98a; }
 .mine-sign.hollow { color: #a8bcc6; }

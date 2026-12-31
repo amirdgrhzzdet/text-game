@@ -22,7 +22,13 @@ public sealed record MineCellView(
     double IronYield,     // opened iron cells: what came out
     int CrackSigns,       // unopened: loose neighbours
     bool IronGlint,       // unopened: an iron vein touches this cell
-    bool HollowKnock);    // unopened: mostly empty rock around it
+    bool HollowKnock,     // unopened: mostly empty rock around it
+    int GlintSigns = 0,   // unopened: iron neighbours, counted
+    // Unopened: a neighbour with no cracks proves this cell is
+    // not loose — the one deduction every player must be able
+    // to make, so the face marks it «امن» instead of hiding it
+    // in a sentence nobody can apply under pressure.
+    bool ProvenSafe = false);
 
 /// <summary>Whether the face can be worked here and now, and if
 /// not, the honest reason in Persian.</summary>
@@ -193,7 +199,7 @@ public sealed partial class Simulation
 
         Player.GoalProgressMutable["mine-dig-day"] = currentDay;
         dig.MessageFa =
-            "فانوس را به تیر چوبی آویختی. دیوار سنگی جلویت است: ترک یعنی سنگ سست نزدیک است، برق یعنی رگه آهن، صدای توخالی یعنی سنگ خالی. هر کندن سقف را سست‌تر می‌کند؛ هر وقت خواستی با آهن دستت برگرد.";
+            "فانوس را به تیر چوبی آویختی. نشانه هر سنگ مال همسایه‌هایش است، نه خودش: «برق کنارش» یعنی رگه آهن به آن چسبیده و «ترک کنارش» یعنی سنگ سست کنارش است. سنگی که رویش «امن» نوشته، از روی نشانه‌ها معلوم است سست نیست؛ از همان‌ها شروع کن و دنبال برق بگرد. هر کندن سقف را سست‌تر می‌کند؛ هر وقت خواستی با آهن دستت برگرد.";
         _mineDig = dig;
         return MineDigViewOf(dig);
     }
@@ -245,6 +251,26 @@ public sealed partial class Simulation
             return MineDigViewOf(dig);
         }
 
+        // The first dig of the day never hits loose stone: a new
+        // player must learn the signs from a fair first result,
+        // not from a roof-shake they could not have read yet.
+        // The loose stone swaps places with plain rock, so the
+        // face keeps its counts and every sign stays true.
+        if (!dig.Opened.Any(o => o)
+            && dig.Kinds[index] == MineCellKind.Loose)
+        {
+            int swap = Enumerable.Range(0, MineCells)
+                .FirstOrDefault(i => i != index
+                    && dig.Kinds[i] == MineCellKind.Rock, -1);
+            if (swap >= 0)
+            {
+                dig.Kinds[swap] = MineCellKind.Loose;
+                dig.Kinds[index] = MineCellKind.Rock;
+            }
+        }
+
+        int glintNeighbours = MineNeighbours(index)
+            .Count(n => dig.Kinds[n] == MineCellKind.Iron);
         dig.Opened[index] = true;
         MineCellKind kind = dig.Kinds[index];
         int shake = kind switch
@@ -270,10 +296,24 @@ public sealed partial class Simulation
         if (dig.Stability <= 0)
             return CollapseMine(dig, currentDay, found);
 
-        dig.MessageFa = found + (dig.Stability switch
+        // Teach the sign that just played out, in the moment it
+        // matters: an empty glinting cell is the exact spot new
+        // players call a lie, so say where the iron really is.
+        string lesson = kind switch
+        {
+            MineCellKind.Rock when glintNeighbours > 0 =>
+                " برقش دروغ نبود: رگه به سنگ کنارش چسبیده، نه به خودش؛ حالا سنگ‌های دورش را بکن.",
+            MineCellKind.Loose =>
+                " ترک روی سنگ‌های کنارش از همین خبر می‌داد؛ سنگ بی‌ترکِ کنار یک سنگ، آن سنگ را امن می‌کند.",
+            _ => "",
+        };
+        // Same thresholds as the stability label, so the message
+        // and the label never contradict each other.
+        dig.MessageFa = found + lesson + (dig.Stability switch
         {
             <= 20 => " سقف دارد می‌نالد و غبار می‌ریزد؛ یک کندن دیگر شاید آخرین باشد. با آهن دستت برگرد یا خطر کن.",
             <= 45 => " تیرهای چوبی زیر بار خم شده‌اند؛ از اینجا به بعد هر کندن قمار است.",
+            <= 70 => " تیرها صدا می‌دهند، ولی هنوز نگه داشته‌اند.",
             _ => " سقف هنوز محکم است.",
         });
         return MineDigViewOf(dig);
@@ -383,6 +423,13 @@ public sealed partial class Simulation
             return new MineDigView(
                 MineDigStage.None, [], MineColumns, 0, 0, 0, "", "",
                 "", fallback);
+        // Crack counts first: a cell is proven safe when one of
+        // its still-closed neighbours shows no cracks at all,
+        // because that neighbour's signs cover this cell too.
+        int[] crackCounts = new int[MineCells];
+        for (int i = 0; i < MineCells; i++)
+            crackCounts[i] = MineNeighbours(i)
+                .Count(n => dig.Kinds[n] == MineCellKind.Loose);
         var cells = new List<MineCellView>(MineCells);
         for (int i = 0; i < MineCells; i++)
         {
@@ -402,19 +449,20 @@ public sealed partial class Simulation
             }
             else
             {
-                int cracks = 0, empties = 0;
-                bool glint = false;
+                int cracks = crackCounts[i], empties = 0, glints = 0;
                 foreach (int n in MineNeighbours(i))
                 {
                     switch (dig.Kinds[n])
                     {
-                        case MineCellKind.Loose: cracks++; break;
-                        case MineCellKind.Iron: glint = true; break;
-                        default: empties++; break;
+                        case MineCellKind.Iron: glints++; break;
+                        case MineCellKind.Rock: empties++; break;
                     }
                 }
+                bool provenSafe = MineNeighbours(i).Any(n =>
+                    !dig.Opened[n] && crackCounts[n] == 0);
                 cells.Add(new MineCellView(
-                    i, false, "", 0, cracks, glint, empties >= 4));
+                    i, false, "", 0, cracks, glints > 0,
+                    empties >= 4, glints, provenSafe));
             }
         }
         string stability = dig.Stage == MineDigStage.Collapsed

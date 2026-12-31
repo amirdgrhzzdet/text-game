@@ -1928,6 +1928,41 @@ public static class SelfCheck
             return sawLoose && sawIron;
         });
 
+        Check("حفاری معدن: سنگ «امن» هرگز سست نیست و اولین کندن سست نمی‌شود", () =>
+        {
+            // Across seeds: every cell the face marks proven-safe
+            // must open as rock or iron, never loose; and the
+            // first dig of a trip must never be loose either, so
+            // a new player learns the signs from a fair result.
+            for (int seed = 42; seed < 62; seed++)
+            {
+                GameSession first = MineSession(seed);
+                MineDigView firstView = first.StartMineDig();
+                if (firstView.Stage != MineDigStage.Digging)
+                    return false;
+                MineCellView riskiest = firstView.Cells
+                    .OrderByDescending(c => c.CrackSigns).First();
+                firstView = first.MineDigCell(riskiest.Index);
+                if (firstView.Cells[riskiest.Index].KindFa
+                    == "سنگ سست")
+                    return false;
+
+                GameSession s = MineSession(seed);
+                MineDigView view = s.StartMineDig();
+                for (int guard = 0; guard < 20
+                     && view.Stage == MineDigStage.Digging; guard++)
+                {
+                    MineCellView? safe = view.Cells.FirstOrDefault(
+                        c => !c.Opened && c.ProvenSafe);
+                    if (safe is null) break;
+                    view = s.MineDigCell(safe.Index);
+                    if (view.Cells[safe.Index].KindFa == "سنگ سست")
+                        return false;
+                }
+            }
+            return true;
+        });
+
         Check("حفاری معدن: محدودیت روزانه و جای و ساعت اشتباه مینی‌گیم جعلی نمی‌دهد", () =>
         {
             GameSession s = MineSession();
